@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-electron/
+coverage/
+playwright-report/
+test-results/
+*.log
+.env
+.env.*
+.vite/

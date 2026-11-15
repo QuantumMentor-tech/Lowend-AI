@@ -1,0 +1,583 @@
+{
+  "version": 1,
+  "currency": "USD",
+  "updatedAt": "2026-11-15",
+  "providers": {
+    "openrouter": {
+      "label": "OpenRouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openrouter-responses",
+      "auth": "bearer",
+      "docs": "https://openrouter.ai/docs/api_reference/responses/overview",
+      "timeoutMs": 120000,
+      "enabled": true
+    },
+    "gemini": {
+      "label": "Google Gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "api": "gemini-generate-content",
+      "auth": "x-goog-api-key",
+      "docs": "https://ai.google.dev/api/generate-content",
+      "timeoutMs": 120000,
+      "enabled": true,
+      "voices": [
+        {
+          "id": "Kore",
+          "label": "Kore (female)",
+          "gender": "female",
+          "tags": ["warm", "calm"]
+        },
+        {
+          "id": "Puck",
+          "label": "Puck (male, young)",
+          "gender": "male",
+          "tags": ["young", "bright"]
+        },
+        {
+          "id": "Charon",
+          "label": "Charon (male, deep)",
+          "gender": "male",
+          "tags": ["deep", "mature"]
+        },
+        {
+          "id": "Aoede",
+          "label": "Aoede (female, bright)",
+          "gender": "female",
+          "tags": ["bright", "young"]
+        },
+        {
+          "id": "Fenrir",
+          "label": "Fenrir (male, strong)",
+          "gender": "male",
+          "tags": ["deep", "epic"]
+        },
+        {
+          "id": "Zephyr",
+          "label": "Zephyr (female, airy)",
+          "gender": "female",
+          "tags": ["soft", "airy"]
+        }
+      ]
+    },
+    "openai": {
+      "label": "OpenAI",
+      "baseUrl": "https://api.openai.com/v1",
+      "api": "openai-images",
+      "auth": "bearer",
+      "docs": "https://platform.openai.com/docs/api-reference",
+      "enabled": true,
+      "voices": [
+        {
+          "id": "alloy",
+          "label": "Alloy (neutral)",
+          "gender": "neutral",
+          "tags": ["calm", "warm"]
+        },
+        {
+          "id": "echo",
+          "label": "Echo (male)",
+          "gender": "male",
+          "tags": ["deep", "steady"]
+        },
+        {
+          "id": "fable",
+          "label": "Fable (neutral, UK)",
+          "gender": "neutral",
+          "tags": ["elegant", "storyteller"]
+        },
+        {
+          "id": "onyx",
+          "label": "Onyx (male, deep)",
+          "gender": "male",
+          "tags": ["deep", "mature", "documentary"]
+        },
+        {
+          "id": "nova",
+          "label": "Nova (female)",
+          "gender": "female",
+          "tags": ["bright", "friendly", "young"]
+        },
+        {
+          "id": "shimmer",
+          "label": "Shimmer (female, soft)",
+          "gender": "female",
+          "tags": ["soft", "calm", "warm"]
+        }
+      ]
+    },
+    "replicate": {
+      "label": "Replicate",
+      "baseUrl": "https://api.replicate.com/v1",
+      "api": "replicate-predictions",
+      "auth": "bearer",
+      "docs": "https://replicate.com/docs/reference/http",
+      "enabled": false
+    },
+    "pexels": {
+      "label": "Pexels (free stock)",
+      "baseUrl": "https://api.pexels.com/v1",
+      "api": "pexels",
+      "auth": "bearer",
+      "enabled": true,
+      "docs": "https://www.pexels.com/api/documentation/",
+      "timeoutMs": 60000
+    },
+    "edge": {
+      "label": "Edge Read Aloud (free, online)",
+      "baseUrl": "https://speech.platform.bing.com",
+      "api": "edge-tts",
+      "auth": "bearer",
+      "requiresKey": false,
+      "enabled": true,
+      "docs": "https://github.com/Migushthe2nd/MsEdgeTTS",
+      "timeoutMs": 120000,
+      "voices": [
+        {
+          "id": "en-US-AriaNeural",
+          "label": "Aria (US, female)",
+          "locale": "en-US",
+          "gender": "female",
+          "tags": ["warm", "calm", "narrator"],
+          "bestFor": "bedtime"
+        },
+        {
+          "id": "en-US-GuyNeural",
+          "label": "Guy (US, male)",
+          "locale": "en-US",
+          "gender": "male",
+          "tags": ["deep", "mature", "news"],
+          "bestFor": "documentary"
+        },
+        {
+          "id": "en-US-JennyNeural",
+          "label": "Jenny (US, female)",
+          "locale": "en-US",
+          "gender": "female",
+          "tags": ["friendly", "bright", "young"],
+          "bestFor": "shorts"
+        },
+        {
+          "id": "en-US-ChristopherNeural",
+          "label": "Christopher (US, male)",
+          "locale": "en-US",
+          "gender": "male",
+          "tags": ["deep", "mature", "calm"]
+        },
+        {
+          "id": "en-GB-SoniaNeural",
+          "label": "Sonia (UK, female)",
+          "locale": "en-GB",
+          "gender": "female",
+          "tags": ["warm", "elegant"]
+        },
+        {
+          "id": "en-US-AnaNeural",
+          "label": "Ana (US, child)",
+          "locale": "en-US",
+          "gender": "female",
+          "tags": ["young", "child", "light"]
+        }
+      ]
+    },
+    "kokoro": {
+      "label": "Kokoro (local, CPU)",
+      "baseUrl": "https://local.invalid/kokoro",
+      "api": "kokoro-local",
+      "auth": "bearer",
+      "requiresKey": false,
+      "enabled": false,
+      "docs": "https://github.com/hexgrad/kokoro",
+      "timeoutMs": 300000,
+      "voices": [
+        {
+          "id": "af_heart",
+          "label": "Heart (US, female)",
+          "locale": "en-US",
+          "gender": "female",
+          "tags": ["warm", "calm"]
+        },
+        {
+          "id": "am_adam",
+          "label": "Adam (US, male)",
+          "locale": "en-US",
+          "gender": "male",
+          "tags": ["deep", "mature"]
+        },
+        {
+          "id": "bf_emma",
+          "label": "Emma (UK, female)",
+          "locale": "en-GB",
+          "gender": "female",
+          "tags": ["warm", "elegant"]
+        },
+        {
+          "id": "bm_george",
+          "label": "George (UK, male)",
+          "locale": "en-GB",
+          "gender": "male",
+          "tags": ["deep", "mature"]
+        }
+      ]
+    },
+    "elevenlabs": {
+      "label": "ElevenLabs",
+      "baseUrl": "https://api.elevenlabs.io/v1",
+      "api": "elevenlabs-tts",
+      "auth": "xi-api-key",
+      "enabled": true,
+      "docs": "https://elevenlabs.io/docs/api-reference/text-to-speech",
+      "timeoutMs": 120000
+    },
+    "pixabay": {
+      "label": "Pixabay (free stock)",
+      "baseUrl": "https://pixabay.com/api",
+      "api": "pixabay",
+      "auth": "bearer",
+      "enabled": true,
+      "docs": "https://pixabay.com/api/docs/",
+      "timeoutMs": 60000
+    },
+    "fal": {
+      "label": "fal.ai (image gen)",
+      "baseUrl": "https://fal.run",
+      "api": "fal-images",
+      "auth": "bearer",
+      "enabled": true,
+      "docs": "https://fal.ai/models",
+      "timeoutMs": 180000
+    }
+  },
+  "offerings": [
+    {
+      "id": "openrouter/openai-gpt-6.1-terra",
+      "kind": "llm",
+      "provider": "openrouter",
+      "model": "openai/gpt-6.1-terra",
+      "label": "GPT-6.1 Terra via OpenRouter",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.001,
+        "outputPer1k": 0.005
+      },
+      "capabilities": {
+        "kind": "llm",
+        "contextTokens": 400000,
+        "json": true,
+        "streaming": true
+      },
+      "source": "https://openrouter.ai/models/openai/gpt-6.1-terra"
+    },
+    {
+      "id": "gemini/gemini-4-hydrogen",
+      "kind": "llm",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "label": "Gemini 4 Hydrogen (direct)",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0015,
+        "outputPer1k": 0.0075
+      },
+      "capabilities": {
+        "kind": "llm",
+        "contextTokens": 1000000,
+        "json": true,
+        "streaming": true
+      },
+      "source": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
+    {
+      "id": "openrouter/google-gemini-4-hydrogen",
+      "kind": "llm",
+      "provider": "openrouter",
+      "model": "google/gemini-4-hydrogen",
+      "label": "Gemini 4 Hydrogen via OpenRouter",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0015,
+        "outputPer1k": 0.0075
+      },
+      "capabilities": {
+        "kind": "llm",
+        "contextTokens": 1000000,
+        "json": true,
+        "streaming": true
+      },
+      "source": "https://openrouter.ai/models/google/gemini-4-hydrogen"
+    },
+    {
+      "id": "gemini/gemini-3.8-flash",
+      "kind": "llm",
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash (direct)",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.00075,
+        "outputPer1k": 0.00375
+      },
+      "capabilities": {
+        "kind": "llm",
+        "contextTokens": 1000000,
+        "json": true,
+        "streaming": true
+      },
+      "source": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
+    {
+      "id": "openrouter/meta-muse-ember",
+      "kind": "llm",
+      "provider": "openrouter",
+      "model": "meta/muse-ember",
+      "label": "Muse Ember via OpenRouter (cheap)",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0001,
+        "outputPer1k": 0.0005
+      },
+      "capabilities": {
+        "kind": "llm",
+        "contextTokens": 200000,
+        "json": true
+      },
+      "source": "https://openrouter.ai/models/meta/muse-ember"
+    },
+    {
+      "id": "replicate/veo-video",
+      "kind": "video",
+      "provider": "replicate",
+      "model": "google/veo",
+      "label": "Video generation (adapter not implemented)",
+      "enabled": false,
+      "pricing": {
+        "unit": "video_second",
+        "perUnit": 0.05
+      },
+      "capabilities": {
+        "kind": "video",
+        "maxSeconds": 8,
+        "formats": ["mp4"]
+      },
+      "notes": "Placeholder pricing until the video adapter lands.",
+      "source": "https://replicate.com/docs/reference/http"
+    },
+    {
+      "id": "replicate/musicgen",
+      "kind": "music",
+      "provider": "replicate",
+      "model": "meta/musicgen",
+      "label": "Music generation (adapter not implemented)",
+      "enabled": false,
+      "pricing": {
+        "unit": "audio_second",
+        "perUnit": 0.002
+      },
+      "capabilities": {
+        "kind": "music",
+        "maxSeconds": 120,
+        "formats": ["wav", "mp3"]
+      },
+      "notes": "Placeholder pricing until the music adapter lands.",
+      "source": "https://replicate.com/docs/reference/http"
+    },
+    {
+      "id": "replicate/audiogen-sfx",
+      "kind": "sfx",
+      "provider": "replicate",
+      "model": "meta/audiogen",
+      "label": "Sound effects (adapter not implemented)",
+      "enabled": false,
+      "pricing": {
+        "unit": "request",
+        "perUnit": 0.01
+      },
+      "capabilities": {
+        "kind": "sfx",
+        "maxSeconds": 10
+      },
+      "notes": "Placeholder pricing until the SFX adapter lands."
+    },
+    {
+      "id": "edge/read-aloud",
+      "kind": "tts",
+      "provider": "edge",
+      "api": "edge-tts",
+      "model": "edge-read-aloud",
+      "label": "Edge Read Aloud (free)",
+      "enabled": true,
+      "pricing": {
+        "unit": "tts_1k_chars",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "tts",
+        "maxCharacters": 4000,
+        "formats": ["mp3"]
+      },
+      "notes": "Unofficial use of the Microsoft Edge Read Aloud service; check its terms before commercial use.",
+      "source": "https://github.com/Migushthe2nd/MsEdgeTTS"
+    },
+    {
+      "id": "kokoro/kokoro-82m",
+      "kind": "tts",
+      "provider": "kokoro",
+      "api": "kokoro-local",
+      "model": "kokoro-82m",
+      "label": "Kokoro 82M (local CPU)",
+      "enabled": false,
+      "pricing": {
+        "unit": "tts_1k_chars",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "tts",
+        "maxCharacters": 2000,
+        "formats": ["wav"]
+      },
+      "notes": "Offline ONNX engine. Run \"npm install kokoro-js\" (Apache-2.0); the model downloads on first use.",
+      "source": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX"
+    },
+    {
+      "id": "openai/gpt-4o-mini-tts",
+      "kind": "tts",
+      "provider": "openai",
+      "api": "openai-tts",
+      "model": "gpt-4o-mini-tts",
+      "label": "OpenAI TTS (gpt-4o-mini-tts)",
+      "enabled": true,
+      "pricing": {
+        "unit": "tts_1k_chars",
+        "perUnit": 0.015
+      },
+      "capabilities": {
+        "kind": "tts",
+        "maxCharacters": 4096,
+        "formats": ["wav"]
+      },
+      "notes": "Approximate list price; edit per 1k characters in this catalog if your plan differs.",
+      "source": "https://platform.openai.com/docs/guides/text-to-speech"
+    },
+    {
+      "id": "elevenlabs/multilingual-v2",
+      "kind": "tts",
+      "provider": "elevenlabs",
+      "api": "elevenlabs-tts",
+      "model": "eleven_multilingual_v2",
+      "label": "ElevenLabs Multilingual v2",
+      "enabled": true,
+      "pricing": {
+        "unit": "tts_1k_chars",
+        "perUnit": 0.15
+      },
+      "capabilities": {
+        "kind": "tts",
+        "maxCharacters": 5000,
+        "formats": ["mp3"]
+      },
+      "notes": "Voice ids are account-specific: paste the id from your ElevenLabs dashboard.",
+      "source": "https://elevenlabs.io/docs/api-reference/text-to-speech"
+    },
+    {
+      "id": "gemini/gemini-tts",
+      "kind": "tts",
+      "provider": "gemini",
+      "api": "gemini-tts",
+      "model": "gemini-2.5-flash-preview-tts",
+      "label": "Gemini TTS",
+      "enabled": true,
+      "pricing": {
+        "unit": "tts_1k_chars",
+        "perUnit": 0.02
+      },
+      "capabilities": {
+        "kind": "tts",
+        "maxCharacters": 3000,
+        "formats": ["wav"]
+      },
+      "notes": "Model id is editable: Gemini TTS preview names change. Returns PCM, wrapped as WAV here.",
+      "source": "https://ai.google.dev/gemini-api/docs/speech-generation"
+    },
+    {
+      "id": "pixabay/photo",
+      "kind": "stock",
+      "provider": "pixabay",
+      "api": "pixabay",
+      "model": "photo",
+      "label": "Pixabay photos (free)",
+      "enabled": true,
+      "pricing": {
+        "unit": "clip",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "stock",
+        "formats": ["jpg", "png"]
+      },
+      "notes": "Pixabay Content License: free for commercial use, no attribution required. Licence + source URL stored per asset.",
+      "source": "https://pixabay.com/api/docs/"
+    },
+    {
+      "id": "pexels/photo",
+      "kind": "stock",
+      "provider": "pexels",
+      "api": "pexels",
+      "model": "photo",
+      "label": "Pexels photos (free)",
+      "enabled": true,
+      "pricing": {
+        "unit": "clip",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "stock",
+        "formats": ["jpg"]
+      },
+      "notes": "Pexels License: free to use, no attribution required. Licence + source URL stored per asset.",
+      "source": "https://www.pexels.com/license/"
+    },
+    {
+      "id": "openrouter/image-router",
+      "kind": "image",
+      "provider": "openrouter",
+      "api": "openrouter-images",
+      "endpoint": "/images/generations",
+      "model": "bytedance-seed/seedream-4.5",
+      "label": "OpenRouter image router",
+      "enabled": true,
+      "pricing": {
+        "unit": "image",
+        "perUnit": 0.04
+      },
+      "capabilities": {
+        "kind": "image",
+        "formats": ["png"]
+      },
+      "notes": "Endpoint path and per-image price are catalog-editable; the router picks the cheapest model for the prompt.",
+      "source": "https://openrouter.ai/models?modality=image"
+    },
+    {
+      "id": "fal/flux-schnell",
+      "kind": "image",
+      "provider": "fal",
+      "api": "fal-images",
+      "model": "fal-ai/flux/schnell",
+      "label": "FLUX schnell (fal.ai)",
+      "enabled": true,
+      "pricing": {
+        "unit": "image",
+        "perUnit": 0.003
+      },
+      "capabilities": {
+        "kind": "image",
+        "formats": ["jpg", "png"]
+      },
+      "notes": "Approximate list price per image; edit it in this catalog if your fal plan differs.",
+      "source": "https://fal.ai/models/fal-ai/flux/schnell"
+    }
+  ]
+}

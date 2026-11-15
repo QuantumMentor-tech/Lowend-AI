@@ -1,0 +1,113 @@
+import { useEffect, useState } from 'react';
+import Sidebar from './components/Sidebar';
+import HowToUsePage from './pages/HowToUsePage';
+import NewVideoPage from './pages/NewVideoPage';
+import ProjectsPage from './pages/ProjectsPage';
+import SeasonsPage from './pages/SeasonsPage';
+import SettingsPage from './pages/SettingsPage';
+import SetupPage from './pages/SetupPage';
+import VoiceStudioPage from './pages/VoiceStudioPage';
+import { useSettings } from './hooks/useSettings';
+import { useWorkerStatus } from './hooks/useWorkerStatus';
+import { useScriptWorkspace } from './features/script/useScriptWorkspace';
+import { setLocale, t, useLocale } from './i18n';
+import { isPageId, type PageId } from './lib/pages';
+import { getApi } from './lib/bridge';
+
+const PAGE_LABEL: Record<PageId, string> = {
+  'new-video': 'nav.newVideo',
+  projects: 'nav.projects',
+  seasons: 'nav.seasons',
+  voice: 'nav.voiceStudio',
+  setup: 'nav.setup',
+  settings: 'nav.settings',
+  'how-to-use': 'nav.howToUse',
+};
+
+export default function App() {
+  useLocale();
+  const api = getApi();
+  const controller = useSettings();
+  const worker = useWorkerStatus();
+  const workspace = useScriptWorkspace();
+  const { state } = controller;
+  const [page, setPage] = useState<PageId>('new-video');
+
+  const theme = state?.settings.theme ?? 'dark';
+  const language = state?.settings.language ?? 'en';
+
+  // Restore the last page once settings arrive.
+  useEffect(() => {
+    if (state && isPageId(state.settings.lastPage)) setPage(state.settings.lastPage);
+  }, [state?.settings.lastPage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    root.style.colorScheme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    setLocale(language);
+  }, [language]);
+
+  const navigate = (next: PageId) => {
+    setPage(next);
+    void api.settings.update({ lastPage: next });
+  };
+
+  const content = () => {
+    switch (page) {
+      case 'new-video':
+        return <NewVideoPage workspace={workspace} />;
+      case 'projects':
+        return <ProjectsPage />;
+      case 'seasons':
+        return <SeasonsPage />;
+      case 'voice':
+        return <VoiceStudioPage workspace={workspace} controller={controller} />;
+      case 'setup':
+        return <SetupPage state={state} />;
+      case 'settings':
+        return <SettingsPage controller={controller} />;
+      case 'how-to-use':
+        return <HowToUsePage />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <Sidebar
+        current={page}
+        onNavigate={navigate}
+        engineReady={worker.ready}
+        engineRunning={worker.running}
+        restarts={worker.restarts}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white/70 px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60">
+          <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{t(PAGE_LABEL[page])}</span>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            v{state?.capabilities.versions.app ?? '0.0.0'}
+          </span>
+        </header>
+
+        <main className="flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-5xl px-6 py-8 sm:px-8">
+            {controller.error && (
+              <p
+                role="alert"
+                className="mb-6 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+              >
+                {controller.error}
+              </p>
+            )}
+            {state ? content() : <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

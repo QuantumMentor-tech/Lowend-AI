@@ -1,0 +1,45 @@
+import { geminiAdapter } from './llm/gemini';
+import { openRouterAdapter } from './llm/openrouter';
+import {
+  edgeAdapter,
+  elevenLabsTtsAdapter,
+  geminiTtsAdapter,
+  kokoroAdapter,
+  openAiTtsAdapter,
+  type SpeechSynth,
+} from './tts/adapters';
+import { pexelsAdapter, pixabayAdapter } from './stock/stock';
+import { falImageAdapter, openRouterImageAdapter } from './image/images';
+import type { ProviderAdapter } from './types';
+
+/** Adapters that need no injected runtime. */
+export const ADAPTERS: Record<string, ProviderAdapter> = {
+  [openRouterAdapter.api]: openRouterAdapter,
+  [geminiAdapter.api]: geminiAdapter,
+  [openAiTtsAdapter.api]: openAiTtsAdapter,
+  [elevenLabsTtsAdapter.api]: elevenLabsTtsAdapter,
+  [geminiTtsAdapter.api]: geminiTtsAdapter,
+  [pixabayAdapter.api]: pixabayAdapter,
+  [pexelsAdapter.api]: pexelsAdapter,
+  [openRouterImageAdapter.api]: openRouterImageAdapter,
+  [falImageAdapter.api]: falImageAdapter,
+};
+
+export interface SynthOptions {
+  /** Edge Read Aloud engine (free, online). */
+  edge?: SpeechSynth;
+  /** Local Kokoro ONNX engine (free, offline). */
+  kokoro?: SpeechSynth;
+}
+
+/** Static adapters plus whichever free/local engines the host could construct. */
+export function buildAdapters(synths: SynthOptions = {}): Record<string, ProviderAdapter> {
+  const adapters: Record<string, ProviderAdapter> = { ...ADAPTERS };
+  if (synths.edge) adapters['edge-tts'] = edgeAdapter(synths.edge);
+  if (synths.kokoro) adapters['kokoro-local'] = kokoroAdapter(synths.kokoro);
+  return adapters;
+}
+
+export function getAdapter(api: string): ProviderAdapter | undefined {
+  return ADAPTERS[api];
+}
