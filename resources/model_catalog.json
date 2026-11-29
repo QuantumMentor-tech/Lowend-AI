@@ -1,0 +1,270 @@
+{
+  "_readme": "Starter catalog for the in-app Model Manager. URLs were collected from official docs / model pages on 2026-11-28. The research sandbox could NOT reach huggingface.co or run downloads, so the app must HEAD-check every URL at runtime and show a clear error if one fails (see Step 12). Sizes are approximate; always read Content-Length at runtime. 'sha256' values marked trust=third_party came from third-party projects: show a warning on mismatch instead of deleting the file.",
+  "version": 1,
+  "baseUrls": {
+    "hf": "https://huggingface.co",
+    "comfyui_models_subfolders": ["diffusion_models", "text_encoders", "vae", "checkpoints", "loras"]
+  },
+  "items": [
+    {
+      "id": "ffmpeg",
+      "name": "FFmpeg (video encoder)",
+      "group": "core",
+      "tier": "cpu",
+      "installType": "archive_zip",
+      "license": "GPL build (BtbN). Use the LGPL variant if you redistribute inside your installer; check obligations.",
+      "sizeApprox": "163 MiB",
+      "files": [
+        { "filename": "ffmpeg-master-latest-win64-gpl.zip", "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip", "extractTo": "tools/ffmpeg" }
+      ],
+      "alternates": ["ffmpeg-master-latest-win64-lgpl.zip (141.6 MiB, no x264/x265)"],
+      "source": "github.com/BtbN/FFmpeg-Builds releases page (tag 'latest')"
+    },
+    {
+      "id": "whisper_cpp_runtime",
+      "name": "whisper.cpp runtime (captions timing, CPU)",
+      "group": "core",
+      "tier": "cpu",
+      "installType": "archive_zip",
+      "license": "MIT",
+      "sizeApprox": "small (check at runtime)",
+      "files": [
+        { "filename": "whisper-bin-x64.zip", "url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.2/whisper-bin-x64.zip", "sha256": "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a", "sha256Trust": "third_party", "extractTo": "tools/whisper" }
+      ],
+      "notes": "v1.9.2 pinned; newer v1.9.3 exists. May need Microsoft Visual C++ runtime.",
+      "source": "github.com/ggml-org/whisper.cpp/releases"
+    },
+    {
+      "id": "whisper_tiny",
+      "name": "Caption model: Tiny (multilingual, fastest)",
+      "group": "captions",
+      "tier": "cpu",
+      "installType": "files",
+      "license": "MIT",
+      "sizeApprox": "77.7 MB",
+      "files": [
+        { "filename": "ggml-tiny.bin", "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin", "destSub": "whisper" }
+      ],
+      "source": "huggingface.co/ggerganov/whisper.cpp"
+    },
+    {
+      "id": "whisper_base",
+      "name": "Caption model: Base (multilingual, recommended)",
+      "group": "captions",
+      "tier": "cpu",
+      "installType": "files",
+      "license": "MIT",
+      "sizeApprox": "148 MB",
+      "files": [
+        { "filename": "ggml-base.bin", "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin", "destSub": "whisper" }
+      ],
+      "alternates": ["ggml-base.en.bin (English only) sha256 a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002 (third_party)"],
+      "source": "huggingface.co/ggerganov/whisper.cpp"
+    },
+    {
+      "id": "whisper_small",
+      "name": "Caption model: Small (better accuracy)",
+      "group": "captions",
+      "tier": "cpu",
+      "installType": "files",
+      "license": "MIT",
+      "sizeApprox": "488 MB",
+      "files": [
+        { "filename": "ggml-small.bin", "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin", "destSub": "whisper" }
+      ],
+      "source": "huggingface.co/ggerganov/whisper.cpp"
+    },
+    {
+      "id": "kokoro_lite",
+      "name": "Voice: Kokoro Lite (int8, runs on weak CPUs)",
+      "group": "voice",
+      "tier": "cpu",
+      "installType": "files",
+      "license": "Model Apache-2.0; kokoro-onnx MIT",
+      "sizeApprox": "88 MB + voices file",
+      "files": [
+        { "filename": "kokoro-v1.0.int8.onnx", "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx", "destSub": "kokoro" },
+        { "filename": "voices-v1.0.bin", "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin", "destSub": "kokoro" }
+      ],
+      "notes": "int8 is smaller/faster but lower fidelity than full precision (the project's own notes report a lower spectral correlation).",
+      "source": "github.com/thewh1teagle/kokoro-onnx releases (tag model-files-v1.0)"
+    },
+    {
+      "id": "kokoro_standard",
+      "name": "Voice: Kokoro Standard (best quality on CPU)",
+      "group": "voice",
+      "tier": "cpu",
+      "installType": "files",
+      "license": "Model Apache-2.0; kokoro-onnx MIT",
+      "sizeApprox": "310 MB + voices file",
+      "files": [
+        { "filename": "kokoro-v1.0.onnx", "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx", "destSub": "kokoro" },
+        { "filename": "voices-v1.0.bin", "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin", "destSub": "kokoro" }
+      ],
+      "alternates": ["kokoro-v1.0.fp16.onnx (about 169 MB)"],
+      "source": "github.com/thewh1teagle/kokoro-onnx releases (tag model-files-v1.0)"
+    },
+    {
+      "id": "ollama_runtime",
+      "name": "Ollama (local AI engine for script help and Smart Director)",
+      "group": "ai_text",
+      "tier": "cpu",
+      "installType": "exe_installer",
+      "license": "MIT (Ollama); each model has its own license",
+      "sizeApprox": "check at runtime",
+      "files": [
+        { "filename": "OllamaSetup.exe", "url": "https://ollama.com/download/OllamaSetup.exe", "verify": "Confirm this URL via a HEAD request; the official download page is https://ollama.com/download" }
+      ],
+      "notes": "Installs per-user without admin rights. Models are NOT plain files: pull them through Ollama's local API (see ollama_models). To choose the model folder, start the app's own 'ollama serve' with the OLLAMA_MODELS environment variable set to the folder the user picked.",
+      "source": "docs.ollama.com/windows"
+    },
+    {
+      "id": "ollama_qwen25_1_5b",
+      "name": "Local script helper: Qwen2.5 1.5B (tiny, ~1.1 GB)",
+      "group": "ai_text",
+      "tier": "cpu",
+      "installType": "ollama_pull",
+      "ollamaTag": "qwen2.5:1.5b",
+      "sizeApprox": "about 1.1 GB (third-party figure)",
+      "requires": ["ollama_runtime"]
+    },
+    {
+      "id": "ollama_llama32_3b",
+      "name": "Local script helper: Llama 3.2 3B (~2 GB)",
+      "group": "ai_text",
+      "tier": "cpu",
+      "installType": "ollama_pull",
+      "ollamaTag": "llama3.2:3b",
+      "sizeApprox": "about 2.0 GB (third-party figure)",
+      "requires": ["ollama_runtime"]
+    },
+    {
+      "id": "ollama_qwen25vl_7b",
+      "name": "Smart Director + Face describer: Qwen2.5-VL 7B (vision)",
+      "group": "ai_text",
+      "tier": "gpu8_or_16gb_ram",
+      "installType": "ollama_pull",
+      "ollamaTag": "qwen2.5vl:7b",
+      "sizeApprox": "about 6 GB",
+      "requires": ["ollama_runtime"],
+      "verify": "Confirm the exact tag on https://ollama.com/library before shipping; if it differs, update this field only."
+    },
+    {
+      "id": "comfyui_portable_nvidia",
+      "name": "ComfyUI engine (NVIDIA or CPU-only portable build)",
+      "group": "image_video_engine",
+      "tier": "gpu4",
+      "installType": "archive_7z",
+      "license": "GPL-3.0 (ComfyUI)",
+      "sizeApprox": "about 2 GB (check Content-Length)",
+      "files": [
+        { "filename": "ComfyUI_windows_portable_nvidia.7z", "url": "https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z", "extractTo": "engines/comfyui" }
+      ],
+      "alternates": [
+        "https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_amd.7z (AMD, ROCm)",
+        "https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_intel.7z (Intel GPU)"
+      ],
+      "notes": "Needs 7-Zip to extract .7z (bundle a 7-Zip extractor and respect its license). Includes run_cpu.bat but CPU generation of FLUX/Wan is impractically slow. Users who already have ComfyUI can point the app at their folder instead.",
+      "source": "docs.comfy.org portable install page"
+    },
+    {
+      "id": "flux2_klein_4b",
+      "name": "Images: FLUX.2 Klein 4B (default, fast)",
+      "group": "images",
+      "tier": "gpu4",
+      "installType": "files",
+      "license": "Apache-2.0 (per the reference app and Black Forest Labs; re-check the model card)",
+      "sizeApprox": "about 12.5 GB total",
+      "requires": ["comfyui_portable_nvidia"],
+      "files": [
+        { "filename": "flux-2-klein-4b-fp8.safetensors", "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors", "destSub": "diffusion_models" },
+        { "filename": "qwen_3_4b.safetensors", "url": "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors", "destSub": "text_encoders" },
+        { "filename": "flux2-vae.safetensors", "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors", "destSub": "vae" }
+      ],
+      "source": "docs.comfy.org FLUX.2 Klein tutorial; comfy.org model hub",
+      "hfTokenMayBeNeeded": "unknown: if HTTP 401/403, ask the user for a free Hugging Face token and/or to accept the model terms on the model page"
+    },
+    {
+      "id": "flux1_schnell_fp8",
+      "name": "Images: FLUX.1 Schnell fp8 (alternative, larger)",
+      "group": "images",
+      "tier": "gpu8",
+      "installType": "files",
+      "license": "Apache-2.0",
+      "sizeApprox": "17.2 GB",
+      "requires": ["comfyui_portable_nvidia"],
+      "files": [
+        { "filename": "flux1-schnell-fp8.safetensors", "url": "https://huggingface.co/Comfy-Org/flux1-schnell/resolve/main/flux1-schnell-fp8.safetensors", "destSub": "checkpoints", "sha256": "ead426278b49030e9da5df862994f25ce94ab2ee4df38b556ddddb3db093bf72", "sha256Trust": "huggingface_lfs_page" }
+      ],
+      "source": "huggingface.co/Comfy-Org/flux1-schnell"
+    },
+    {
+      "id": "wan22_5b",
+      "name": "Video: Wan 2.2 5B (image to 5 s clips)",
+      "group": "video",
+      "tier": "gpu8",
+      "installType": "files",
+      "license": "Apache-2.0",
+      "sizeApprox": "about 17 GB total",
+      "requires": ["comfyui_portable_nvidia"],
+      "files": [
+        { "filename": "wan2.2_ti2v_5B_fp16.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "destSub": "diffusion_models" },
+        { "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "destSub": "text_encoders", "sizeApprox": "6.74 GB" },
+        { "filename": "wan2.2_vae.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors", "destSub": "vae" }
+      ],
+      "source": "huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged"
+    },
+    {
+      "id": "wan22_14b_fast",
+      "name": "Video: Wan 2.2 14B fast (better motion, needs 32 GB RAM)",
+      "group": "video",
+      "tier": "gpu16",
+      "installType": "files",
+      "license": "Apache-2.0",
+      "sizeApprox": "about 36 GB total",
+      "requires": ["comfyui_portable_nvidia"],
+      "files": [
+        { "filename": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "destSub": "diffusion_models" },
+        { "filename": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "destSub": "diffusion_models" },
+        { "filename": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "destSub": "loras" },
+        { "filename": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "destSub": "loras" },
+        { "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "destSub": "text_encoders", "shared": true },
+        { "filename": "wan2.2_vae.safetensors", "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors", "destSub": "vae", "shared": true }
+      ],
+      "notes": "Files marked shared are also used by the 5B model: skip if already present.",
+      "source": "huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged (file tree)"
+    },
+    {
+      "id": "acestep_music",
+      "name": "Music: ACE-Step 3.5B (local background music)",
+      "group": "music",
+      "tier": "gpu8",
+      "installType": "files",
+      "license": "Apache-2.0",
+      "sizeApprox": "about 7.7 GB",
+      "requires": ["comfyui_portable_nvidia"],
+      "files": [
+        { "filename": "ace_step_v1_3.5b.safetensors", "url": "https://huggingface.co/Comfy-Org/ACE-Step_ComfyUI_repackaged/resolve/main/all_in_one/ace_step_v1_3.5b.safetensors", "destSub": "checkpoints" }
+      ],
+      "source": "comfy.org model hub; docs.comfy.org ACE-Step tutorial"
+    },
+    {
+      "id": "chatterbox_voice",
+      "name": "Voice: Chatterbox (natural voices + voice cloning) - optional, GPU recommended",
+      "group": "voice",
+      "tier": "gpu8",
+      "installType": "files_plus_python_package",
+      "license": "MIT",
+      "sizeApprox": "about 3.2 GB",
+      "files": [
+        { "filename": "ve.safetensors", "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/ve.safetensors", "destSub": "chatterbox", "sha256": "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c", "sha256Trust": "third_party" },
+        { "filename": "t3_cfg.safetensors", "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/t3_cfg.safetensors", "destSub": "chatterbox", "sha256": "914cb1696f47527fe8852ca8f1fe1fa63cb34f76f9c715e84e067b744dd0da81", "sha256Trust": "third_party" },
+        { "filename": "s3gen.safetensors", "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/s3gen.safetensors", "destSub": "chatterbox", "sha256": "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e", "sha256Trust": "third_party" },
+        { "filename": "conds.pt", "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/conds.pt", "destSub": "chatterbox", "sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e", "sha256Trust": "third_party" },
+        { "filename": "tokenizer.json", "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/tokenizer.json", "destSub": "chatterbox" }
+      ],
+      "notes": "Runs through a Python package (chatterbox-tts) that needs a Python + PyTorch runtime, so ship it as an optional add-on, not part of the core install. The repo is public (not gated).",
+      "source": "huggingface.co/ResembleAI/chatterbox"
+    }
+  ]
+}

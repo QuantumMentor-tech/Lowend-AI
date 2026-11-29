@@ -137,6 +137,19 @@ function buildSettingsState(): SettingsState {
       dbPath: paths.dbPath,
       logsPath: paths.logsPath,
       defaultOutputDir: paths.defaultOutputDir,
+      paths: {
+        dataDir: paths.dataDir,
+        dbPath: paths.dbPath,
+        settingsPath: paths.settingsPath,
+        secretsPath: paths.secretsPath,
+        logsPath: paths.logsPath,
+        cacheDir: paths.cacheDir,
+        modelsDir: paths.modelsDir,
+        toolsDir: paths.toolsDir,
+        enginesDir: paths.enginesDir,
+        projectsDir: paths.projectsDir,
+        runtimeDir: paths.runtimeDir,
+      },
       versions: {
         app: app.getVersion(),
         electron: process.versions.electron ?? 'unknown',
@@ -1429,9 +1442,20 @@ async function probeRenderFfmpeg(): Promise<RenderProbe> {
 }
 
 async function bootstrap(): Promise<void> {
-  paths = resolvePaths();
+  const userData = app.getPath('userData');
+  const videosDir = (() => {
+    try {
+      return app.getPath('videos');
+    } catch {
+      return app.getPath('documents');
+    }
+  })();
+  paths = resolvePaths(userData, path.join(videosDir, 'Lowend AI'));
   logger = new Logger(paths.logsPath);
   logger.info('app starting', { version: app.getVersion(), electron: process.versions.electron });
+
+  settings = new SettingsStore(paths.settingsPath, paths.defaultOutputDir);
+  settings.load();
 
   // Main runs migrations before the worker exists, so both processes agree on
   // the schema and the worker can assume it is up to date.
@@ -1445,8 +1469,6 @@ async function bootstrap(): Promise<void> {
   sceneAudioStore = new SceneAudioStore(readDb);
   visualStore = new VisualStore(readDb);
 
-  settings = new SettingsStore(paths.settingsPath, paths.defaultOutputDir);
-  settings.load();
   secrets = new SecretStore(paths.secretsPath, safeStorage);
 
   ai = new AiService({

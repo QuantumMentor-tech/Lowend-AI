@@ -69,6 +69,20 @@ export interface AppVersions {
   sqlite: string;
 }
 
+export interface DataPaths {
+  dataDir: string;
+  dbPath: string;
+  settingsPath: string;
+  secretsPath: string;
+  logsPath: string;
+  cacheDir: string;
+  modelsDir: string;
+  toolsDir: string;
+  enginesDir: string;
+  projectsDir: string;
+  runtimeDir: string;
+}
+
 export interface Capabilities {
   /** OS-backed encryption (Electron safeStorage) is usable on this machine. */
   safeStorage: boolean;
@@ -77,6 +91,7 @@ export interface Capabilities {
   dbPath: string;
   logsPath: string;
   defaultOutputDir: string;
+  paths: DataPaths;
   versions: AppVersions;
 }
 

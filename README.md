@@ -7,6 +7,13 @@ keys, the background job engine, script writer, narration, stock/AI visuals, the
 scene-level editing, seasons, rhyme/doodle/trailer formats, music planning and the overnight batch
 queue are in place.
 
+## Data folders
+
+All writable state lives under Electron's `userData` folder (never beside the installed program files):
+`data/` (SQLite, settings, encrypted secrets), `logs/`, `cache/`, `models/`, `tools/`, `engines/`,
+`projects/` and `runtime/`. Older top-level state files are moved into `data/` on first start. The
+Setup page shows every resolved path.
+
 ## Requirements
 
 - **Node.js >= 22.5** (the app uses the built-in `node:sqlite`; Node 24+ recommended)

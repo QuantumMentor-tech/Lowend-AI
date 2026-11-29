@@ -403,6 +403,15 @@ midnight, and the cap is re-evaluated per item rather than trusting a one-time p
 **Why:** `LookPanel` needs the same family list the font resolver uses. Keeping the list in a pure
 module prevents Vite from externalising `node:path` into the browser bundle.
 
+## Steps 12A onward decisions
+
+## D68. All writable state lives under userData
+
+**Why:** the reference launcher writes projects, logs and caches next to program files, which breaks clean
+uninstalls and can fail in Program Files. Our layout puts state in named folders under Electron's
+`userData`, moves legacy files on first start, and exposes the resolved paths in Setup. The shipped
+`resources/model_catalog.json` stays read-only in the app bundle.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

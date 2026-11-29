@@ -11,7 +11,22 @@ export default function SetupPage({ state }: { state: SettingsState | null }) {
     <div>
       <PageHeader title={t('setup.title')} lede={t('setup.lede')} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="mt-4">
+        <Card>
+          <CardTitle>{t('setup.dataLayout')}</CardTitle>
+          <dl className="mt-2 grid grid-cols-1 gap-x-6 lg:grid-cols-2">
+            <KeyValue label={t('setup.dataDir')} value={caps?.paths?.dataDir ?? '—'} mono />
+            <KeyValue label={t('setup.cacheDir')} value={caps?.paths?.cacheDir ?? '—'} mono />
+            <KeyValue label={t('setup.modelsDir')} value={caps?.paths?.modelsDir ?? '—'} mono />
+            <KeyValue label={t('setup.toolsDir')} value={caps?.paths?.toolsDir ?? '—'} mono />
+            <KeyValue label={t('setup.enginesDir')} value={caps?.paths?.enginesDir ?? '—'} mono />
+            <KeyValue label={t('setup.runtimeDir')} value={caps?.paths?.runtimeDir ?? '—'} mono />
+          </dl>
+          <p className="mt-3 text-xs leading-5 text-slate-400 dark:text-slate-500">{t('setup.dataLayoutHint')}</p>
+        </Card>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardTitle>{t('setup.versions')}</CardTitle>
           <dl className="mt-2 grid grid-cols-2 gap-x-6">

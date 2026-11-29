@@ -167,6 +167,19 @@ export function createBackend(options: BackendOptions = {}): Backend {
     dbPath: 'C:/data/lowend.db',
     logsPath: 'C:/data/app.log',
     defaultOutputDir: 'C:/videos',
+    paths: {
+      dataDir: 'C:/data/data',
+      dbPath: 'C:/data/data/lowend.db',
+      settingsPath: 'C:/data/data/settings.json',
+      secretsPath: 'C:/data/data/secrets.json',
+      logsPath: 'C:/data/logs/app.log',
+      cacheDir: 'C:/data/cache',
+      modelsDir: 'C:/data/models',
+      toolsDir: 'C:/data/tools',
+      enginesDir: 'C:/data/engines',
+      projectsDir: 'C:/data/projects',
+      runtimeDir: 'C:/data/runtime',
+    },
     versions: { app: '0.2.0', electron: '45.0.0', node: '24.0.0', chrome: '156', sqlite: '3.53.0' },
   };
 

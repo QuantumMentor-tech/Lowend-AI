@@ -511,8 +511,22 @@ format.
       applies a chosen singer voice as a per-scene voice override
 - [x] 39 core format tests plus 2 UI writer tests; typecheck, lint, Prettier and build green
 
+## Step 12A: Data folder layout — **DONE, VERIFIED**
+
+- [x] All state lives in documented folders under Electron `userData`: `data/` (SQLite, settings,
+      secrets), `logs/`, `cache/`, `models/`, `tools/`, `engines/`, `projects/` and `runtime/`; nothing is
+      written beside the installed program files
+- [x] Legacy top-level `lowend.db`, `settings.json` and `secrets.json` are moved into `data/` on first
+      start, never overwriting a newer file that is already there
+- [x] `Setup` shows every resolved path, and the typed capabilities payload exposes them to the UI
+- [x] `resources/model_catalog.json` is checked in before the downloader work begins
+- [x] `tests/electron/paths.test.ts` proves layout creation and one-time legacy migration
+
 ## Next
 
+- Step 12B: process supervisor
+- Step 12: model manager/downloader (catalog UI, queue, resume, checksums and HF/Ollama/ComfyUI)
+- Step 12C: managed Python runtime; Step 12D: Electron security hardening
 - Opt-in FFmpeg downloader/verifier so a fresh install can render without a manual static build
 - Packager (electron-builder vs forge) and auto-update decision
 - Durable per-project look settings once projects are persisted
