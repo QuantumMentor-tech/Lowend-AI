@@ -115,10 +115,13 @@ export default function NewVideoPage({
           <CreateView workspace={workspace} />
           {workspace.form.mode === 'rhyme' && (
             <RhymePanel
+              projectId={workspace.projectId}
               lyrics={workspace.lyrics}
               linesPerPicture={workspace.linesPerPicture}
+              settings={workspace.rhymeSettings}
               onLyrics={workspace.setLyrics}
               onLinesPerPicture={workspace.setLinesPerPicture}
+              onSettings={workspace.setRhymeSettings}
               onBuild={(scenes, title) => workspace.loadScenes(scenes, title)}
             />
           )}

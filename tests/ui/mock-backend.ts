@@ -530,6 +530,13 @@ export function createBackend(options: BackendOptions = {}): Backend {
         beats: [],
         pictureCount: 0,
         estimatedSec: 0,
+        settings: {
+          musicStyle: 'kids' as const,
+          customStyle: '',
+          singer: null,
+          karaoke: true,
+          lyricsSource: 'paste' as const,
+        },
         warnings: [],
       })),
       planDoodle: vi.fn(async () => ({
@@ -540,6 +547,14 @@ export function createBackend(options: BackendOptions = {}): Backend {
         warnings: [],
       })),
       planTrailer: vi.fn(async () => ({ hook: '', cuts: [], warnings: [] })),
+      writeRhyme: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: 'config', message: 'not configured' },
+      })),
+      writeExplainer: vi.fn(async () => ({
+        ok: false as const,
+        error: { code: 'config', message: 'not configured' },
+      })),
     },
     hooks: {
       analyze: vi.fn(async () => ({

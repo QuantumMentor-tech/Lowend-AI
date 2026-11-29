@@ -2,7 +2,7 @@
 // layer and the deterministic planners: the model only supplies text, and the
 // planner still owns structure, so a bad answer cannot break the pipeline.
 import type { CallInfo } from '../../shared/providers';
-import type { DoodlePlan, DoodleSettings, RhymeLinesPerPicture, RhymePlan } from '../../shared/formats';
+import type { DoodlePlan, DoodleSettings, RhymeLinesPerPicture, RhymePlan, RhymeSettings } from '../../shared/formats';
 import type { ProviderRouter } from '../providers/router';
 import type { LLMRequest } from '../providers/types';
 import { stripFences } from '../ai/json';
@@ -59,7 +59,14 @@ export interface RhymeWriterResult {
  */
 export async function writeRhyme(
   router: ProviderRouter,
-  input: { projectId: string; topic: string; minutes: number; tone: string; linesPerPicture: RhymeLinesPerPicture },
+  input: {
+    projectId: string;
+    topic: string;
+    minutes: number;
+    tone: string;
+    linesPerPicture: RhymeLinesPerPicture;
+    settings?: Pick<RhymeSettings, 'karaoke' | 'musicStyle' | 'customStyle' | 'singer' | 'lyricsSource'>;
+  },
 ): Promise<RhymeWriterResult> {
   const result = await router.run(rhymeRequest(input), {
     projectId: input.projectId,
@@ -69,7 +76,7 @@ export async function writeRhyme(
   if (!lyrics) throw new Error('The model returned no lyrics');
   return {
     lyrics,
-    plan: planRhyme({ lyrics, linesPerPicture: input.linesPerPicture }),
+    plan: planRhyme({ lyrics, linesPerPicture: input.linesPerPicture, settings: input.settings }),
     call: callInfo(result),
   };
 }

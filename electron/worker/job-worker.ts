@@ -247,7 +247,7 @@ const renderJob = createBuildEverythingJob({
         words: (projectId) => {
           // A rhyme's karaoke plan is timed from its own lyric, not from whisper.
           const rhyme = formatPlans.get<RhymePlan>(projectId, 'rhyme');
-          return rhyme ? estimateRhymeWords(rhyme) : [];
+          return rhyme && rhyme.settings.karaoke ? estimateRhymeWords(rhyme) : [];
         },
       },
       options,

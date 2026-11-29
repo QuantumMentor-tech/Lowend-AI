@@ -500,10 +500,19 @@ format.
 - [x] Full gates: typecheck, ESLint, Prettier, build, **667 unit/DOM tests**, and Playwright
       (10 tests; the demo-job case was re-run green after one flaky full-suite timeout)
 
+## Format writers and rhyme settings — **DONE, VERIFIED**
+
+- [x] `formats:write-rhyme` and `formats:write-explainer` are wired through main IPC, the typed
+      preload bridge and the browser fallback; both paid calls return `AiResult` like the other writers
+- [x] `RhymePanel` writes lyrics from a topic/minutes/tone prompt (source is marked `ai`) and
+      `FormatTools` writes a doodle explainer script before planning the beats
+- [x] `RhymeSettings.musicStyle`/`customStyle`, singer voice, karaoke toggle and `lyricsSource` are
+      carried into `RhymePlan.settings`; the build skips karaoke word timings when the toggle is off and
+      applies a chosen singer voice as a per-scene voice override
+- [x] 39 core format tests plus 2 UI writer tests; typecheck, lint, Prettier and build green
+
 ## Next
 
-- Wire `writeRhyme`/`writeExplainer` through IPC into `RhymePanel`/`FormatTools` and make the
-  `RhymeSettings` music/singer/karaoke fields drive the plan
 - Opt-in FFmpeg downloader/verifier so a fresh install can render without a manual static build
 - Packager (electron-builder vs forge) and auto-update decision
 - Durable per-project look settings once projects are persisted

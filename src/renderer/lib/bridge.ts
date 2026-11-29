@@ -218,6 +218,13 @@ const fallbackApi: LowendApi = {
       beats: [],
       pictureCount: 0,
       estimatedSec: 0,
+      settings: {
+        musicStyle: 'kids',
+        customStyle: '',
+        singer: null,
+        karaoke: true,
+        lyricsSource: 'paste',
+      },
       warnings: ['Running outside Electron.'],
     }),
     planDoodle: async () => ({
@@ -228,6 +235,14 @@ const fallbackApi: LowendApi = {
       warnings: ['Running outside Electron.'],
     }),
     planTrailer: async () => ({ hook: '', cuts: [], warnings: ['Running outside Electron.'] }),
+    writeRhyme: async () => ({
+      ok: false,
+      error: { code: 'config', message: 'Running outside Electron.' },
+    }),
+    writeExplainer: async () => ({
+      ok: false,
+      error: { code: 'config', message: 'Running outside Electron.' },
+    }),
   },
   hooks: {
     analyze: async (input) => ({

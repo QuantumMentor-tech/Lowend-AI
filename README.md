@@ -253,7 +253,9 @@ resumes after a restart and re-runs cached steps for free.
   lines and can add newly declared characters once; detection and cast preview happen before saving.
 - **Formats** — rhyme (one picture per 1/2/4 lyric lines, karaoke timings), doodle explainer (beats,
   text cards, hard cuts) and trailer (hook/highlights/title/end, 16:9 or 9:16) planners all produce
-  ordinary storyboard scenes, so the pipeline needs no special cases.
+  ordinary storyboard scenes, so the pipeline needs no special cases. AI writers fill in lyrics or an
+  explainer script from a topic, and a rhyme's music style, singer voice and karaoke choice travel with
+  its plan into the build.
 - **Music and SFX** — a local manifest/library with licence sidecars; automatic mood per chapter and
   concrete sounds per scene; saved plans are resolved into scene-anchored beds and effects by the
   render job. Unverified discovered files are never auto-picked.

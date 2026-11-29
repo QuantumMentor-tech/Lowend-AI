@@ -61,9 +61,14 @@ import type {
 import type {
   DoodlePlan,
   DoodleSettings,
+  ExplainerWriterInput,
+  ExplainerWriterResult,
   FormatsApi,
   RhymePlan,
   RhymeLinesPerPicture,
+  RhymeSettings,
+  RhymeWriterInput,
+  RhymeWriterResult,
   TrailerInput,
   TrailerPlan,
 } from '../src/shared/formats';
@@ -276,13 +281,17 @@ const api: LowendApi = {
       ipcRenderer.invoke(CH.seasonsSaveEpisode, input) as Promise<SeasonEpisode | null>,
   } satisfies SeasonsApi,
   formats: {
-    planRhyme: (input: { lyrics: string; linesPerPicture: RhymeLinesPerPicture }) =>
+    planRhyme: (input: { lyrics: string; linesPerPicture: RhymeLinesPerPicture; settings?: RhymeSettings }) =>
       ipcRenderer.invoke(CH.formatsPlanRhyme, input) as Promise<RhymePlan>,
     planDoodle: (input: {
       scenes: { idx: number; chapter: string; narration: string; imgPrompt: string; estDurationSec: number }[];
       settings: DoodleSettings;
     }) => ipcRenderer.invoke(CH.formatsPlanDoodle, input) as Promise<DoodlePlan>,
     planTrailer: (input: TrailerInput) => ipcRenderer.invoke(CH.formatsPlanTrailer, input) as Promise<TrailerPlan>,
+    writeRhyme: (input: RhymeWriterInput) =>
+      ipcRenderer.invoke(CH.formatsWriteRhyme, input) as Promise<AiResult<RhymeWriterResult>>,
+    writeExplainer: (input: ExplainerWriterInput) =>
+      ipcRenderer.invoke(CH.formatsWriteExplainer, input) as Promise<AiResult<ExplainerWriterResult>>,
   } satisfies FormatsApi,
   hooks: {
     analyze: (input: HookDetectInput) => ipcRenderer.invoke(CH.hooksAnalyze, input) as Promise<HookAnalysis>,

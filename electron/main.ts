@@ -52,9 +52,8 @@ import { projectLock } from '../src/core/jobs/lock';
 import { SeasonStore } from '../src/core/seasons/store';
 import { SeasonService } from '../src/core/seasons/service';
 import { FormatPlanStore, doodleScenes, rhymeScenes, trailerScenes } from '../src/core/formats/service';
-import { planRhyme } from '../src/core/formats/plan';
-import { planDoodle } from '../src/core/formats/plan';
-import { planTrailer } from '../src/core/formats/plan';
+import { planDoodle, planRhyme, planTrailer } from '../src/core/formats/plan';
+import { writeExplainer, writeRhyme } from '../src/core/formats/writer';
 import { analyzeHook } from '../src/core/hooks/analyze';
 import { MusicPlanStore } from '../src/core/music/store';
 import { chapterView, estimateMusic, planFromLibrary } from '../src/core/music/service';
@@ -1134,6 +1133,7 @@ function registerIpc(): void {
     const plan = planRhyme({
       lyrics: String(input.lyrics ?? ''),
       linesPerPicture: input.linesPerPicture as never,
+      settings: input.settings as never,
     });
     if (typeof input.projectId === 'string' && input.projectId) formatStore.save(input.projectId, 'rhyme', plan);
     return plan;
@@ -1159,6 +1159,42 @@ function registerIpc(): void {
     });
     if (typeof input.projectId === 'string' && input.projectId) formatStore.save(input.projectId, 'trailer', plan);
     return plan;
+  });
+
+  ipcMain.handle(CH.formatsWriteRhyme, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? 'default');
+    if (!String(input.topic ?? '').trim()) {
+      return { ok: false, error: { code: 'bad_request', message: 'Add a topic before writing lyrics.' } };
+    }
+    return paid('rhyme writer', () =>
+      writeRhyme(ai.router, {
+        projectId,
+        topic: String(input.topic ?? ''),
+        minutes: Number(input.minutes) || 2,
+        tone: String(input.tone ?? 'warm'),
+        linesPerPicture: input.linesPerPicture as never,
+        settings: input.settings as never,
+      }),
+    );
+  });
+
+  ipcMain.handle(CH.formatsWriteExplainer, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? 'default');
+    if (!String(input.topic ?? '').trim()) {
+      return { ok: false, error: { code: 'bad_request', message: 'Add a topic before writing an explainer.' } };
+    }
+    return paid('explainer writer', () =>
+      writeExplainer(ai.router, {
+        projectId,
+        topic: String(input.topic ?? ''),
+        minutes: Number(input.minutes) || 3,
+        tone: String(input.tone ?? 'warm'),
+        settings: (input.settings ?? {}) as never,
+        scenes: (Array.isArray(input.scenes) ? input.scenes : []) as never,
+      }),
+    );
   });
 
   // The plan-to-scenes conversion is exported for the build panel; keeping it

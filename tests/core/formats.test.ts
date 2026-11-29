@@ -131,6 +131,30 @@ describe('rhyme planner', () => {
     expect(rhymePicturePrompt('a cat sat', 0)).toContain('Show exactly this moment: a cat sat');
     expect(rhymePicturePrompt('a cat sat', 2)).toContain(', verse 3');
   });
+
+  it('carries music, singer, karaoke and source choices into the plan', () => {
+    const plan = planRhyme({
+      lyrics: LYRICS,
+      settings: {
+        musicStyle: 'custom',
+        customStyle: 'soft marimba',
+        singer: { provider: 'elevenlabs', voice: 'Rachel', speed: 1 },
+        karaoke: false,
+        lyricsSource: 'ai',
+      },
+    });
+    expect(plan.settings).toEqual({
+      musicStyle: 'custom',
+      customStyle: 'soft marimba',
+      singer: { provider: 'elevenlabs', voice: 'Rachel', speed: 1 },
+      karaoke: false,
+      lyricsSource: 'ai',
+    });
+    expect(plan.warnings).toContain('Music direction: soft marimba.');
+    expect(plan.warnings).toContain('Singer: Rachel via elevenlabs.');
+    expect(plan.warnings).toContain('Word-by-word captions are off; the rhyme will use ordinary timed captions.');
+    expect(plan.warnings).toContain('These lyrics were written with AI; review them before publishing.');
+  });
 });
 
 describe('karaoke timings', () => {
@@ -370,6 +394,7 @@ describe('AI writers', () => {
     });
     expect(result.lyrics).toBe('Twinkle little star\nHow I wonder what you are');
     expect(result.plan.beats).toHaveLength(1);
+    expect(result.plan.settings.karaoke).toBe(true);
     expect(result.call.provider).toBe('openrouter');
     expect(result.call.cost.actual).toBe(0.01);
   });

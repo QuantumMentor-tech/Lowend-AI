@@ -2,6 +2,7 @@
 // and a trailer. Each format has its own settings and produces a plan the
 // existing pipeline (pictures, narration, timeline) can consume unchanged.
 import type { MusicMood } from './music';
+import type { AiResult } from './types';
 
 export type VideoFormatId = 'story' | 'rhyme' | 'doodle' | 'trailer';
 
@@ -51,12 +52,22 @@ export interface RhymeBeat {
   durationSec: number;
 }
 
+/** The production choices carried with a rhyme plan, so the build can use them. */
+export interface RhymePlanSettings {
+  musicStyle: MusicMood | 'custom';
+  customStyle: string;
+  singer: { provider: string; voice: string; speed: number } | null;
+  karaoke: boolean;
+  lyricsSource: 'paste' | 'ai';
+}
+
 export interface RhymePlan {
   lines: RhymeLine[];
   beats: RhymeBeat[];
   pictureCount: number;
   /** Estimated length from the word count, before music exists. */
   estimatedSec: number;
+  settings: RhymePlanSettings;
   warnings: string[];
 }
 
@@ -138,9 +149,52 @@ export interface TrailerInput {
   settings: TrailerSettings;
 }
 
+export interface RhymeWriterInput {
+  projectId: string;
+  topic: string;
+  minutes: number;
+  tone: string;
+  linesPerPicture: RhymeLinesPerPicture;
+  settings: RhymeSettings;
+}
+
+export interface ExplainerWriterInput {
+  projectId: string;
+  topic: string;
+  minutes: number;
+  tone: string;
+  settings: DoodleSettings;
+  scenes: { idx: number; chapter: string; narration: string; imgPrompt: string; estDurationSec: number }[];
+}
+
+export interface WriterCallInfo {
+  offeringId: string;
+  provider: string;
+  model: string;
+  attempts: number;
+  durationMs: number;
+  cost: { estimated: number; actual: number; currency: string };
+}
+
+export interface RhymeWriterResult {
+  lyrics: string;
+  plan: RhymePlan;
+  call: WriterCallInfo;
+}
+
+export interface ExplainerWriterResult {
+  script: string;
+  plan: DoodlePlan;
+  call: WriterCallInfo;
+}
+
 export interface FormatsApi {
   /** Plan a rhyme: lyric lines, one picture per N lines, length estimate. */
-  planRhyme(input: { lyrics: string; linesPerPicture: RhymeLinesPerPicture }): Promise<RhymePlan>;
+  planRhyme(input: {
+    lyrics: string;
+    linesPerPicture: RhymeLinesPerPicture;
+    settings?: RhymeSettings;
+  }): Promise<RhymePlan>;
   /** Plan a doodle explainer: a beat about every two seconds, hard cuts. */
   planDoodle(input: {
     scenes: { idx: number; chapter: string; narration: string; imgPrompt: string; estDurationSec: number }[];
@@ -148,4 +202,8 @@ export interface FormatsApi {
   }): Promise<DoodlePlan>;
   /** Plan a trailer in one or both shapes. */
   planTrailer(input: TrailerInput): Promise<TrailerPlan>;
+  /** Write lyrics with an LLM, then plan them deterministically. */
+  writeRhyme(input: RhymeWriterInput): Promise<AiResult<RhymeWriterResult>>;
+  /** Write an explainer script with an LLM, then plan the doodle. */
+  writeExplainer(input: ExplainerWriterInput): Promise<AiResult<ExplainerWriterResult>>;
 }

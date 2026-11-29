@@ -9,6 +9,8 @@ import type {
   RhymeLine,
   RhymeLinesPerPicture,
   RhymePlan,
+  RhymePlanSettings,
+  RhymeSettings,
   TrailerBeat,
   TrailerCut,
   TrailerPlan,
@@ -20,6 +22,18 @@ import { openingText } from '../hooks/analyze';
 import { applyRhymeTimings } from './karaoke';
 
 /* --------------------------------------------------------------- rhyme */
+
+function rhymePlanSettings(
+  settings: Pick<RhymeSettings, 'musicStyle' | 'customStyle' | 'singer' | 'karaoke' | 'lyricsSource'> | undefined,
+): RhymePlanSettings {
+  return {
+    musicStyle: settings?.musicStyle ?? 'kids',
+    customStyle: settings?.customStyle ?? '',
+    singer: settings?.singer ?? null,
+    karaoke: settings?.karaoke ?? true,
+    lyricsSource: settings?.lyricsSource ?? 'paste',
+  };
+}
 
 /**
  * Split pasted lyrics into lines and stanzas. A blank line starts a new stanza;
@@ -50,7 +64,11 @@ export function coerceLinesPerPicture(value: unknown): RhymeLinesPerPicture {
  * Group lines into picture beats. Two lines per picture is the default because
  * a couplet is the smallest unit that still reads as a whole thought.
  */
-export function planRhyme(input: { lyrics: string; linesPerPicture?: RhymeLinesPerPicture }): RhymePlan {
+export function planRhyme(input: {
+  lyrics: string;
+  linesPerPicture?: RhymeLinesPerPicture;
+  settings?: Pick<RhymeSettings, 'karaoke' | 'musicStyle' | 'customStyle' | 'singer' | 'lyricsSource'>;
+}): RhymePlan {
   const per = coerceLinesPerPicture(input.linesPerPicture);
   const lines = parseLyrics(input.lyrics);
   const warnings: string[] = [];
@@ -58,7 +76,14 @@ export function planRhyme(input: { lyrics: string; linesPerPicture?: RhymeLinesP
 
   if (lines.length === 0) {
     warnings.push('There are no lyrics yet. Paste them or write them with AI first.');
-    return { lines: [], beats: [], pictureCount: 0, estimatedSec: 0, warnings };
+    return {
+      lines: [],
+      beats: [],
+      pictureCount: 0,
+      estimatedSec: 0,
+      settings: rhymePlanSettings(input.settings),
+      warnings,
+    };
   }
 
   for (let i = 0; i < lines.length; i += per) {
@@ -80,10 +105,28 @@ export function planRhyme(input: { lyrics: string; linesPerPicture?: RhymeLinesP
   if (lines.some((line) => countWords(line.text) > 14)) {
     warnings.push('Some lines are long for a rhyme; shorter lines are easier to sing and to caption.');
   }
+  if (input.settings?.karaoke === false) {
+    warnings.push('Word-by-word captions are off; the rhyme will use ordinary timed captions.');
+  }
+  const style =
+    input.settings?.musicStyle === 'custom' ? input.settings.customStyle.trim() : input.settings?.musicStyle;
+  if (style) warnings.push('Music direction: ' + style + '.');
+  if (input.settings?.singer) {
+    warnings.push('Singer: ' + input.settings.singer.voice + ' via ' + input.settings.singer.provider + '.');
+  }
+  if (input.settings?.lyricsSource === 'ai')
+    warnings.push('These lyrics were written with AI; review them before publishing.');
 
   // Every beat gets a real duration here, so the picture plan and the karaoke
   // timings come from one number instead of two guesses.
-  return applyRhymeTimings({ lines, beats, pictureCount: beats.length, estimatedSec, warnings });
+  return applyRhymeTimings({
+    lines,
+    beats,
+    pictureCount: beats.length,
+    estimatedSec,
+    settings: rhymePlanSettings(input.settings),
+    warnings,
+  });
 }
 
 /** A concrete, drawable prompt for one rhyme beat: no metaphor, only images. */

@@ -11,7 +11,7 @@ import {
 } from '../../../core/script';
 import type { LookSettings } from '../../../shared/look';
 import { DEFAULT_LOOK } from '../../../shared/look';
-import type { RhymeLinesPerPicture } from '../../../shared/formats';
+import type { RhymeLinesPerPicture, RhymeSettings } from '../../../shared/formats';
 import { getApi } from '../../lib/bridge';
 
 export type WorkspaceView = 'create' | 'board' | 'look' | 'music' | 'build';
@@ -40,12 +40,14 @@ export interface ScriptWorkspace {
   /** Lyrics for a kids rhyme (the Create tab swaps the script box for them). */
   lyrics: string;
   linesPerPicture: RhymeLinesPerPicture;
+  rhymeSettings: RhymeSettings;
   setView(view: WorkspaceView): void;
   patchForm(patch: Partial<CreateForm>): void;
   setLook(look: LookSettings): void;
   setMyStyle(id: string | null): void;
   setLyrics(lyrics: string): void;
   setLinesPerPicture(value: RhymeLinesPerPicture): void;
+  setRhymeSettings(settings: RhymeSettings): void;
   buildStoryboard(): void;
   /** Build the storyboard from a script the caller already has (a rhyme plan). */
   loadScenes(scenes: Scene[], title?: string): void;
@@ -54,6 +56,16 @@ export interface ScriptWorkspace {
 }
 
 const EMPTY_PROJECT: Project = { title: '', thumbnail: '', cast: [], places: [], scenes: [] };
+
+const DEFAULT_RHYME_SETTINGS: RhymeSettings = {
+  lyrics: '',
+  lyricsSource: 'paste',
+  musicStyle: 'kids',
+  customStyle: '',
+  singer: null,
+  linesPerPicture: 2,
+  karaoke: true,
+};
 
 function newProjectId(): string {
   const cryptoApi = globalThis.crypto as { randomUUID?: () => string } | undefined;
@@ -81,8 +93,9 @@ export function useScriptWorkspace(): ScriptWorkspace {
   const [view, setView] = useState<WorkspaceView>('create');
   const [look, setLook] = useState<LookSettings>(DEFAULT_LOOK);
   const [myStyleId, setMyStyle] = useState<string | null>(null);
-  const [lyrics, setLyrics] = useState('');
-  const [linesPerPicture, setLinesPerPicture] = useState<RhymeLinesPerPicture>(2);
+  const [lyrics, setLyricsState] = useState('');
+  const [linesPerPicture, setLinesPerPictureState] = useState<RhymeLinesPerPicture>(2);
+  const [rhymeSettings, setRhymeSettings] = useState<RhymeSettings>(DEFAULT_RHYME_SETTINGS);
 
   // Start from the look saved in settings, so the tab is not reset every launch.
   useEffect(() => {
@@ -123,6 +136,16 @@ export function useScriptWorkspace(): ScriptWorkspace {
     setProject((prev) => ({ ...prev, scenes }));
   }, []);
 
+  const setLyrics = useCallback((value: string) => {
+    setLyricsState(value);
+    setRhymeSettings((prev) => ({ ...prev, lyrics: value }));
+  }, []);
+
+  const setLinesPerPicture = useCallback((value: RhymeLinesPerPicture) => {
+    setLinesPerPictureState(value);
+    setRhymeSettings((prev) => ({ ...prev, linesPerPicture: value }));
+  }, []);
+
   const sendToScript = useCallback(() => {
     setForm((current) => ({ ...current, script: serializeScript(project) }));
   }, [project]);
@@ -138,12 +161,14 @@ export function useScriptWorkspace(): ScriptWorkspace {
       hasScenes: project.scenes.length > 0,
       lyrics,
       linesPerPicture,
+      rhymeSettings,
       setView,
       patchForm,
       setLook,
       setMyStyle,
       setLyrics,
       setLinesPerPicture,
+      setRhymeSettings,
       buildStoryboard,
       loadScenes,
       setScenes,
@@ -158,7 +183,10 @@ export function useScriptWorkspace(): ScriptWorkspace {
       myStyleId,
       lyrics,
       linesPerPicture,
+      rhymeSettings,
       patchForm,
+      setLyrics,
+      setLinesPerPicture,
       buildStoryboard,
       loadScenes,
       setScenes,

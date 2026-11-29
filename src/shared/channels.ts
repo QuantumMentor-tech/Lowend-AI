@@ -81,6 +81,8 @@ export const CH = {
   formatsPlanRhyme: 'formats:plan-rhyme',
   formatsPlanDoodle: 'formats:plan-doodle',
   formatsPlanTrailer: 'formats:plan-trailer',
+  formatsWriteRhyme: 'formats:write-rhyme',
+  formatsWriteExplainer: 'formats:write-explainer',
   hooksAnalyze: 'hooks:analyze',
   musicPlan: 'music:plan',
   musicState: 'music:state',

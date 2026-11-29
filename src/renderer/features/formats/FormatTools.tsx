@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DoodlePlan, DoodleSettings, TrailerPlan, TrailerSettings } from '../../../shared/formats';
 import type { Scene } from '../../../core/script';
 import { doodleScenes, trailerScenes } from '../../../core/formats/service';
+import { parseScript } from '../../../core/script';
 import { formatDuration, t } from '../../i18n';
 import { getApi } from '../../lib/bridge';
 import Button from '../../components/Button';
@@ -54,6 +55,10 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
   const [doodlePlan, setDoodlePlan] = useState<DoodlePlan | null>(null);
   const [trailer, setTrailer] = useState<TrailerSettings>(DEFAULT_TRAILER);
   const [trailerPlan, setTrailerPlan] = useState<TrailerPlan | null>(null);
+  const [topic, setTopic] = useState('');
+  const [minutes, setMinutes] = useState(3);
+  const [tone, setTone] = useState('warm');
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const planDoodle = useCallback(async () => {
@@ -86,6 +91,41 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
     }
   }, [api, projectId, title, thumbnail, scenes, trailer]);
 
+  const writeExplainer = useCallback(async () => {
+    if (!topic.trim()) {
+      setError(t('format.doodle.needTopic'));
+      return;
+    }
+    setBusy('explainer');
+    setError(null);
+    try {
+      const result = await api.formats.writeExplainer({
+        projectId,
+        topic,
+        minutes,
+        tone,
+        settings: doodle,
+        scenes: sceneInputs(scenes),
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      const written = parseScript(result.value.script).scenes.map((scene) => ({
+        idx: scene.idx,
+        chapter: scene.chapter,
+        narration: scene.narration,
+        imgPrompt: scene.imgPrompt,
+        estDurationSec: scene.estDurationSec,
+      }));
+      setDoodlePlan(
+        written.length ? await api.formats.planDoodle({ scenes: written, settings: doodle }) : result.value.plan,
+      );
+    } catch (err) {
+      setDoodlePlan(null);
+      setError(err instanceof Error ? err.message : t('format.doodle.writeFailed'));
+    } finally {
+      setBusy(null);
+    }
+  }, [api, projectId, topic, minutes, tone, doodle, scenes]);
+
   useEffect(() => {
     if (scenes.length === 0) {
       setDoodlePlan(null);
@@ -109,6 +149,43 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
       <Card>
         <CardTitle>{t('format.doodle.title')}</CardTitle>
         <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('format.doodle.lede')}</p>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col">
+            <span className={LABEL}>{t('writer.topic')}</span>
+            <input
+              data-testid="doodle-topic"
+              className={FIELD}
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+            />
+          </label>
+          <label className="flex flex-col">
+            <span className={LABEL}>{t('writer.minutes')}</span>
+            <input
+              type="number"
+              min={0.5}
+              max={20}
+              step={0.5}
+              data-testid="doodle-minutes"
+              className={FIELD}
+              value={minutes}
+              onChange={(e) => setMinutes(Number(e.target.value) || 3)}
+            />
+          </label>
+          <label className="flex flex-col">
+            <span className={LABEL}>{t('writer.tone')}</span>
+            <input data-testid="doodle-tone" className={FIELD} value={tone} onChange={(e) => setTone(e.target.value)} />
+          </label>
+          <Button
+            data-testid="doodle-write"
+            disabled={busy !== null || scenes.length === 0 || !topic.trim()}
+            className="mt-auto"
+            onClick={() => void writeExplainer()}
+          >
+            {busy === 'explainer' ? t('format.doodle.writing') : t('format.doodle.write')}
+          </Button>
+        </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2">
@@ -171,6 +248,8 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
             {t('format.doodle.build')}
           </Button>
         </div>
+
+        {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
 
         {doodlePlan && (
           <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400" data-testid="doodle-summary">
