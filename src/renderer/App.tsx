@@ -7,6 +7,8 @@ import SeasonsPage from './pages/SeasonsPage';
 import SettingsPage from './pages/SettingsPage';
 import SetupPage from './pages/SetupPage';
 import VoiceStudioPage from './pages/VoiceStudioPage';
+import CharactersPage from './pages/CharactersPage';
+import BatchPage from './pages/BatchPage';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
 import { useScriptWorkspace } from './features/script/useScriptWorkspace';
@@ -18,10 +20,12 @@ const PAGE_LABEL: Record<PageId, string> = {
   'new-video': 'nav.newVideo',
   projects: 'nav.projects',
   seasons: 'nav.seasons',
+  cast: 'nav.characters',
   voice: 'nav.voiceStudio',
   setup: 'nav.setup',
   settings: 'nav.settings',
   'how-to-use': 'nav.howToUse',
+  batch: 'nav.batch',
 };
 
 export default function App() {
@@ -59,11 +63,13 @@ export default function App() {
   const content = () => {
     switch (page) {
       case 'new-video':
-        return <NewVideoPage workspace={workspace} />;
+        return <NewVideoPage workspace={workspace} onNavigate={navigate} />;
       case 'projects':
         return <ProjectsPage />;
       case 'seasons':
-        return <SeasonsPage />;
+        return <SeasonsPage workspace={workspace} />;
+      case 'cast':
+        return <CharactersPage workspace={workspace} />;
       case 'voice':
         return <VoiceStudioPage workspace={workspace} controller={controller} />;
       case 'setup':
@@ -72,6 +78,8 @@ export default function App() {
         return <SettingsPage controller={controller} />;
       case 'how-to-use':
         return <HowToUsePage />;
+      case 'batch':
+        return <BatchPage />;
       default:
         return null;
     }

@@ -432,6 +432,11 @@ export class JobEngine {
       params,
       signal: controller.signal,
       log: (message: string) => this.emitFor(job.id, 'log', { message }),
+      progress: (fraction: number, message?: string) =>
+        this.emitFor(job.id, 'log', {
+          message: message ?? 'Working…',
+          progress: Math.max(0, Math.min(1, fraction)),
+        }),
       sleep: (ms: number) => delay(ms, controller.signal),
     };
 
@@ -490,7 +495,11 @@ export class JobEngine {
     this.emitFor(jobId, 'job-updated', { message });
   }
 
-  private emitFor(jobId: string, type: JobEventType, extra: { message?: string; cached?: boolean }): void {
+  private emitFor(
+    jobId: string,
+    type: JobEventType,
+    extra: { message?: string; cached?: boolean; progress?: number },
+  ): void {
     try {
       const job = this.store.get(jobId);
       if (!job) return;

@@ -1,4 +1,5 @@
 import type { LowendApi } from '../../shared/types';
+import { DEFAULT_LOOK } from '../../shared/look';
 
 /**
  * Access to the preload bridge. Outside Electron (plain `vite` in a browser, or
@@ -28,6 +29,8 @@ const fallbackSettings = {
     templateId: null,
   },
   whisper: { binPath: '', modelPath: '', language: 'en' },
+  render: { aspect: '16:9' as const, fps: 30, crossfadeSec: 0.6, burnCaptions: true, ffmpegPath: '' },
+  look: DEFAULT_LOOK,
 };
 
 const fallbackApi: LowendApi = {
@@ -82,6 +85,23 @@ const fallbackApi: LowendApi = {
   costs: {
     ledger: async () => ({ rows: [], totals: { calls: 0, estimated: 0, actual: 0, currency: 'USD' } }),
   },
+  characters: {
+    snapshot: async (input) => ({
+      projectId: input.projectId,
+      characters: [],
+      places: [],
+      imageReady: false,
+      referenceReady: false,
+      contactSheet: [],
+    }),
+    generate: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    regenerate: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
+    pick: async () => ({ ok: false }),
+    promote: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    setPhoto: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
+    openAsset: async () => ({ ok: false }),
+    contactSheet: async () => [],
+  },
   visuals: {
     plan: async (input) => ({
       settings: input.settings,
@@ -122,6 +142,174 @@ const fallbackApi: LowendApi = {
     scenes: async () => [],
     exportCaptions: async () => ({ ok: false, error: 'Running outside Electron.' }),
     captions: async () => null,
+  },
+  render: {
+    probe: async () => ({
+      available: false,
+      ffmpegPath: null,
+      version: null,
+      encoder: null,
+      hardware: false,
+      error: 'Running outside Electron: FFmpeg cannot be checked.',
+    }),
+    start: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    last: async () => null,
+    open: async () => ({ ok: false }),
+  },
+  look: {
+    snapshot: async () => ({
+      presets: [],
+      styles: [],
+      current: DEFAULT_LOOK,
+      frame: null,
+      gradeReason: 'Running outside Electron.',
+      warnings: ['Running outside Electron: the look cannot be previewed.'],
+    }),
+    addReferences: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    matchFrame: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    saveStyle: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    removeStyle: async () => ({ ok: false }),
+    chooseLogo: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    preview: async () => ({ ok: false, error: 'Running outside Electron.' }),
+  },
+  shots: {
+    snapshot: async (projectId) => ({ projectId, shots: [], manualCount: 0, autoCount: 0, aiReady: false }),
+    set: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    applyPreset: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    clear: async () => ({ ok: false, shots: [] }),
+    direct: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
+  },
+  sceneEdit: {
+    state: async (projectId) => ({
+      projectId,
+      overrides: {},
+      lock: { locked: false, jobId: null, kind: null, paused: false },
+    }),
+    setOverride: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    clearOverride: async () => ({ ok: false }),
+    queued: async (projectId) => ({ projectId, edits: [] }),
+    flush: async () => ({ ok: false, applied: 0 }),
+  },
+  seasons: {
+    list: async () => [],
+    create: async (input) => ({
+      id: 'preview-season',
+      title: input.title,
+      description: input.description ?? '',
+      createdAt: 0,
+      updatedAt: 0,
+    }),
+    update: async () => null,
+    remove: async () => ({ ok: false }),
+    get: async () => null,
+    addCast: async () => null,
+    updateCast: async () => null,
+    removeCast: async () => ({ ok: false }),
+    detect: async () => [],
+    nextEpisode: async () => {
+      throw new Error('Running outside Electron.');
+    },
+    episode: async () => null,
+    saveEpisode: async () => null,
+  },
+  formats: {
+    planRhyme: async () => ({
+      lines: [],
+      beats: [],
+      pictureCount: 0,
+      estimatedSec: 0,
+      warnings: ['Running outside Electron.'],
+    }),
+    planDoodle: async () => ({
+      beats: [],
+      pictureCount: 0,
+      durationSec: 0,
+      transitionSec: 0,
+      warnings: ['Running outside Electron.'],
+    }),
+    planTrailer: async () => ({ hook: '', cuts: [], warnings: ['Running outside Electron.'] }),
+  },
+  hooks: {
+    analyze: async (input) => ({
+      score: 0,
+      verdict: 'weak',
+      opening: '',
+      openingSec: 0,
+      signals: [],
+      advice: [input.script ? 'Running outside Electron.' : 'Write a script first.'],
+    }),
+  },
+  music: {
+    plan: async (input) => ({
+      plan: {
+        version: 1,
+        projectId: input.projectId,
+        settings: input.settings,
+        chapters: [],
+        sfx: [],
+        warnings: ['Running outside Electron.'],
+      },
+      estimate: {
+        musicSeconds: 0,
+        sfxCount: 0,
+        amount: 0,
+        currency: 'USD',
+        provider: null,
+        model: null,
+        available: false,
+        note: 'Running outside Electron.',
+      },
+      library: { tracks: [], roots: [] },
+      chapters: [],
+      cloudReady: false,
+    }),
+    state: async () => null,
+    save: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    clear: async () => ({ ok: false }),
+    library: async () => ({ tracks: [], roots: [] }),
+  },
+  batch: {
+    parse: async () => ({ items: [], issues: [{ row: 0, message: 'Running outside Electron.' }], truncated: false }),
+    import: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    state: async () => ({
+      items: [],
+      settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+      spentUsd: 0,
+      running: false,
+      updatedAt: 0,
+    }),
+    settings: async () => ({
+      items: [],
+      settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+      spentUsd: 0,
+      running: false,
+      updatedAt: 0,
+    }),
+    plan: async () => ({
+      entries: [],
+      runCount: 0,
+      skipCount: 0,
+      projectedUsd: 0,
+      capUsd: 0,
+      capReached: false,
+      warnings: ['Running outside Electron.'],
+    }),
+    start: async () => ({ ok: false, started: 0, error: 'Running outside Electron.' }),
+    stop: async () => ({ ok: false }),
+    remove: async () => ({
+      items: [],
+      settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+      spentUsd: 0,
+      running: false,
+      updatedAt: 0,
+    }),
+    clear: async () => ({
+      items: [],
+      settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+      spentUsd: 0,
+      running: false,
+      updatedAt: 0,
+    }),
   },
 };
 

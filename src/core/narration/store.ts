@@ -1,4 +1,5 @@
 import type { Db } from '../db/sqlite';
+import type { TimedWord } from '../audio/srt';
 import type { CaptionInfo, NarrationSegment, SceneAudioInfo } from '../../shared/providers';
 
 interface SceneAudioRow {
@@ -91,6 +92,33 @@ export class SceneAudioStore {
       wordCount: row.word_count,
       updatedAt: row.updated_at,
     };
+  }
+
+  /** Word timestamps already measured for this project (absolute, from scene 0). */
+  getCaptionWords(projectId: string): TimedWord[] {
+    const row = this.db.prepare('SELECT words_json FROM captions WHERE project_id = ?').get(projectId) as unknown as
+      { words_json: string } | undefined;
+    return row ? parseWords(row.words_json) : [];
+  }
+}
+
+function parseWords(json: string): TimedWord[] {
+  try {
+    const value = JSON.parse(json);
+    if (!Array.isArray(value)) return [];
+    const words: TimedWord[] = [];
+    for (const entry of value) {
+      if (!entry || typeof entry !== 'object') continue;
+      const word = entry as Record<string, unknown>;
+      const text = typeof word.text === 'string' ? word.text : '';
+      const start = typeof word.start === 'number' ? word.start : Number(word.start);
+      const end = typeof word.end === 'number' ? word.end : Number(word.end);
+      if (!text || !Number.isFinite(start) || !Number.isFinite(end)) continue;
+      words.push({ text, start, end: Math.max(end, start) });
+    }
+    return words.sort((a, b) => a.start - b.start);
+  } catch {
+    return [];
   }
 }
 

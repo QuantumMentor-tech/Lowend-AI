@@ -34,6 +34,42 @@ import type {
   WriteScriptResult,
 } from '../src/shared/providers';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../src/shared/visuals';
+import type { RenderBuildInput, RenderProbe, RenderSummary } from '../src/shared/timeline';
+import type { MyStyleInput } from '../src/shared/look';
+import type { LookSnapshot } from '../src/shared/types';
+import type {
+  CharactersApi,
+  CharacterStudioSnapshot,
+  ContactSheetItem,
+  EntityAsset,
+  StudioSyncInput,
+} from '../src/shared/characters';
+import type { ShotsApi, ShotsSnapshot, ShotSetInput, ShotPresetApplyInput, DirectorInput } from '../src/shared/shots';
+import type { SceneEditApi, SceneEditSnapshot, SceneOverride } from '../src/shared/scene-edit';
+import type {
+  DetectCharactersInput,
+  DetectedCharacter,
+  NextEpisodeInput,
+  NextEpisodeResult,
+  Season,
+  SeasonCastMember,
+  SeasonDetail,
+  SeasonEpisode,
+  SeasonSummary,
+  SeasonsApi,
+} from '../src/shared/seasons';
+import type {
+  DoodlePlan,
+  DoodleSettings,
+  FormatsApi,
+  RhymePlan,
+  RhymeLinesPerPicture,
+  TrailerInput,
+  TrailerPlan,
+} from '../src/shared/formats';
+import type { HookAnalysis, HookDetectInput } from '../src/shared/hooks';
+import type { MusicApi, MusicLibraryView, MusicPlan, MusicPlanInput, MusicPlanView } from '../src/shared/music';
+import type { BatchApi, BatchImportResult, BatchPlan, BatchRunSettings, BatchState } from '../src/shared/batch';
 
 const api: LowendApi = {
   info: () => ipcRenderer.invoke(CH.appInfo) as Promise<SettingsState>,
@@ -87,6 +123,23 @@ const api: LowendApi = {
   costs: {
     ledger: (limit?: number) => ipcRenderer.invoke(CH.costsLedger, limit) as Promise<LedgerSnapshot>,
   },
+  characters: {
+    snapshot: (input: StudioSyncInput) =>
+      ipcRenderer.invoke(CH.charactersSnapshot, input) as Promise<CharacterStudioSnapshot>,
+    generate: (input: { projectId: string; entityId: string; action: 'portraits' | 'sheet' | 'place-sheet' }) =>
+      ipcRenderer.invoke(CH.charactersGenerate, input) as Promise<{ ok: boolean; jobId?: string; error?: string }>,
+    regenerate: (assetId: string) =>
+      ipcRenderer.invoke(CH.charactersRegenerate, assetId) as Promise<AiResult<EntityAsset>>,
+    pick: (entityId: string, assetId: string) =>
+      ipcRenderer.invoke(CH.charactersPick, { entityId, assetId }) as Promise<{ ok: boolean }>,
+    promote: (input: { profileId: string; scope: 'project' | 'season' | 'library'; seasonId?: string | null }) =>
+      ipcRenderer.invoke(CH.charactersPromote, input) as Promise<{ ok: boolean; error?: string }>,
+    setPhoto: (profileId: string) =>
+      ipcRenderer.invoke(CH.charactersSetPhoto, profileId) as Promise<AiResult<string | null>>,
+    openAsset: (assetPath: string) => ipcRenderer.invoke(CH.charactersOpenAsset, assetPath) as Promise<{ ok: boolean }>,
+    contactSheet: (projectId: string) =>
+      ipcRenderer.invoke(CH.charactersContactSheet, projectId) as Promise<ContactSheetItem[]>,
+  } satisfies CharactersApi,
   visuals: {
     plan: (input: VisualControls) => ipcRenderer.invoke(CH.visualsPlan, input) as Promise<VisualsSnapshot>,
     fill: (input: VisualControls) =>
@@ -116,6 +169,145 @@ const api: LowendApi = {
       }>,
     captions: (projectId: string) => ipcRenderer.invoke(CH.narrationCaptions, projectId) as Promise<CaptionInfo | null>,
   },
+  render: {
+    probe: () => ipcRenderer.invoke(CH.renderProbe) as Promise<RenderProbe>,
+    start: (input: RenderBuildInput) =>
+      ipcRenderer.invoke(CH.renderStart, input) as Promise<{ ok: boolean; jobId?: string; error?: string }>,
+    last: (projectId: string) => ipcRenderer.invoke(CH.renderLast, projectId) as Promise<RenderSummary | null>,
+    open: (filePath?: string) => ipcRenderer.invoke(CH.renderOpen, filePath) as Promise<{ ok: boolean }>,
+  },
+  look: {
+    snapshot: (projectId?: string) => ipcRenderer.invoke(CH.lookSnapshot, projectId) as Promise<LookSnapshot>,
+    addReferences: (styleId: string | null) =>
+      ipcRenderer.invoke(CH.lookAddReferences, styleId) as Promise<{ ok: boolean; paths?: string[]; error?: string }>,
+    matchFrame: (input?: { styleId?: string | null }) =>
+      ipcRenderer.invoke(CH.lookMatchFrame, input) as Promise<{
+        ok: boolean;
+        swatch?: { r: number; g: number; b: number };
+        path?: string;
+        error?: string;
+      }>,
+    saveStyle: (input: MyStyleInput) =>
+      ipcRenderer.invoke(CH.lookSaveStyle, input) as Promise<{
+        ok: boolean;
+        style?: import('../src/shared/look').MyStyle;
+        error?: string;
+      }>,
+    removeStyle: (id: string) => ipcRenderer.invoke(CH.lookRemoveStyle, id) as Promise<{ ok: boolean }>,
+    chooseLogo: () => ipcRenderer.invoke(CH.lookChooseLogo) as Promise<{ ok: boolean; path?: string; error?: string }>,
+    preview: (input: {
+      projectId: string;
+      look: import('../src/shared/look').LookSettings;
+      myStyleId?: string | null;
+    }) =>
+      ipcRenderer.invoke(CH.lookPreview, input) as Promise<{
+        ok: boolean;
+        imageDataUrl?: string;
+        error?: string;
+      }>,
+  },
+  shots: {
+    snapshot: (projectId: string) => ipcRenderer.invoke(CH.shotsSnapshot, projectId) as Promise<ShotsSnapshot>,
+    set: (input: ShotSetInput) =>
+      ipcRenderer.invoke(CH.shotsSet, input) as Promise<{
+        ok: boolean;
+        shots?: import('../src/shared/shots').SceneShot[];
+        error?: string;
+      }>,
+    applyPreset: (input: ShotPresetApplyInput) =>
+      ipcRenderer.invoke(CH.shotsApplyPreset, input) as Promise<{
+        ok: boolean;
+        shots?: import('../src/shared/shots').SceneShot[];
+        error?: string;
+      }>,
+    clear: (input: { projectId: string; sceneIdx?: number }) =>
+      ipcRenderer.invoke(CH.shotsClear, input) as Promise<{
+        ok: boolean;
+        shots?: import('../src/shared/shots').SceneShot[];
+      }>,
+    direct: (input: DirectorInput) =>
+      ipcRenderer.invoke(CH.shotsDirect, input) as Promise<
+        | { ok: true; value: import('../src/shared/shots').DirectorResult }
+        | { ok: false; error: { code: string; message: string } }
+      >,
+  } satisfies ShotsApi,
+  sceneEdit: {
+    state: (projectId: string) => ipcRenderer.invoke(CH.sceneEditState, projectId) as Promise<SceneEditSnapshot>,
+    setOverride: (input: { projectId: string; sceneIdx: number; override: SceneOverride }) =>
+      ipcRenderer.invoke(CH.sceneEditSet, input) as Promise<{
+        ok: boolean;
+        queued?: boolean;
+        snapshot?: SceneEditSnapshot;
+        error?: string;
+      }>,
+    clearOverride: (input: { projectId: string; sceneIdx: number }) =>
+      ipcRenderer.invoke(CH.sceneEditClear, input) as Promise<{
+        ok: boolean;
+        queued?: boolean;
+        snapshot?: SceneEditSnapshot;
+      }>,
+    queued: (projectId: string) =>
+      ipcRenderer.invoke(CH.sceneEditQueued, projectId) as Promise<{
+        projectId: string;
+        edits: { id: string; label: string; createdAt: number }[];
+      }>,
+    flush: (projectId: string) =>
+      ipcRenderer.invoke(CH.sceneEditFlush, projectId) as Promise<{ ok: boolean; applied: number }>,
+  } satisfies SceneEditApi,
+  seasons: {
+    list: () => ipcRenderer.invoke(CH.seasonsList) as Promise<SeasonSummary[]>,
+    create: (input: { title: string; description?: string }) =>
+      ipcRenderer.invoke(CH.seasonsCreate, input) as Promise<Season>,
+    update: (input: { id: string; title?: string; description?: string }) =>
+      ipcRenderer.invoke(CH.seasonsUpdate, input) as Promise<Season | null>,
+    remove: (id: string) => ipcRenderer.invoke(CH.seasonsRemove, id) as Promise<{ ok: boolean }>,
+    get: (id: string) => ipcRenderer.invoke(CH.seasonsGet, id) as Promise<SeasonDetail | null>,
+    addCast: (input: { seasonId: string; name: string; description: string }) =>
+      ipcRenderer.invoke(CH.seasonsAddCast, input) as Promise<SeasonCastMember | null>,
+    updateCast: (input: { id: string; name?: string; description?: string; voice?: SeasonCastMember['voice'] }) =>
+      ipcRenderer.invoke(CH.seasonsUpdateCast, input) as Promise<SeasonCastMember | null>,
+    removeCast: (id: string) => ipcRenderer.invoke(CH.seasonsRemoveCast, id) as Promise<{ ok: boolean }>,
+    detect: (input: DetectCharactersInput) =>
+      ipcRenderer.invoke(CH.seasonsDetect, input) as Promise<DetectedCharacter[]>,
+    nextEpisode: (input: NextEpisodeInput) =>
+      ipcRenderer.invoke(CH.seasonsNextEpisode, input) as Promise<NextEpisodeResult>,
+    episode: (id: string) => ipcRenderer.invoke(CH.seasonsEpisode, id) as Promise<SeasonEpisode | null>,
+    saveEpisode: (input: { id: string; title?: string; script?: string }) =>
+      ipcRenderer.invoke(CH.seasonsSaveEpisode, input) as Promise<SeasonEpisode | null>,
+  } satisfies SeasonsApi,
+  formats: {
+    planRhyme: (input: { lyrics: string; linesPerPicture: RhymeLinesPerPicture }) =>
+      ipcRenderer.invoke(CH.formatsPlanRhyme, input) as Promise<RhymePlan>,
+    planDoodle: (input: {
+      scenes: { idx: number; chapter: string; narration: string; imgPrompt: string; estDurationSec: number }[];
+      settings: DoodleSettings;
+    }) => ipcRenderer.invoke(CH.formatsPlanDoodle, input) as Promise<DoodlePlan>,
+    planTrailer: (input: TrailerInput) => ipcRenderer.invoke(CH.formatsPlanTrailer, input) as Promise<TrailerPlan>,
+  } satisfies FormatsApi,
+  hooks: {
+    analyze: (input: HookDetectInput) => ipcRenderer.invoke(CH.hooksAnalyze, input) as Promise<HookAnalysis>,
+  },
+  music: {
+    plan: (input: MusicPlanInput) => ipcRenderer.invoke(CH.musicPlan, input) as Promise<MusicPlanView>,
+    state: (projectId: string) => ipcRenderer.invoke(CH.musicState, projectId) as Promise<MusicPlanView | null>,
+    save: (plan: MusicPlan) => ipcRenderer.invoke(CH.musicSave, plan) as Promise<{ ok: boolean; error?: string }>,
+    clear: (projectId: string) => ipcRenderer.invoke(CH.musicClear, projectId) as Promise<{ ok: boolean }>,
+    library: () => ipcRenderer.invoke(CH.musicLibrary) as Promise<MusicLibraryView>,
+  } satisfies MusicApi,
+  batch: {
+    parse: (input: { format: 'txt' | 'csv' | 'json'; text: string }) =>
+      ipcRenderer.invoke(CH.batchParse, input) as Promise<BatchImportResult>,
+    import: (input: { format: 'txt' | 'csv' | 'json'; text: string }) =>
+      ipcRenderer.invoke(CH.batchImport, input) as Promise<{ ok: boolean; state?: BatchState; error?: string }>,
+    state: () => ipcRenderer.invoke(CH.batchState) as Promise<BatchState>,
+    settings: (patch: Partial<BatchRunSettings>) => ipcRenderer.invoke(CH.batchSettings, patch) as Promise<BatchState>,
+    plan: () => ipcRenderer.invoke(CH.batchPlan) as Promise<BatchPlan>,
+    start: () =>
+      ipcRenderer.invoke(CH.batchStart) as Promise<{ ok: boolean; started: number; error?: string; jobId?: string }>,
+    stop: () => ipcRenderer.invoke(CH.batchStop) as Promise<{ ok: boolean }>,
+    remove: (itemId: string) => ipcRenderer.invoke(CH.batchRemove, itemId) as Promise<BatchState>,
+    clear: () => ipcRenderer.invoke(CH.batchClear) as Promise<BatchState>,
+  } satisfies BatchApi,
 };
 
 contextBridge.exposeInMainWorld(BRIDGE_NAME, api);

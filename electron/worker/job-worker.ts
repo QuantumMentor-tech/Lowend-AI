@@ -3,6 +3,7 @@
 // both the worker and the app being killed.
 import { execFile } from 'node:child_process';
 import { promises as fsp } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { migrate } from '../../src/core/db/migrate';
 import { MIGRATIONS } from '../../src/core/db/migrations';
@@ -18,8 +19,38 @@ import { NarrationService } from '../../src/core/narration/service';
 import { SceneAudioStore } from '../../src/core/narration/store';
 import { createCaptionsJob, createNarrationJob } from '../../src/core/narration/jobs';
 import { VisualStore } from '../../src/core/visuals/store';
-import { createVisualsJob } from '../../src/core/visuals/job';
+import { createVisualsBatchJob, createVisualsJob, type VisualsJobHooks } from '../../src/core/visuals/job';
+import { fillGroup, type VisualDeps } from '../../src/core/visuals/service';
+import { EntityStore } from '../../src/core/characters/store';
+import { CharacterService } from '../../src/core/characters/service';
+import { createCharactersJob } from '../../src/core/characters/job';
+import { SceneShotStore } from '../../src/core/shots/store';
+import { shotLanguageFor } from '../../src/core/shots/presets';
+import type { RhymePlan } from '../../src/shared/formats';
+import { SceneOverrideStore } from '../../src/core/scene-edit/overrides';
+import { MusicPlanStore } from '../../src/core/music/store';
+import { planToBedCues } from '../../src/core/music/service';
+import { FormatPlanStore } from '../../src/core/formats/service';
+import { estimateRhymeWords } from '../../src/core/formats/karaoke';
+import { BatchStore } from '../../src/core/batch/store';
+import { BATCH_JOB_ID, createBatchJob } from '../../src/core/batch/runner';
+import { estimateBatchItem } from '../../src/core/batch/estimate';
+import { planVisuals } from '../../src/core/visuals/pacing';
+import { parseScript } from '../../src/core/script';
+import { writeScript } from '../../src/core/ai/scriptWriter';
+import { scriptWriterRequest } from '../../src/core/ai/requests';
+import type { NarrationSettings } from '../../src/shared/providers';
+import type { VisualSettings } from '../../src/shared/visuals';
+import { musicLibraryDeps, musicRoots } from '../music-library';
+import { loadLibrary } from '../../src/core/music/library';
+import { buildProjectTimeline, renderOutputDir } from '../../src/core/render/build';
+import { createBuildEverythingJob } from '../../src/core/render/job';
+import { renderTimeline } from '../../src/core/render/service';
+import { RenderStatsStore } from '../../src/core/render/stats';
+import { RenderStore } from '../../src/core/render/store';
+import { createFfmpegToolchain, type FfmpegToolchainInfo } from '../../src/core/render/ffmpeg';
 import { createEdgeSynth, createKokoroSynth } from '../tts-synth';
+import { ffmpegRunner, runFfmpeg } from './ffmpeg-run';
 import type { Catalog } from '../../src/shared/providers';
 import type { MainToWorker, WorkerToMain } from '../../src/shared/worker-protocol';
 
@@ -47,7 +78,11 @@ const store = new JobStore(db);
 const sceneAudio = new SceneAudioStore(db);
 
 /** Memory-only state pushed by the main process. */
-const state: { keys: Record<string, string>; outDir: string } = { keys: {}, outDir: '' };
+const state: { keys: Record<string, string>; outDir: string; ffmpegPath: string } = {
+  keys: {},
+  outDir: '',
+  ffmpegPath: '',
+};
 
 /**
  * The router keeps a reference to this object, so the catalog can be swapped
@@ -81,6 +116,52 @@ const narration = new NarrationService({
 });
 
 const visuals = new VisualStore(db);
+const entities = new EntityStore(db);
+const shots = new SceneShotStore(db);
+const overrides = new SceneOverrideStore(db);
+const musicPlans = new MusicPlanStore(db);
+const formatPlans = new FormatPlanStore(db);
+const batch = new BatchStore(db);
+
+/** Defaults for an unattended batch item: same shape a manual build starts with. */
+const BATCH_VISUAL: VisualSettings = { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' };
+const DEFAULT_NARRATION: NarrationSettings = {
+  mode: 'one',
+  storyteller: { provider: 'edge', voice: 'en-US-AriaNeural', speed: 1 },
+  fallback: null,
+  characters: {},
+  templateId: null,
+};
+
+/** Resolved music library tracks (read once per worker process). */
+let libraryTracks: { id: string; path: string | null; durationSec: number }[] = [];
+
+/** Resolve a saved track id to its file on disk, for the music cues. */
+function resolveMusicTrack(trackId: string): { path: string; durationSec: number } | null {
+  const track = libraryTracks.find((entry) => entry.id === trackId);
+  return track?.path ? { path: track.path, durationSec: track.durationSec } : null;
+}
+
+/** A missing music folder is not an error: the plan then renders with warnings. */
+async function refreshMusicLibrary(): Promise<void> {
+  const roots = musicRoots({ resources: process.cwd(), userData: state.outDir || process.cwd() });
+  const view = await loadLibrary(musicLibraryDeps(roots)).catch(() => null);
+  libraryTracks = view?.tracks ?? [];
+}
+void refreshMusicLibrary();
+
+const characters = new CharacterService({
+  store: entities,
+  router,
+  outDir: (projectId) => path.join(state.outDir, 'characters', safeId(projectId)),
+  saveFile: (file, bytes) => fsp.writeFile(file, bytes),
+  mkdirp: async (dir) => {
+    await fsp.mkdir(dir, { recursive: true });
+  },
+  readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
+  isImageReady: () => router.usableOfferings('image').length > 0,
+  log,
+});
 
 /** Which sources can actually run right now (a key or a keyless engine). */
 const availableSources = {
@@ -92,20 +173,243 @@ const availableSources = {
   },
 };
 
+// ----- render -----
+const renderStats = new RenderStatsStore(db);
+const renderStore = new RenderStore(db);
+
+/** FFmpeg is probed once per worker process; a missing binary fails the step. */
+const ffmpegToolchain = createFfmpegToolchain({
+  explicitPath: () => state.ffmpegPath || process.env.LOWEND_FFMPEG || null,
+  resourcesPath: (process as { resourcesPath?: string }).resourcesPath ?? null,
+  repoRoot: process.cwd(),
+  exists: (file) =>
+    fsp.access(file).then(
+      () => true,
+      () => false,
+    ),
+  run: ffmpegRunner,
+});
+
+async function ffmpegInfo(): Promise<FfmpegToolchainInfo> {
+  return ffmpegToolchain.info();
+}
+
+const renderJob = createBuildEverythingJob({
+  async voiceScene(projectId, scene, settingsInput, signal) {
+    const info = await narration.renderScene({ projectId, scene, settings: settingsInput, signal });
+    if (!info.scenePath) throw new Error('voice for scene ' + (scene.idx + 1) + ' could not be joined into one file');
+    return { durationSec: info.durationSec };
+  },
+  async picture(projectId, group, settingsInput, references, signal) {
+    // The shot and the per-scene override are read here, not threaded through the
+    // job params: a running build keeps the snapshot it started with.
+    const anchorIdx = group.scenes[0]?.idx ?? 0;
+    const shot = shots.get(projectId, anchorIdx);
+    const asset = await fillGroup(
+      {
+        store: visuals,
+        router,
+        outDir: (id) => path.join(state.outDir, 'visuals', safeId(id)),
+        saveFile: (file, bytes) => fsp.writeFile(file, bytes),
+        mkdirp: async (dir) => {
+          await fsp.mkdir(dir, { recursive: true });
+        },
+        available: availableSources,
+        readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
+        log,
+      },
+      {
+        projectId,
+        group,
+        settings: settingsInput,
+        references,
+        shotLanguage: shot ? shotLanguageFor(shot) : null,
+        prefer: overrides.imageFor(projectId, anchorIdx),
+      },
+    );
+    if (signal.aborted) throw new Error('stopped');
+    return { path: asset.path };
+  },
+  references(projectId, scene) {
+    return characters.referencesForScene(projectId, scene.characterNames ?? [], scene.placeName ?? null);
+  },
+  async buildTimeline(options) {
+    return buildProjectTimeline(
+      {
+        sceneAudio,
+        visuals,
+        shots: (projectId) => shots.map(projectId),
+        durationOverride: (projectId, sceneIdx) => overrides.durationFor(projectId, sceneIdx),
+        music: (projectId) => {
+          const plan = musicPlans.get(projectId);
+          return plan ? planToBedCues(plan, resolveMusicTrack) : { beds: [], sfx: [] };
+        },
+        words: (projectId) => {
+          // A rhyme's karaoke plan is timed from its own lyric, not from whisper.
+          const rhyme = formatPlans.get<RhymePlan>(projectId, 'rhyme');
+          return rhyme ? estimateRhymeWords(rhyme) : [];
+        },
+      },
+      options,
+    );
+  },
+  outputDir(projectId, preview) {
+    return renderOutputDir(state.outDir, projectId, preview);
+  },
+  async render(timeline, signal, onProgress) {
+    const info = await ffmpegInfo();
+    const result = await renderTimeline(
+      {
+        ffmpegPath: info.path,
+        machine: os.hostname() || 'this-machine',
+        stats: renderStats,
+        mkdirp: async (dir) => {
+          await fsp.mkdir(dir, { recursive: true });
+        },
+        writeFile: (file, data) => fsp.writeFile(file, data),
+        readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
+        run: (file, args, options) => runFfmpeg(file, args, options),
+        onProgress,
+        log,
+      },
+      timeline,
+      info.encoder,
+      signal,
+    );
+    renderStore.save({
+      id: path.basename(path.dirname(timeline.output.mp4Path)) + '-' + Date.now(),
+      projectId: timeline.projectId,
+      mp4Path: result.mp4Path,
+      srtPath: result.srtPath,
+      durationSec: result.durationSec,
+      encoder: result.encoder,
+      preview: timeline.output.mp4Path.includes(path.sep + 'preview' + path.sep),
+      createdAt: Date.now(),
+    });
+    return result;
+  },
+});
+
+/** The visuals deps are shared by the fill and regenerate jobs. */
+const visualDeps: VisualDeps = {
+  store: visuals,
+  router,
+  outDir: (projectId) => path.join(state.outDir, 'visuals', safeId(projectId)),
+  saveFile: (file, bytes) => fsp.writeFile(file, bytes),
+  mkdirp: async (dir) => {
+    await fsp.mkdir(dir, { recursive: true });
+  },
+  available: availableSources,
+  readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
+  log,
+};
+
+/** References + shot + override, resolved per scene for both visual jobs. */
+const visualHooks: VisualsJobHooks = {
+  references: (projectId, scene) =>
+    characters.referencesForScene(projectId, scene.characterNames ?? [], scene.placeName ?? null),
+  shotLanguage: (projectId, sceneIdx) => {
+    const shot = shots.get(projectId, sceneIdx);
+    return shot ? shotLanguageFor(shot) : null;
+  },
+  prefer: (projectId, sceneIdx) => overrides.imageFor(projectId, sceneIdx),
+};
+
 const definitions = {
   ...DEFINITIONS,
-  'visuals.fill': createVisualsJob({
-    store: visuals,
-    router,
-    outDir: (projectId) => path.join(state.outDir, 'visuals', safeId(projectId)),
-    saveFile: (file, bytes) => fsp.writeFile(file, bytes),
-    mkdirp: async (dir) => {
-      await fsp.mkdir(dir, { recursive: true });
+  [BATCH_JOB_ID]: createBatchJob({
+    settings: batch.settings(),
+    estimate: (item) => estimateBatchItem({ router, visual: BATCH_VISUAL }, item),
+    onItem(item, phase, detail) {
+      if (phase === 'start') batch.update(item.id, { status: 'running', error: null });
+      else if (phase === 'done') batch.update(item.id, { status: 'done', costUsd: detail?.costUsd ?? 0, error: null });
+      else batch.update(item.id, { status: 'failed', error: detail?.error ?? 'failed' });
     },
-    available: availableSources,
-    log,
+    /**
+     * One item is the ordinary build: script, voice, pictures, timeline, MP4. The
+     * batch reuses the render job's own steps instead of re-implementing them, so
+     * an item behaves exactly like a manual build.
+     */
+    async runItem(item, ctx) {
+      const projectId = 'batch-' + item.id;
+      let spent = 0;
+      const script =
+        item.kind === 'script'
+          ? item.body
+          : (
+              await writeScript(router, {
+                projectId,
+                topic: item.body,
+                minutes: item.minutes,
+                tone: item.tone,
+                facts: item.facts,
+              })
+            ).script;
+      if (item.kind === 'topic') {
+        const priced = router.estimate(
+          scriptWriterRequest({
+            projectId,
+            topic: item.body,
+            minutes: item.minutes,
+            tone: item.tone,
+            facts: item.facts,
+          }),
+          { projectId, action: 'batch-script' },
+        );
+        spent += priced.estimate?.amount ?? 0;
+      }
+
+      const parsed = parseScript(script);
+      if (parsed.scenes.length === 0) throw new Error('The script produced no scenes.');
+      const castNames = new Map(parsed.cast.map((entity) => [entity.id, entity.name]));
+      const placeNames = new Map(parsed.places.map((entity) => [entity.id, entity.name]));
+
+      const steps = renderJob.build({
+        projectId,
+        preview: false,
+        nonce: item.id,
+        scenes: parsed.scenes.map((scene) => ({
+          idx: scene.idx,
+          chapter: scene.chapter,
+          narration: scene.narration,
+          dialogue: scene.dialogue.map((line) => ({ speaker: line.speaker, text: line.text })),
+          imgPrompt: scene.imgPrompt,
+          characterNames: scene.characterIds.map((id) => castNames.get(id) ?? '').filter(Boolean),
+          placeName: scene.placeId ? (placeNames.get(scene.placeId) ?? null) : null,
+        })),
+        narration: DEFAULT_NARRATION,
+        visual: BATCH_VISUAL,
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        crossfadeSec: 0.6,
+        burnCaptions: true,
+        outputDir: renderOutputDir(state.outDir, projectId, false),
+      });
+
+      for (const step of steps) await step.run(ctx);
+      const pictureCost = router.estimate(
+        { kind: 'image', prompt: 'x'.repeat(400), count: 1, aspect: BATCH_VISUAL.aspect },
+        { projectId, action: 'batch-picture' },
+      );
+      const pictures = planVisuals(
+        parsed.scenes.map((scene) => ({
+          idx: scene.idx,
+          chapter: scene.chapter,
+          narration: scene.narration,
+          imgPrompt: scene.imgPrompt,
+        })),
+        BATCH_VISUAL,
+      ).pictureCount;
+      spent += (pictureCost.estimate?.amount ?? 0) * pictures;
+      return { costUsd: Math.round(spent * 1e6) / 1e6, note: parsed.scenes.length + ' scene(s)' };
+    },
   }),
+  'characters.generate': createCharactersJob(characters),
+  'visuals.fill': createVisualsJob(visualDeps, visualHooks),
+  'visuals.batch': createVisualsBatchJob(visualDeps, visualHooks),
   'narration.render': createNarrationJob({ service: narration }),
+  'render.build': renderJob,
   'captions.export': createCaptionsJob({
     store: sceneAudio,
     writeFile: (file, data) => fsp.writeFile(file, data),
@@ -157,6 +461,12 @@ async function handle(message: MainToWorker): Promise<void> {
   switch (message.type) {
     case 'config': {
       state.outDir = message.outDir ?? '';
+      if (typeof message.ffmpegPath === 'string') {
+        if (message.ffmpegPath !== state.ffmpegPath) {
+          state.ffmpegPath = message.ffmpegPath;
+          ffmpegToolchain.reset();
+        }
+      }
       if (message.catalog) {
         const parsed = parseCatalog(message.catalog);
         catalog.version = parsed.catalog.version;

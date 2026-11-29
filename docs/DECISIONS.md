@@ -217,8 +217,198 @@ always produces the same camera plan.
 **Why:** both providers change endpoints and model ids. The catalog carries `endpoint` per offering
 and the price per image, so a new model is a JSON edit — and the picker shows that price directly.
 
-## Open (Step 7)
+## Step 7 decisions (character studio, references)
 
-- Provider interfaces and the estimate-before-spend flow
+## D40. Profiles are separate from assets
+
+**Why:** a character exists even before it has pictures, and its writing changes while pictures stay.
+`entity_profiles` holds name/description/scope; `entity_assets` holds one row per picture with its own
+provider/model. `upsertProfile` only rewrites the description.
+
+## D41. Reference support is a catalog capability, not a guess
+
+**Why:** providers disagree about reference/edit input. The catalog flag `capabilities.reference`
+decides whether sheets are attached, so an unsupported model degrades to text-only with a visible
+warning instead of a failed call or a silent wrong request.
+
+## D42. Promotion copies, it does not move
+
+**Why:** a season or library copy must not break the project the user is working in. The unique index
+is (project, type, name, scope, season), so the copy can coexist with the original.
+
+## D43. Thumbnails come from Electron, not a new dependency
+
+**Why:** the studio needs previews; `nativeImage.createThumbnailFromPath` is built in, keeps heavy
+full-size images out of IPC, and needs no image library.
+
+## D44. Scene references are resolved at generation time
+
+**Why:** the user may fix a sheet after planning. The visuals job asks the studio for the current
+sheets per scene, so a refreshed face is used by the next render without replanning.
+
+## D45. Reference-capable offerings are promoted, not required
+
+**Why:** the catalog order is price-ordered, so a cheap text-only still sits ahead of a
+reference-capable model. Asking only the first offering meant character/place sheets were silently
+dropped. `RunOptions.preferReference` (and the same flag on `estimate`) sorts reference-capable
+offerings first, while the failure path still warns and falls back to text-only when nothing can take
+references.
+
+## D46. Reference warnings live on the asset row
+
+**Why:** generation happens in the worker, but the warning is only useful in the UI. Storing them as a
+JSON column on `visual_assets` (migration 008) keeps the visuals panel honest after a restart without
+adding an events table.
+
+## D47. Character jobs take a per-enqueue nonce
+
+**Why:** the step cache keys on content. Without a nonce, "New portraits" with an unchanged
+description returned four cached pictures and looked broken. The job id is now part of the cache key,
+so a fresh enqueue always generates while a crash/restart resume still reuses finished steps.
+
+## D48. Regeneration rebuilds the original references
+
+**Why:** a regenerated face or place angle without its sheet drifts off-model. `referencesForAsset`
+derives the same reference set the first generation used (photo, chosen portrait, sibling place
+angle), so a single-asset regenerate stays consistent with the rest of the sheet.
+
+## Step 8 decisions (timeline, MP4 rendering)
+
+## D49. The timeline is plain JSON, the compiler is the only place FFmpeg exists
+
+**Why:** the UI, the job and the store need the schedule (which picture, which words, which gain) but
+must not know filter names. `src/shared/timeline.ts` is the contract; `compileTimeline` turns it into
+one argv plus a filter graph. Because the timeline is data, every layout rule (fades, offsets, audio
+delays) is testable without spawning a process.
+
+## D50. FFmpeg is resolved, never bundled, and never guessed
+
+**Why:** static builds are ~80 MB and their licences differ per platform. Resolution is explicit path →
+`LOWEND_FFMPEG` → `resourcesPath/ffmpeg` → repo `resources/ffmpeg` → `PATH`, and an explicit path that
+does not exist is an immediate, actionable error rather than a silent fall-back to some other binary —
+baking the wrong FFmpeg is worse than failing loudly.
+
+## D51. Hardware encoders are preferred, but probing failures are not fatal
+
+**Why:** a low-end machine may have no NVENC, or a driver that reports the encoder and then fails to
+open it. The probe caches one choice (`nvenc` → `qsv` → `amf` → `videotoolbox` → `libx264`), and a
+failed `-version`/`-encoders` call degrades to `libx264` instead of blocking the build. The chosen
+encoder is shown in the UI so a surprise slow render is explainable.
+
+## D52. Preview is the same pipeline with a scene limit
+
+**Why:** a separate "fast path" would drift from the real one and hide bugs until the full render. A
+preview builds the first three scenes through the identical steps, half-resolution, into `preview/`, so
+what the user approves is what the final run produces.
+
+## D53. Subtitles are resolved by cwd, not by escaping Windows paths
+
+**Why:** the `subtitles` filter takes a path inside a filter graph, where `E:\...` needs drive-colon and
+backslash escaping that differs between FFmpeg builds. Writing `captions.srt` next to the output and
+running FFmpeg with `cwd` set to that folder means the filter only ever sees a bare file name.
+
+## D54. Crossfade offsets accumulate from measured clip lengths
+
+**Why:** `xfade` needs an absolute offset per transition. Deriving offsets from the index (`i × dur`)
+drifts as soon as one scene is longer than another and produces black frames. The compiler tracks
+`accumulated` and `offset = accumulated − fade`, and each per-clip fade is clamped to half of both
+neighbours so a short scene can never be consumed entirely.
+
+## D55. The step cache needs a nonce for the render step
+
+**Why:** a resumed job must reuse the finished MP4, but pressing Build again with the same scenes must
+actually render. `nonce = jobId` in the render step's cache key gives both: resume keeps the job id,
+a new enqueue gets a new one.
+
+## D56. Styled captions are ASS, and the SRT stays as a sidecar
+
+**Why:** eight caption styles need per-word karaoke timing, real box borders, scale-in animation and
+a blur glow, and none of that survives SRT `force_style`. A generated `captions.ass` gives the style
+line full font control and per-event tags. The `.srt` is still written every render so a user can
+upload subtitles separately, and timelines without a look keep the old SRT path, which is why the
+existing render tests stayed green.
+
+## D57. Fonts are copied next to the output, never named by absolute path
+
+**Why:** a static Windows FFmpeg often cannot resolve "Arial" by name, and libass/drawtext need a real
+file. But the file path goes into a filter graph, where `C:\Windows\Fonts\arial.ttf` needs escaping
+that differs between builds (D53). The render copies each font into `<output>/fonts/` and rewrites the
+reference to `fonts/<name>`, so `fontsdir` and `fontfile` are relative to the working directory. A font
+that cannot be copied is dropped with a warning rather than failing the render: the filter then falls
+back to the system default.
+
+## D58. The Look is resolved once, in the main process
+
+**Why:** the panel preview and the worker must not disagree. Both call the same pure `resolveLook`, and
+main resolves it before queueing the job and passes the finished `TimelineLook` in the job params.
+Font resolution is the only async part, so it lives in the main-process wrapper and is cached per
+family; the domain stays pure and unit-testable.
+
+## D59. A preset only ships when ten sample prompts pass an automated gate
+
+**Why:** "it looked fine when I tried it" does not scale to six presets that each rewrite every scene
+prompt. The gate compiles ten sample prompts per preset and checks the subject survives, the result is
+deterministic and idempotent, the style language is present, the grade filter is non-empty and the ASS
+file is valid with one dialogue line per cue. `shippedPresets()` filters the UI list, so a preset that
+fails can never reach a user, and the test suite fails on the same check.
+
+## D60. Grain uses a fixed seed
+
+**Why:** `noise` is random per run by default, so two renders of the same timeline would produce
+different files and the step cache would look broken. `all_seed=7` makes the grain deterministic, which
+keeps a re-render byte-stable and lets tests assert the exact filter.
+
+## D61. A reference frame is a hint, never a filter
+
+**Why:** matching a frame exactly would copy its exposure and cast wholesale and can destroy the
+picture. `gradeFromSwatch` shifts brightness/contrast towards the swatch and takes half of its
+temperature and tint, and every knob is clamped. An unmeasured reference falls back to the automatic
+grade with an explanation instead of rendering a no-op.
+
+## Steps 11–14 decisions (shots, scene edits, seasons, formats, batch)
+
+## D62. Shots are stored per scene and locks always win
+
+**Why:** a hand-picked or preset shot is a deliberate choice; the Auto Director must not quietly
+replace it. The director fills only unlocked scenes, and a failed/unusable model answer degrades to
+the deterministic shot so the button always produces a complete set.
+
+## D63. Scene text and scene overrides live in different stores
+
+**Why:** the storyboard owns undoable text; SQLite owns durable per-scene provider/voice/duration
+overrides. While a build holds the project lock, edits are written to a durable edit queue instead of
+the snapshot the worker already took. Flushing after the build applies them without losing work or
+changing a render mid-flight.
+
+## D64. Seasons keep cast spelling and de-duplicate case-insensitively
+
+**Why:** `@mara` and `Mara` are the same person, but silently lower-casing a user's `[CAST: Mara]`
+looks like data loss. Detection is case-insensitive for identity and keeps the first written spelling.
+
+## D65. Formats plan into ordinary scenes
+
+**Why:** rhyme/doodle/trailer differ in how beats are chosen, not in what the renderer needs. Each
+planner emits the same scene shape, so pictures, narration and the timeline stay untouched. Useful
+settings that the pipeline cannot act on yet (custom singer, doodle text cards, both trailer aspects)
+are reported in the UI rather than silently dropped.
+
+## D66. Batch cap is a hard stop checked from one estimate
+
+**Why:** an overnight queue must never wake the user with a surprise bill. The same estimator feeds
+the preview and the runner; an item that would cross the cap stops the queue. The run window wraps
+midnight, and the cap is re-evaluated per item rather than trusting a one-time plan.
+
+## D67. Font family names are shared without importing Node into the renderer
+
+**Why:** `LookPanel` needs the same family list the font resolver uses. Keeping the list in a pure
+module prevents Vite from externalising `node:path` into the browser bundle.
+
+## Open
+
 - Packaging (electron-builder vs forge) and auto-update
 - Whether jobs need concurrency > 1 (would need a lease per worker)
+- Real persistence for Projects/Seasons (today they are placeholders and `projectId` is generated
+  per renderer session)
+- Whether to ship a bundled FFmpeg (licence/size) or keep the user-supplied static build
+- Durable per-project look settings: the look currently lives in `settings.json` (shared) plus the
+  `my_styles` table, because `projectId` is not persisted yet

@@ -22,11 +22,20 @@ async function openPage(pageId: string): Promise<void> {
 }
 
 describe('layout shell', () => {
-  it('shows the six sidebar destinations and opens the create page by default', async () => {
+  it('shows the eight sidebar destinations and opens the create page by default', async () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'New video' });
 
-    for (const label of ['New video', 'Projects', 'Seasons', 'Setup', 'Settings', 'How to use']) {
+    for (const label of [
+      'New video',
+      'Projects',
+      'Seasons',
+      'Characters',
+      'Voice Studio',
+      'Setup',
+      'Settings',
+      'How to use',
+    ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: 'New video' })).toHaveAttribute('aria-current', 'page');
@@ -38,7 +47,7 @@ describe('layout shell', () => {
     expect(await screen.findByRole('heading', { name: 'Projects' })).toBeInTheDocument();
 
     await openPage('seasons');
-    expect(await screen.findByRole('heading', { name: 'Seasons' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Seasons', level: 1 })).toBeInTheDocument();
     expect(backend.settings.lastPage).toBe('seasons');
 
     await openPage('how-to-use');

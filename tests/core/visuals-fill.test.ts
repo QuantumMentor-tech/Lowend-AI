@@ -3,7 +3,7 @@ import { migrate } from '../../src/core/db/migrate';
 import { MIGRATIONS } from '../../src/core/db/migrations';
 import { openDatabase } from '../../src/core/db/sqlite';
 import { VisualStore } from '../../src/core/visuals/store';
-import { fillPlan, saveUploadedAsset, visualHash, type VisualDeps } from '../../src/core/visuals/service';
+import { fillGroup, fillPlan, saveUploadedAsset, visualHash, type VisualDeps } from '../../src/core/visuals/service';
 import { planVisuals } from '../../src/core/visuals/pacing';
 import { pixabayAdapter, pexelsAdapter } from '../../src/core/providers/stock/stock';
 import { falImageAdapter, openRouterImageAdapter } from '../../src/core/providers/image/images';
@@ -166,6 +166,84 @@ describe('filling a plan', () => {
   it('hashes the same prompt to the same key', () => {
     expect(visualHash(['stock', 'a door', '16:9'])).toBe(visualHash(['stock', 'a door', '16:9']));
     expect(visualHash(['stock', 'a door'])).not.toBe(visualHash(['ai', 'a door']));
+  });
+});
+
+describe('reference sheets', () => {
+  const REFERENCES = [{ path: '/out/sheets/mara.png', mime: 'image/png', label: 'Mara' }];
+
+  function referenceSetup(referenceSupport: boolean) {
+    const { deps, store } = setup();
+    const requests: { references?: { bytes: Uint8Array }[]; options?: { preferReference?: boolean } }[] = [];
+    const run = vi.fn(async (request: { kind: string; references?: { bytes: Uint8Array }[] }, options?: unknown) => {
+      requests.push({
+        references: request.references,
+        options: options as { preferReference?: boolean } | undefined,
+      });
+      return {
+        binary: { bytes: new Uint8Array([1, 2, 3, 4]), mime: 'image/jpeg' },
+        asset: { meta: { license: 'AI generated — test', sourceUrl: null, width: 1024, height: 1024 } },
+        provider: 'fal',
+        model: referenceSupport ? 'fal-ai/flux-pro/kontext' : 'fal-ai/flux/schnell',
+        usage: {},
+        cost: { estimated: 0.003, actual: 0.003, currency: 'USD' },
+        attempts: 1,
+        durationMs: 1,
+        offeringId: 'x',
+        attemptLog: [],
+      };
+    });
+    const estimate = vi.fn((request: unknown, meta?: { preferReference?: boolean }) => {
+      void request;
+      void meta;
+      // A cheap text-only model comes first; the reference model is only found
+      // when the caller asks for reference-capable offerings.
+      return referenceSupport
+        ? {
+            available: true,
+            offering: { provider: 'fal', model: 'fal-ai/flux-pro/kontext', capabilities: { reference: true } },
+            estimate: { amount: 0.04, currency: 'USD', breakdown: [] },
+          }
+        : {
+            available: true,
+            offering: { provider: 'fal', model: 'fal-ai/flux/schnell', capabilities: { reference: false } },
+            estimate: { amount: 0.003, currency: 'USD', breakdown: [] },
+          };
+    });
+    const router = { run, estimate } as unknown as ProviderRouter;
+    const withFiles: VisualDeps = { ...deps, router, readFile: async () => new Uint8Array([5, 5]) };
+    return { deps: withFiles, estimate, requests, store };
+  }
+
+  it('asks for reference-capable offerings and sends the sheets', async () => {
+    const { deps, estimate, requests } = referenceSetup(true);
+    const plan = planVisuals(SCENES, { ...SETTINGS, source: 'ai' });
+    const asset = await fillGroup(deps, {
+      projectId: 'p1',
+      group: plan.groups[0],
+      settings: { ...SETTINGS, source: 'ai' },
+      references: REFERENCES,
+    });
+
+    expect(estimate).toHaveBeenCalledWith(expect.anything(), { preferReference: true });
+    expect(requests[0].references).toHaveLength(1);
+    expect(requests[0].options?.preferReference).toBe(true);
+    expect(asset.warnings ?? []).toEqual([]);
+  });
+
+  it('falls back to text only and stores the warning when no model takes references', async () => {
+    const { deps, requests, store } = referenceSetup(false);
+    const plan = planVisuals(SCENES, { ...SETTINGS, source: 'ai' });
+    const asset = await fillGroup(deps, {
+      projectId: 'p1',
+      group: plan.groups[0],
+      settings: { ...SETTINGS, source: 'ai' },
+      references: REFERENCES,
+    });
+
+    expect(requests[0].references).toEqual([]);
+    expect(asset.warnings?.[0]).toMatch(/does not support reference images/);
+    expect(store.get('p1', 0)?.warnings?.[0]).toMatch(/does not support reference images/);
   });
 });
 

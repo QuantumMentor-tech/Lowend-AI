@@ -40,16 +40,18 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
-  const scenes = useMemo(
-    () =>
-      workspace.project.scenes.map((scene) => ({
-        idx: scene.idx,
-        chapter: scene.chapter,
-        narration: scene.narration,
-        imgPrompt: scene.imgPrompt,
-      })),
-    [workspace.project.scenes],
-  );
+  const scenes = useMemo(() => {
+    const castNames = new Map(workspace.project.cast.map((entity) => [entity.id, entity.name]));
+    const placeNames = new Map(workspace.project.places.map((entity) => [entity.id, entity.name]));
+    return workspace.project.scenes.map((scene) => ({
+      idx: scene.idx,
+      chapter: scene.chapter,
+      narration: scene.narration,
+      imgPrompt: scene.imgPrompt,
+      characterNames: scene.characterIds.map((id) => castNames.get(id)).filter((name): name is string => Boolean(name)),
+      placeName: scene.placeId ? (placeNames.get(scene.placeId) ?? null) : null,
+    }));
+  }, [workspace.project.scenes, workspace.project.cast, workspace.project.places]);
 
   const controls: VisualControls = { projectId: workspace.projectId, scenes, settings };
   const planKey = JSON.stringify([scenes.map((s) => [s.idx, s.imgPrompt, s.narration]), settings]);
@@ -292,6 +294,15 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
               <span className="min-w-0 flex-1 truncate" data-testid={'visual-source-' + scene.idx}>
                 {asset ? asset.source + ' · ' + asset.provider + ' · ' + asset.license : t('visuals.noPicture')}
               </span>
+              {asset?.warnings?.length ? (
+                <span
+                  data-testid={'visual-warning-' + scene.idx}
+                  title={asset.warnings.join(' ')}
+                  className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                >
+                  {asset.warnings[0]}
+                </span>
+              ) : null}
               {anchor && (
                 <span className="flex flex-wrap gap-1">
                   <button

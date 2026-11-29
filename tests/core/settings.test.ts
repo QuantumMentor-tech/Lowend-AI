@@ -25,6 +25,22 @@ describe('settings schema', () => {
     expect(normalizeSettings(42, 'C:/x').theme).toBe('dark');
   });
 
+  it('keeps every navigable page id as lastPage', () => {
+    for (const page of [
+      'new-video',
+      'projects',
+      'seasons',
+      'cast',
+      'voice',
+      'setup',
+      'settings',
+      'how-to-use',
+      'batch',
+    ]) {
+      expect(normalizeSettings({ lastPage: page }, 'C:/x').lastPage).toBe(page);
+    }
+  });
+
   it('merges a patch and ignores unknown keys', () => {
     const base = defaultSettings('C:/videos');
     const next = mergeSettings(base, { theme: 'light', language: 'en', hacked: true });

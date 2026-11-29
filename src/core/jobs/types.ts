@@ -56,6 +56,8 @@ export interface StepRunContext {
   params: Record<string, unknown>;
   signal: AbortSignal;
   log(message: string): void;
+  /** Report fine-grained progress inside a long step (0–1) plus an ETA note. */
+  progress(fraction: number, message?: string): void;
   sleep(ms: number): Promise<void>;
 }
 

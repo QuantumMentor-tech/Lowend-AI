@@ -27,13 +27,13 @@ describe('migration runner', () => {
     try {
       const db = openDatabase(file);
       const first = migrate(db, MIGRATIONS);
-      expect(first.applied).toEqual([1, 2, 3, 4, 5]);
-      expect(currentVersion(db)).toBe(5);
-      expect(appliedVersions(db)).toEqual([1, 2, 3, 4, 5]);
+      expect(first.applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+      expect(currentVersion(db)).toBe(12);
+      expect(appliedVersions(db)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
 
       const second = migrate(db, MIGRATIONS);
       expect(second.applied).toEqual([]);
-      expect(currentVersion(db)).toBe(5);
+      expect(currentVersion(db)).toBe(12);
 
       const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as {
         name: string;
@@ -49,6 +49,21 @@ describe('migration runner', () => {
       expect(names).toContain('captions');
       expect(names).toContain('visual_assets');
       expect(names).toContain('visual_cache');
+      expect(names).toContain('entity_profiles');
+      expect(names).toContain('entity_assets');
+      expect(names).toContain('render_stats');
+      expect(names).toContain('renders');
+      expect(names).toContain('my_styles');
+      expect(names).toContain('scene_shots');
+      expect(names).toContain('scene_overrides');
+      expect(names).toContain('edit_queue');
+      expect(names).toContain('music_plans');
+      expect(names).toContain('seasons');
+      expect(names).toContain('season_cast');
+      expect(names).toContain('season_episodes');
+      expect(names).toContain('batch_items');
+      expect(names).toContain('batch_state');
+      expect(names).toContain('format_plans');
       db.close();
     } finally {
       cleanupTemp(dir);

@@ -1,8 +1,11 @@
 # Lowend AI Video
 
 A desktop app (Windows first) that turns a script into a finished video for people without a strong GPU.
-This repository is at **milestone 2**: the application shell, local storage, settings, encrypted API
-keys and the background job engine are in place. Video generation itself comes next.
+This repository is at **milestone 8**: the application shell, local storage, settings, encrypted API
+keys, the background job engine, script writer, narration, stock/AI visuals, the Character Studio
+(character + place reference sheets), the MP4 render pipeline ("Build everything"), shot direction,
+scene-level editing, seasons, rhyme/doodle/trailer formats, music planning and the overnight batch
+queue are in place.
 
 ## Requirements
 
@@ -162,6 +165,27 @@ Every scene ends up with a picture, and a picture can cover one to three scenes.
 - **Per-picture controls** — regenerate (bypasses the cache), swap stock ↔ AI, upload your own
   image, import a clip generated elsewhere, copy a ready prompt, or open the file.
 
+## Characters, places and consistency
+
+**Character Studio** (`Characters` in the sidebar) turns each `[CAST:]` into a profile:
+
+1. optionally attach a photo,
+2. generate **4 portrait candidates**, pick one,
+3. generate a **character sheet** — faces (neutral / happy / sad / intense) and body views (front / side /
+   back) — each stored as its own asset.
+
+**Places** get a **scene sheet** with three angles (indoor/outdoor is inferred from the description and
+shown as a tag). Profiles can be **promoted to a season** or copied to the **user library**; promotion
+copies the profile and all its assets and leaves the project copy untouched.
+
+**Scene pictures use the sheets.** When a scene mentions characters or places, their sheets are sent as
+reference images to a model whose catalog entry has `capabilities.reference`. If the chosen model lacks
+it, the scene is generated text-only and the reason is recorded as a warning — never silently. The
+contact sheet view shows every finished scene picture side by side for consistency checks.
+
+**Per-asset provenance.** Every portrait, face, view, angle and scene picture stores its own provider and
+model, so regenerating one picture never changes another.
+
 ## Narration and captions
 
 Three kinds of TTS engine sit behind the same provider interface:
@@ -185,6 +209,86 @@ hash, killing the app mid-render and reopening it re-renders only unfinished sce
 **Captions** run as a second job: whisper.cpp transcribes each scene file to word-level timestamps, and
 a final step merges them with scene offsets into one `.srt`. Point Settings → Voice Studio at a
 whisper.cpp binary and a ggml model (neither is bundled).
+
+## Build everything (MP4)
+
+One button on the storyboard turns the work above into a finished file. It is a job, so it pauses,
+resumes after a restart and re-runs cached steps for free.
+
+- **Steps** — one per scene for narration, one per planned picture, a `timeline` step that reads the
+  real measured durations from the database, and a final `render` step. A preview is the same pipeline
+  limited to the first three scenes.
+- **FFmpeg resolution** — Settings → Rendering path, `LOWEND_FFMPEG`, `resources/ffmpeg/` next to the
+  app, the repo's `resources/ffmpeg/`, then `PATH`. Nothing is bundled; when no binary is found the
+  panel says exactly where it looked and the buttons stay disabled.
+- **Encoder** — `ffmpeg -encoders` is probed once and the best of `h264_nvenc`, `h264_qsv`,
+  `h264_amf`, `h264_videotoolbox`, `libx264` is used, always with `libx264` as the fallback. The panel
+  shows the encoder and whether it is hardware or CPU.
+- **The timeline is data** — `src/shared/timeline.ts` is a plain JSON description (pictures, voice,
+  music, sfx, words) with no FFmpeg terms in it. The compiler turns it into one command, so the
+  renderer can be tested without spawning anything.
+- **Look** — 16:9 (1920×1080) or 9:16 (1080×1920), frame rate from settings, `xfade` crossfades
+  (offsets accumulate from the measured clip lengths so they cannot drift), `zoompan` motion on stills
+  only, and burned-in captions from the word timestamps (`subtitles` filter, styled).
+- **Audio** — every bus is resampled to 48 kHz stereo, delayed to its scene offset, gain-adjusted,
+  mixed with `amix` (no normalisation), the music is ducked under the voice with `sidechaincompress`,
+  and the whole mix is padded/trimmed to the video length and normalised with `loudnorm` (I=-16 LUFS).
+- **Output** — `<output>/<project>/final/video.mp4` plus `captions.srt` (preview goes to `preview/`).
+  Progress is streamed from `-progress pipe:1` with a learned ETA (live speed first, then the median
+  throughput in `render_stats` for the same size), and each finished render is recorded in `renders`.
+  **Open output folder** reveals the file.
+- **Subtitles without path escaping** — the `subtitles` filter only receives `captions.srt` and FFmpeg
+  runs with its working directory set to the output folder, which avoids Windows drive-letter and
+  backslash escaping bugs entirely.
+
+## Shots, seasons, formats, music and batch
+
+- **Shots** — the Shot Builder offers presets (epic wide, drama close-up, documentary 35 mm) and a
+  manual size/angle/lens/light/motion picker. Manual and preset shots are locks; the Auto Director
+  fills the rest from the script and never overwrites them. With no model key it falls back to
+  deterministic rules so every scene still gets a shot. Shot motion maps to the visual camera moves.
+- **Scene editing** — the build tab edits scene text and per-scene image/voice/duration overrides
+  independently. Edits made while a build runs are queued durably and applied afterwards.
+- **Seasons** — seasons keep a cast list across episodes. A new episode injects missing `[CAST:]`
+  lines and can add newly declared characters once; detection and cast preview happen before saving.
+- **Formats** — rhyme (one picture per 1/2/4 lyric lines, karaoke timings), doodle explainer (beats,
+  text cards, hard cuts) and trailer (hook/highlights/title/end, 16:9 or 9:16) planners all produce
+  ordinary storyboard scenes, so the pipeline needs no special cases.
+- **Music and SFX** — a local manifest/library with licence sidecars; automatic mood per chapter and
+  concrete sounds per scene; saved plans are resolved into scene-anchored beds and effects by the
+  render job. Unverified discovered files are never auto-picked.
+- **Batch** — import a txt/CSV/JSON list, set a hard USD cap and a run window, then queue the items
+  as cached job steps. The plan shown before starting is the same estimate the runner uses, and an
+  item that would cross the cap is skipped, never started.
+
+## Look (style, colour, captions, watermark)
+
+The **Look** tab styles the video. Everything it sets is burned into the final MP4, widescreen and
+Shorts alike, and the storyboard build renders exactly what the panel previewed.
+
+- **Style presets** — cinematic, storybook, noir, pastel, documentary, retro. A preset writes its
+  visual language into every scene prompt and sets the matching grade, effects and captions. Each
+  preset ships with **ten sample prompts** and only appears when an automated gate passes: the subject
+  survives the prompt rewrite, the result is deterministic and idempotent, the style language is
+  present, the grade filter compiles and the caption file is valid.
+- **My styles** — a name, a description, optional prompt language and up to six reference images.
+  Saved in `my_styles`, with the images copied into the output folder so a moved original cannot break
+  the style. Reference images travel with scene prompts; picking a style applies its grade, effects,
+  captions and watermark in one click.
+- **Colour** — off, automatic by video type (sleep, story, horror, Shorts, kids, documentary), custom
+  knobs (brightness, contrast, saturation, warmth, tint) or **match a reference frame**: the frame is
+  averaged to one swatch and the grade shifts at most half way towards it.
+- **Film effects** — grain (fixed seed, so a re-render is identical), vignette and letterbox (a real
+  scale-and-pad, with even dimensions for H.264).
+- **Captions** — eight styles (karaoke with per-word timing, pill, boxed, bold pop, cinematic, minimal,
+  neon, outline) with font, size, position, four colours, background opacity, outline width, uppercase
+  and words per line. They are burned from a generated `captions.ass`; `captions.srt` is still written
+  as a sidecar for uploading.
+- **Watermark** — text or logo, nine positions, size, opacity and edge distance. It is drawn last, so
+  the grade and grain never touch it.
+- **Fonts** — resolved to real files and copied to `<output>/fonts/`, so libass and drawtext get a
+  relative path and no Windows drive letter ever reaches the filter graph. A font that cannot be found
+  falls back to the system default with a warning instead of failing the render.
 
 ## Process architecture
 
@@ -274,8 +378,8 @@ back and is not recorded.
 
 API keys are encrypted with Electron `safeStorage` (DPAPI on Windows). Only the ciphertext and a
 `••••1234` hint are written to disk. If the OS cannot encrypt, saving is refused rather than falling
-back to plaintext. The renderer never receives a key; "Test connection" is a stub that verifies the
-key is stored and decryptable, and is clearly labelled as such in the UI.
+back to plaintext. The renderer never receives a key; "Test connection" verifies the key is stored and
+decryptable, and is clearly labelled as such in the UI.
 
 ## Layout
 
@@ -286,7 +390,10 @@ src/core/jobs        store, engine, definitions, content hashing
 src/core/settings    settings schema + provider list
 src/core/logging     redaction + key masking
 src/core/script      step-1 script DSL parser, doctor, scene ops (kept, tested)
-src/renderer         React shell: sidebar, six pages, settings, API keys, demo
+src/core/visuals     picture planning, prompts, cameras, fill service, cache
+src/core/characters  character + place profiles, reference sheets, studio jobs
+src/core/render      timeline builder, FFmpeg compiler, encoder probe, render job + stats
+src/renderer         React shell: sidebar (nine pages), settings, API keys, demo
 src/shared           IPC contracts shared by every process
 tests/core           engine, store, migrations, settings, script
 tests/electron       secret store + settings store
@@ -304,7 +411,18 @@ commercial use.
 
 ## Known limitations
 
-- Provider connections are stubs: no network call is made and no provider SDK is wired yet.
+- Provider connections are live for script writing, narration, stock search and AI stills; the whole
+  stack is exercised with fake transports in tests, so no paid call is made by CI.
 - Only English ships; add `src/renderer/i18n/<code>.json` and register it in `tables`.
 - No packaging/installer yet (`electron-builder` is a later decision).
 - The job engine is single-worker; concurrency is 1 by design.
+- **FFmpeg is not bundled.** Real MP4 output needs a static build (Settings → Rendering, `LOWEND_FFMPEG`
+  or PATH). The render path is covered by tests with a fake binary, so a real encode and the
+  hardware-encoder probe could not be verified on a machine without FFmpeg.
+- The Look preset gate is a compile-level check (prompt, filters, caption file), not a judgement of how
+  a model renders the picture; that still needs a real provider run.
+- Look settings are stored in `settings.json` (shared) plus the durable `my_styles` table, not per
+  project, because `projectId` is still generated per renderer session.
+- The batch runner is one item at a time; the run window is checked before each item, not by waking the
+  app at the start time.
+- Cloud music/singer providers and the rhyme music/singer/karaoke settings are planned but not wired yet.

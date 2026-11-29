@@ -7,12 +7,15 @@ import Button from '../components/Button';
 import { Icon } from '../components/Icon';
 import ApiKeysPanel from '../features/ApiKeysPanel';
 import CostLedgerPanel from '../features/ai/CostLedgerPanel';
+import RenderSettingsPanel from '../features/render/RenderSettingsPanel';
+import { DEFAULT_RENDER } from '../../core/settings/schema';
 
 export default function SettingsPage({ controller }: { controller: SettingsController }) {
   const { state, update, chooseOutputDir, openOutputDir } = controller;
   const settings = state?.settings;
   const theme: Theme = settings?.theme ?? 'dark';
   const language: Language = settings?.language ?? 'en';
+  const render = settings?.render ?? DEFAULT_RENDER;
 
   return (
     <div>
@@ -100,6 +103,8 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
         </Card>
 
         <ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} />
+
+        <RenderSettingsPanel settings={render} onUpdate={(patch) => void update({ render: { ...render, ...patch } })} />
 
         <CostLedgerPanel />
       </div>

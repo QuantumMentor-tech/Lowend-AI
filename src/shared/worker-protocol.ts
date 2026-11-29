@@ -6,7 +6,7 @@ export type MainToWorker =
   /** Decrypted API keys, memory only (never written to the database). */
   | { type: 'keys'; keys: Record<string, string> }
   /** Output folder for rendered audio + the catalog the worker should use. */
-  | { type: 'config'; outDir: string; catalog?: unknown }
+  | { type: 'config'; outDir: string; catalog?: unknown; ffmpegPath?: string }
   | { type: 'pause'; jobId: string }
   | { type: 'resume'; jobId: string }
   | { type: 'cancel'; jobId: string }

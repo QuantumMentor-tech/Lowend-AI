@@ -19,6 +19,10 @@ export interface VisualSceneInput {
   imgPrompt: string;
   /** Optional per-scene mood; falls back to the project mood. */
   mood?: string;
+  /** Cast names mentioned in this scene (auto tags). */
+  characterNames?: string[];
+  /** Place name for this scene (auto tag). */
+  placeName?: string | null;
 }
 
 export interface GroupedScene {
@@ -60,6 +64,8 @@ export interface VisualAssetInfo {
   camera: CameraMove;
   variant: PictureVariant;
   createdAt: number;
+  /** Non-fatal notes, e.g. "model has no reference support: text-only". */
+  warnings?: string[];
 }
 
 export interface VisualEstimate {

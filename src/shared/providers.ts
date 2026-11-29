@@ -25,6 +25,8 @@ export interface ProviderCapabilities {
   maxOutputTokens?: number;
   json?: boolean;
   streaming?: boolean;
+  /** Accepts reference images (identity/place sheets) as input. */
+  reference?: boolean;
   maxSeconds?: number;
   maxCharacters?: number;
   formats?: string[];
@@ -160,7 +162,8 @@ export interface CallInfo {
   cost: CallCost;
 }
 
-export type AiAction = 'script-writer' | 'hook-doctor' | 'improve-script';
+export type AiAction =
+  'script-writer' | 'hook-doctor' | 'improve-script' | 'auto-director' | 'rhyme-writer' | 'explainer-writer';
 
 export interface ScriptWriterInput {
   projectId: string;

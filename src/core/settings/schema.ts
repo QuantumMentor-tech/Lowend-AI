@@ -1,8 +1,11 @@
 // Settings are stored as JSON in the user-data folder. Validation lives here so
 // main, the renderer and the tests share one definition.
-import type { AppSettings, Language, Theme, WhisperSettings } from '../../shared/types';
+import type { AppSettings, Language, RenderSettings, Theme, WhisperSettings } from '../../shared/types';
 import { LANGUAGES, THEMES } from '../../shared/types';
 import type { NarrationSettings, VoiceRef } from '../../shared/providers';
+import type { LookSettings } from '../../shared/look';
+import { DEFAULT_LOOK } from '../../shared/look';
+import { normalizeLook } from '../look/schema';
 
 export const SETTINGS_VERSION = 1;
 
@@ -20,6 +23,22 @@ export const DEFAULT_WHISPER: WhisperSettings = {
   language: 'en',
 };
 
+export const DEFAULT_RENDER: RenderSettings = {
+  aspect: '16:9',
+  fps: 30,
+  crossfadeSec: 0.6,
+  burnCaptions: true,
+  ffmpegPath: '',
+};
+
+export const DEFAULT_LOOK_SETTINGS: LookSettings = {
+  ...DEFAULT_LOOK,
+  grade: { ...DEFAULT_LOOK.grade },
+  effects: { ...DEFAULT_LOOK.effects },
+  captions: { ...DEFAULT_LOOK.captions },
+  watermark: { ...DEFAULT_LOOK.watermark },
+};
+
 export function defaultSettings(outputDir: string): AppSettings {
   return {
     version: SETTINGS_VERSION,
@@ -29,6 +48,14 @@ export function defaultSettings(outputDir: string): AppSettings {
     lastPage: 'new-video',
     narration: { ...DEFAULT_NARRATION, characters: {} },
     whisper: { ...DEFAULT_WHISPER },
+    render: { ...DEFAULT_RENDER },
+    look: {
+      ...DEFAULT_LOOK_SETTINGS,
+      grade: { ...DEFAULT_LOOK.grade },
+      effects: { ...DEFAULT_LOOK.effects },
+      captions: { ...DEFAULT_LOOK.captions },
+      watermark: { ...DEFAULT_LOOK.watermark },
+    },
   };
 }
 
@@ -91,7 +118,33 @@ export function normalizeWhisper(raw: unknown): WhisperSettings {
   };
 }
 
-const PAGE_IDS = new Set(['new-video', 'projects', 'seasons', 'voice', 'setup', 'settings', 'how-to-use']);
+const PAGE_IDS = new Set([
+  'new-video',
+  'cast',
+  'projects',
+  'seasons',
+  'voice',
+  'setup',
+  'settings',
+  'how-to-use',
+  'batch',
+]);
+
+const FPS_VALUES = [24, 25, 30, 60];
+
+export function normalizeRender(raw: unknown): RenderSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_RENDER };
+  const value = raw as Record<string, unknown>;
+  const aspect = value.aspect === '9:16' ? '9:16' : '16:9';
+  const fps = FPS_VALUES.includes(Number(value.fps)) ? Number(value.fps) : DEFAULT_RENDER.fps;
+  return {
+    aspect,
+    fps,
+    crossfadeSec: Math.round(num(value.crossfadeSec, DEFAULT_RENDER.crossfadeSec, 0, 2) * 10) / 10,
+    burnCaptions: typeof value.burnCaptions === 'boolean' ? value.burnCaptions : DEFAULT_RENDER.burnCaptions,
+    ffmpegPath: str(value.ffmpegPath).trim(),
+  };
+}
 
 /** Coerce anything read from disk or IPC into a valid AppSettings. Never throws. */
 export function normalizeSettings(input: unknown, outputDir: string): AppSettings {
@@ -110,6 +163,8 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
     lastPage,
     narration: normalizeNarration(raw.narration),
     whisper: normalizeWhisper(raw.whisper),
+    render: normalizeRender(raw.render),
+    look: normalizeLook(raw.look),
   };
 }
 

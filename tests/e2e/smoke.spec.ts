@@ -2,12 +2,22 @@ import { expect, test } from '@playwright/test';
 import { launchApp } from './helpers';
 
 test.describe('app shell', () => {
-  test('opens the window with the six sidebar destinations', async ({ browserName: _browserName }, testInfo) => {
+  test('opens the window with the eight sidebar destinations', async ({ browserName: _browserName }, testInfo) => {
     const { app, page } = await launchApp(testInfo.outputPath('userData'));
     try {
       await expect(page).toHaveTitle(/Lowend AI Video/);
 
-      for (const id of ['new-video', 'projects', 'seasons', 'setup', 'settings', 'how-to-use']) {
+      for (const id of [
+        'new-video',
+        'projects',
+        'seasons',
+        'cast',
+        'voice',
+        'batch',
+        'setup',
+        'settings',
+        'how-to-use',
+      ]) {
         await expect(page.getByTestId(`nav-${id}`)).toBeVisible();
       }
       await expect(page.getByRole('heading', { name: 'New video' })).toBeVisible();
@@ -23,6 +33,7 @@ test.describe('app shell', () => {
       const pages: [string, string][] = [
         ['projects', 'Projects'],
         ['seasons', 'Seasons'],
+        ['cast', 'Characters & Places'],
         ['how-to-use', 'How to use'],
         ['settings', 'Settings'],
         ['setup', 'Setup'],

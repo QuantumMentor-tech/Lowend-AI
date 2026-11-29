@@ -16,11 +16,18 @@ export interface LLMRequest {
   json?: boolean;
 }
 
+export interface ImageReference {
+  bytes: Uint8Array;
+  mime: string;
+}
+
 export interface ImageRequest {
   kind: 'image';
   prompt: string;
   count?: number;
   aspect?: '16:9' | '9:16' | '1:1';
+  /** Character/place sheets sent to models that support reference input. */
+  references?: ImageReference[];
 }
 
 export interface VideoRequest {

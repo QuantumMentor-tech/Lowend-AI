@@ -34,6 +34,8 @@ export interface VisualDeps {
   mkdirp(dir: string): Promise<void>;
   /** Which sources have a usable provider + key right now. */
   available: { stock: boolean; ai: boolean };
+  /** Reads sheet images so they can be sent as references. */
+  readFile?(file: string): Promise<Uint8Array>;
   now?: () => number;
   log?(message: string): void;
 }
@@ -51,6 +53,12 @@ export interface FillGroupInput {
   settings: VisualSettings;
   /** Bypass the prompt cache (the "regenerate" control). */
   force?: boolean;
+  /** Character/place sheets to send to models that accept references. */
+  references?: { path: string; mime: string; label: string }[];
+  /** Shot language for this picture, appended so the still matches the shot. */
+  shotLanguage?: string | null;
+  /** Per-scene image provider/model override. */
+  prefer?: { provider?: string; model?: string } | null;
 }
 
 function assetFromCache(
@@ -84,10 +92,21 @@ function assetFromCache(
 /** Fill exactly one picture group. Idempotent unless `force` is set. */
 export async function fillGroup(deps: VisualDeps, input: FillGroupInput): Promise<VisualAssetInfo> {
   const now = deps.now ?? Date.now;
-  const core = input.group.prompt.trim() || 'a quiet cinematic establishing shot';
+  const base = input.group.prompt.trim() || 'a quiet cinematic establishing shot';
+  // Shot language goes into the subject text, not the tail: image models weight
+  // the opening of a prompt most, and the camera should shape the whole frame.
+  const core = input.shotLanguage ? base + '. ' + input.shotLanguage : base;
   const prompt = buildImagePrompt(core, input.settings);
   const source = resolveSource(input.settings, deps.available);
-  const hash = visualHash([source, prompt, input.settings.aspect]);
+  // An override changes which model answers, so it must change the cache key:
+  // otherwise the first provider's picture would be reused for the other one.
+  const hash = visualHash([
+    source,
+    prompt,
+    input.settings.aspect,
+    input.prefer?.provider ?? '',
+    input.prefer?.model ?? '',
+  ]);
 
   if (!input.force) {
     const cached = deps.store.cacheGet(hash);
@@ -99,12 +118,52 @@ export async function fillGroup(deps: VisualDeps, input: FillGroupInput): Promis
     }
   }
 
+  const warnings: string[] = [];
+  const imageReferences: { bytes: Uint8Array; mime: string }[] = [];
+  let preferReference = false;
+  if (input.references?.length) {
+    // Look for any usable offering that accepts references, not just the first
+    // one: a cheap text-only model must not silently disable consistency.
+    const probe = deps.router.estimate(
+      { kind: 'image', prompt, count: 1, aspect: input.settings.aspect },
+      { preferReference: true },
+    );
+    const supported = Boolean(probe.available && probe.offering?.capabilities.reference);
+    if (!supported) {
+      warnings.push(
+        'The chosen image model does not support reference images, so this scene was generated from text only.',
+      );
+      deps.log?.(warnings[warnings.length - 1]);
+    } else if (deps.readFile) {
+      preferReference = true;
+      for (const reference of input.references.slice(0, 4)) {
+        try {
+          imageReferences.push({ bytes: await deps.readFile(reference.path), mime: reference.mime });
+        } catch {
+          warnings.push('Could not read the ' + reference.label + ' sheet; continuing without it.');
+        }
+      }
+    }
+  }
+
   const attempt = async (use: ResolvedSource) =>
     use === 'stock'
       ? deps.router.run({ kind: 'stock', query: core, count: 1 }, { projectId: input.projectId, action: 'visuals' })
       : deps.router.run(
-          { kind: 'image', prompt, count: 1, aspect: input.settings.aspect },
-          { projectId: input.projectId, action: 'visuals' },
+          {
+            kind: 'image',
+            prompt,
+            count: 1,
+            aspect: input.settings.aspect,
+            references: imageReferences,
+          },
+          {
+            projectId: input.projectId,
+            action: 'visuals',
+            preferReference,
+            preferProvider: input.prefer?.provider,
+            preferModel: input.prefer?.model,
+          },
         );
 
   let result;
@@ -155,6 +214,7 @@ export async function fillGroup(deps: VisualDeps, input: FillGroupInput): Promis
     camera: first?.camera ?? 'none',
     variant: first?.variant ?? 'wide',
     createdAt: now(),
+    warnings,
   };
 
   deps.store.cachePut(

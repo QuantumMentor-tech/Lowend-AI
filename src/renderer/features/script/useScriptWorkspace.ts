@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MODES,
   PRESETS,
@@ -9,8 +9,12 @@ import {
   type Project,
   type Scene,
 } from '../../../core/script';
+import type { LookSettings } from '../../../shared/look';
+import { DEFAULT_LOOK } from '../../../shared/look';
+import type { RhymeLinesPerPicture } from '../../../shared/formats';
+import { getApi } from '../../lib/bridge';
 
-export type WorkspaceView = 'create' | 'board';
+export type WorkspaceView = 'create' | 'board' | 'look' | 'music' | 'build';
 
 export interface CreateForm {
   mode: Mode;
@@ -27,11 +31,24 @@ export interface ScriptWorkspace {
   form: CreateForm;
   project: Project;
   view: WorkspaceView;
+  /** Look tab state for this draft; also sent with the build. */
+  look: LookSettings;
+  /** Saved "My style" applied on top of the look, if any. */
+  myStyleId: string | null;
   /** Scenes exist, so the storyboard tab is meaningful. */
   hasScenes: boolean;
+  /** Lyrics for a kids rhyme (the Create tab swaps the script box for them). */
+  lyrics: string;
+  linesPerPicture: RhymeLinesPerPicture;
   setView(view: WorkspaceView): void;
   patchForm(patch: Partial<CreateForm>): void;
+  setLook(look: LookSettings): void;
+  setMyStyle(id: string | null): void;
+  setLyrics(lyrics: string): void;
+  setLinesPerPicture(value: RhymeLinesPerPicture): void;
   buildStoryboard(): void;
+  /** Build the storyboard from a script the caller already has (a rhyme plan). */
+  loadScenes(scenes: Scene[], title?: string): void;
   setScenes(scenes: Scene[]): void;
   sendToScript(): void;
 }
@@ -62,6 +79,24 @@ export function useScriptWorkspace(): ScriptWorkspace {
   const [form, setForm] = useState<CreateForm>(INITIAL_FORM);
   const [project, setProject] = useState<Project>(EMPTY_PROJECT);
   const [view, setView] = useState<WorkspaceView>('create');
+  const [look, setLook] = useState<LookSettings>(DEFAULT_LOOK);
+  const [myStyleId, setMyStyle] = useState<string | null>(null);
+  const [lyrics, setLyrics] = useState('');
+  const [linesPerPicture, setLinesPerPicture] = useState<RhymeLinesPerPicture>(2);
+
+  // Start from the look saved in settings, so the tab is not reset every launch.
+  useEffect(() => {
+    let mounted = true;
+    getApi()
+      .look.snapshot()
+      .then((snapshot) => {
+        if (mounted && snapshot.current) setLook(snapshot.current);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const patchForm = useCallback((patch: Partial<CreateForm>) => {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -79,6 +114,11 @@ export function useScriptWorkspace(): ScriptWorkspace {
     setView('board');
   }, [form]);
 
+  const loadScenes = useCallback((scenes: Scene[], title?: string) => {
+    setProject((prev) => ({ ...prev, title: title?.trim() || prev.title, scenes }));
+    setView('board');
+  }, []);
+
   const setScenes = useCallback((scenes: Scene[]) => {
     setProject((prev) => ({ ...prev, scenes }));
   }, []);
@@ -93,13 +133,36 @@ export function useScriptWorkspace(): ScriptWorkspace {
       form,
       project,
       view,
+      look,
+      myStyleId,
       hasScenes: project.scenes.length > 0,
+      lyrics,
+      linesPerPicture,
       setView,
       patchForm,
+      setLook,
+      setMyStyle,
+      setLyrics,
+      setLinesPerPicture,
       buildStoryboard,
+      loadScenes,
       setScenes,
       sendToScript,
     }),
-    [projectId, form, project, view, patchForm, buildStoryboard, setScenes, sendToScript],
+    [
+      projectId,
+      form,
+      project,
+      view,
+      look,
+      myStyleId,
+      lyrics,
+      linesPerPicture,
+      patchForm,
+      buildStoryboard,
+      loadScenes,
+      setScenes,
+      sendToScript,
+    ],
   );
 }

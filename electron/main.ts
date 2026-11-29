@@ -1,9 +1,9 @@
 // Electron main process: window lifecycle, IPC, settings, secret storage and
 // the supervisor for the job worker process. The renderer never touches the
 // database, the filesystem or an API key directly.
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import path from 'node:path';
-import { promises as fsp } from 'node:fs';
+import { existsSync, promises as fsp } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { migrate } from '../src/core/db/migrate';
 import { MIGRATIONS } from '../src/core/db/migrations';
@@ -12,11 +12,17 @@ import { getDefinition } from '../src/core/jobs/definitions';
 import { JobStore } from '../src/core/jobs/store';
 import { SceneAudioStore } from '../src/core/narration/store';
 import { VisualStore } from '../src/core/visuals/store';
+import { EntityStore } from '../src/core/characters/store';
+import { CharacterService } from '../src/core/characters/service';
 import { planVisuals } from '../src/core/visuals/pacing';
+import { RenderStore } from '../src/core/render/store';
+import { createFfmpegToolchain } from '../src/core/render/ffmpeg';
+import { probeFfmpeg } from './worker/ffmpeg-run';
 import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
 import { PROVIDERS } from '../src/core/settings/providers';
 import { CH } from '../src/shared/channels';
 import type { AppSettings, JobEvent, JobStartInput, JobsSnapshot, SettingsState } from '../src/shared/types';
+import type { RenderProbe } from '../src/shared/timeline';
 import { Logger } from './logger';
 import { resolvePaths, type AppPaths } from './paths';
 import { SecretStore } from './secret-store';
@@ -33,6 +39,34 @@ import type {
 } from '../src/shared/providers';
 import type { VisualControls as VisualControlsShape } from '../src/shared/visuals';
 import type { AiResult } from '../src/shared/types';
+import type { LookSettings, MyStyleInput } from '../src/shared/look';
+import { MAX_REFERENCE_IMAGES } from '../src/shared/look';
+import { MyStyleStore } from '../src/core/look/store';
+import { shippedPresets } from '../src/core/look/gate';
+import { SceneShotStore } from '../src/core/shots/store';
+import { runDirector, directHeuristically } from '../src/core/shots/director';
+import { isShotPresetId, shotPreset } from '../src/core/shots/presets';
+import { SceneOverrideStore } from '../src/core/scene-edit/overrides';
+import { EditQueueStore, type QueuedEditRow } from '../src/core/scene-edit/queue';
+import { projectLock } from '../src/core/jobs/lock';
+import { SeasonStore } from '../src/core/seasons/store';
+import { SeasonService } from '../src/core/seasons/service';
+import { FormatPlanStore, doodleScenes, rhymeScenes, trailerScenes } from '../src/core/formats/service';
+import { planRhyme } from '../src/core/formats/plan';
+import { planDoodle } from '../src/core/formats/plan';
+import { planTrailer } from '../src/core/formats/plan';
+import { analyzeHook } from '../src/core/hooks/analyze';
+import { MusicPlanStore } from '../src/core/music/store';
+import { chapterView, estimateMusic, planFromLibrary } from '../src/core/music/service';
+import { BatchStore } from '../src/core/batch/store';
+import { parseBatchImport } from '../src/core/batch/import';
+import { planBatch } from '../src/core/batch/plan';
+import { estimateBatchItem } from '../src/core/batch/estimate';
+import { BATCH_JOB_ID } from '../src/core/batch/runner';
+import { loadLibrary } from '../src/core/music/library';
+import { musicLibraryDeps, musicRoots } from './music-library';
+import { referenceDir, resolveLookFor } from './look-resolve';
+import { sampleFrameColor, thumbnailDataUrl } from './look-frames';
 
 // Tests point this at a throwaway folder so they never touch real user data.
 const userDataOverride = process.env.LOWEND_USER_DATA_DIR;
@@ -47,6 +81,18 @@ let jobStore: JobStore;
 let sceneAudioStore: SceneAudioStore;
 let visualStore: VisualStore;
 let visualDeps: VisualDeps;
+let entityStore: EntityStore;
+let characterService: CharacterService;
+let renderStore: RenderStore;
+let styleStore: MyStyleStore;
+let shotStore: SceneShotStore;
+let overrideStore: SceneOverrideStore;
+let editQueue: EditQueueStore;
+let seasonStore: SeasonStore;
+let seasonService: SeasonService;
+let formatStore: FormatPlanStore;
+let musicStore: MusicPlanStore;
+let batchStore: BatchStore;
 let workerHost: JobWorkerHost | null = null;
 let mainWindow: BrowserWindow | null = null;
 let ai: AiService;
@@ -278,6 +324,158 @@ function registerIpc(): void {
     );
   });
 
+  /** Small PNG preview for the studio grids (Electron does the downscale). */
+  const thumb = async (file: string): Promise<string | null> => {
+    try {
+      const image = await nativeImage.createThumbnailFromPath(file, { width: 320, height: 180 });
+      return image.isEmpty() ? null : image.toDataURL();
+    } catch {
+      return null;
+    }
+  };
+
+  /** A frame of the first saved picture, for the Look tab preview (data URL). */
+  const lookFrame = (projectId: string): { imageDataUrl: string | null; width: number; height: number } | null => {
+    const asset = visualStore.list(projectId).find((entry) => entry.path && existsSync(entry.path));
+    if (!asset?.path) return null;
+    const url = thumbnailDataUrl(asset.path, 640);
+    if (!url) return null;
+    const image = nativeImage.createFromPath(asset.path);
+    const size = image.isEmpty() ? { width: 0, height: 0 } : image.getSize();
+    return { imageDataUrl: url, width: size.width, height: size.height };
+  };
+
+  ipcMain.handle(CH.charactersSnapshot, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as {
+      projectId?: string;
+      cast?: { name: string; description: string }[];
+      places?: { name: string; description: string }[];
+    };
+    const projectId = String(input.projectId ?? '');
+    if (!projectId) throw new Error('no project');
+    characterService.syncFromScript(projectId, input.cast ?? [], input.places ?? []);
+
+    const decorate = async (bundles: ReturnType<CharacterService['listBundles']>) =>
+      Promise.all(
+        bundles.map(async (bundle) => ({
+          profile: bundle.profile,
+          assets: await Promise.all(
+            bundle.assets.map(async (asset) => ({ ...asset, thumbDataUrl: await thumb(asset.path) })),
+          ),
+        })),
+      );
+
+    const contactSheet = await Promise.all(
+      visualStore.list(projectId).map(async (asset) => ({
+        sceneIdx: asset.sceneIdx,
+        path: asset.path,
+        source: asset.source,
+        provider: asset.provider,
+        model: asset.model,
+        thumbDataUrl: await thumb(asset.path),
+      })),
+    );
+
+    return {
+      projectId,
+      characters: await decorate(characterService.listBundles(projectId, 'character')),
+      places: await decorate(characterService.listBundles(projectId, 'place')),
+      imageReady: ai.usableOfferings('image').length > 0,
+      referenceReady: characterService.referenceSupport(),
+      contactSheet,
+    };
+  });
+
+  ipcMain.handle(CH.charactersGenerate, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { projectId?: string; entityId?: string; action?: string };
+    const entity = input.entityId ? entityStore.getProfile(input.entityId) : null;
+    if (!entity) return { ok: false, error: 'That character or place no longer exists.' };
+    if (ai.usableOfferings('image').length === 0) {
+      return { ok: false, error: 'No image provider is configured. Add an image key in Settings → API keys.' };
+    }
+    const action = input.action === 'sheet' ? 'sheet' : input.action === 'place-sheet' ? 'place-sheet' : 'portraits';
+    const jobId = randomUUID();
+    workerHost?.send({
+      type: 'start',
+      jobId,
+      kind: 'characters.generate',
+      params: { projectId: entity.projectId, entityId: entity.id, action, nonce: jobId },
+      title: 'Character Studio',
+    });
+    logger.info('character generation queued', { jobId, action, entity: entity.name });
+    return { ok: true, jobId };
+  });
+
+  ipcMain.handle(CH.charactersRegenerate, (_event, assetId: string) =>
+    paid('regenerate sheet picture', () => characterService.regenerate(String(assetId))),
+  );
+
+  ipcMain.handle(CH.charactersPick, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { entityId?: string; assetId?: string };
+    if (!input.entityId || !input.assetId) return { ok: false };
+    entityStore.pickPortrait(String(input.entityId), String(input.assetId));
+    return { ok: true };
+  });
+
+  ipcMain.handle(CH.charactersPromote, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { profileId?: string; scope?: string; seasonId?: string | null };
+    if (!input.profileId) return { ok: false, error: 'missing profile' };
+    const scope = input.scope === 'season' ? 'season' : input.scope === 'library' ? 'library' : 'project';
+    try {
+      characterService.promote(String(input.profileId), scope, input.seasonId ?? null);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  ipcMain.handle(CH.charactersSetPhoto, (_event, profileId: string) =>
+    paid('set character photo', async () => {
+      const win = mainWindow;
+      const result = win
+        ? await dialog.showOpenDialog(win, {
+            properties: ['openFile'],
+            filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+          })
+        : await dialog.showOpenDialog({ properties: ['openFile'] });
+      if (result.canceled || !result.filePaths[0]) return null;
+      const profile = entityStore.getProfile(String(profileId));
+      if (!profile) throw new Error('That character no longer exists.');
+      const bytes = await fsp.readFile(result.filePaths[0]);
+      const dir = path.join(
+        settings.get().outputDir,
+        'characters',
+        profile.projectId.replace(/[^a-zA-Z0-9._-]+/g, '-'),
+      );
+      await fsp.mkdir(dir, { recursive: true });
+      const target = path.join(
+        dir,
+        'photo-' + profile.id.slice(0, 8) + path.extname(result.filePaths[0]).toLowerCase(),
+      );
+      await fsp.writeFile(target, bytes);
+      entityStore.setPhoto(profile.id, target, Date.now());
+      return target;
+    }),
+  );
+
+  ipcMain.handle(CH.charactersOpenAsset, async (_event, rawPath: string) => {
+    const error = await shell.openPath(String(rawPath));
+    return { ok: !error };
+  });
+
+  ipcMain.handle(CH.charactersContactSheet, async (_event, projectId: string) =>
+    Promise.all(
+      visualStore.list(String(projectId)).map(async (asset) => ({
+        sceneIdx: asset.sceneIdx,
+        path: asset.path,
+        source: asset.source,
+        provider: asset.provider,
+        model: asset.model,
+        thumbDataUrl: await thumb(asset.path),
+      })),
+    ),
+  );
+
   ipcMain.handle(CH.visualsPlan, (_event, raw: unknown) => {
     const input = raw as VisualControlsShape;
     const plan = planVisuals(input.scenes ?? [], input.settings);
@@ -319,12 +517,25 @@ function registerIpc(): void {
     return plan.groups[groupIndex];
   };
 
+  /** Character/place sheets for the scene that anchors this picture. */
+  const referencesForGroup = (input: VisualControlsShape, group: ReturnType<typeof groupFor>) => {
+    const anchor = input.scenes?.find((scene) => scene.idx === group?.scenes[0]?.idx);
+    if (!anchor) return [];
+    return characterService.referencesForScene(input.projectId, anchor.characterNames ?? [], anchor.placeName ?? null);
+  };
+
   ipcMain.handle(CH.visualsRegenerate, (_event, raw: unknown) => {
     const input = raw as VisualControlsShape & { groupIndex: number };
     const group = groupFor(input, input.groupIndex);
     if (!group) return { ok: false, error: 'That picture no longer exists.' };
     return paid('regenerate picture', () =>
-      fillGroup(visualDeps, { projectId: input.projectId, group, settings: input.settings, force: true }),
+      fillGroup(visualDeps, {
+        projectId: input.projectId,
+        group,
+        settings: input.settings,
+        force: true,
+        references: referencesForGroup(input, group),
+      }),
     );
   });
 
@@ -334,7 +545,13 @@ function registerIpc(): void {
     if (!group) return { ok: false, error: 'That picture no longer exists.' };
     const settings = { ...input.settings, source: input.source };
     return paid('swap picture source', () =>
-      fillGroup(visualDeps, { projectId: input.projectId, group, settings, force: true }),
+      fillGroup(visualDeps, {
+        projectId: input.projectId,
+        group,
+        settings,
+        force: true,
+        references: referencesForGroup(input, group),
+      }),
     );
   });
 
@@ -396,6 +613,178 @@ function registerIpc(): void {
 
   ipcMain.handle(CH.narrationScenes, (_event, projectId: string) => sceneAudioStore.list(String(projectId)));
   ipcMain.handle(CH.narrationCaptions, (_event, projectId: string) => sceneAudioStore.getCaptions(String(projectId)));
+
+  // ----- render -----
+  ipcMain.handle(CH.renderProbe, () => probeRenderFfmpeg());
+
+  ipcMain.handle(CH.renderStart, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = typeof input.projectId === 'string' ? input.projectId : '';
+    const scenes = Array.isArray(input.scenes) ? input.scenes : [];
+    if (!projectId) return { ok: false, error: 'No project.' };
+    if (scenes.length === 0) return { ok: false, error: 'Build a storyboard with at least one scene first.' };
+
+    const current = settings.get();
+    const jobId = randomUUID();
+
+    // The look is resolved here, once, so the worker never has to guess: the
+    // timeline it builds is exactly what the panel previewed.
+    const myStyleId = typeof input.myStyleId === 'string' && input.myStyleId ? input.myStyleId : null;
+    const style = myStyleId ? styleStore.get(myStyleId) : null;
+    const lookSettings = (input.look as LookSettings | undefined) ?? current.look;
+    const resolvedLook = await resolveLookFor(lookSettings, { myStyle: style, exists: existsSync });
+
+    const params: Record<string, unknown> = {
+      ...input,
+      projectId,
+      scenes,
+      narration: current.narration,
+      preview: Boolean(input.preview),
+      width: Number(input.width) > 0 ? Number(input.width) : current.render.aspect === '9:16' ? 1080 : 1920,
+      height: Number(input.height) > 0 ? Number(input.height) : current.render.aspect === '9:16' ? 1920 : 1080,
+      fps: current.render.fps,
+      crossfadeSec: typeof input.crossfadeSec === 'number' ? input.crossfadeSec : current.render.crossfadeSec,
+      burnCaptions: typeof input.burnCaptions === 'boolean' ? input.burnCaptions : current.render.burnCaptions,
+      look: resolvedLook.look,
+      // Rendering again must not return a stale cached MP4; a resume still caches.
+      nonce: jobId,
+    };
+    for (const warning of resolvedLook.warnings) logger.warn('look: ' + warning);
+    if (!params.visual) {
+      params.visual = {
+        pacing: 'normal',
+        source: 'auto',
+        aspect: current.render.aspect,
+        mood: '',
+      };
+    }
+    workerHost?.send({
+      type: 'start',
+      jobId,
+      kind: 'render.build',
+      params,
+      title: input.preview ? 'Preview build' : 'Build everything',
+    });
+    logger.info('render job queued', { jobId, scenes: scenes.length, preview: Boolean(input.preview) });
+    return { ok: true, jobId };
+  });
+
+  ipcMain.handle(CH.renderLast, (_event, projectId: string) => renderStore.latest(String(projectId)));
+
+  // ----- look -----
+  ipcMain.handle(CH.lookSnapshot, async (_event, projectId?: string) => {
+    const current = settings.get().look;
+    const resolved = await resolveLookFor(current, { exists: existsSync });
+    const styles = styleStore.list();
+    return {
+      presets: shippedPresets().map((preset) => ({
+        id: preset.id,
+        labelKey: preset.labelKey,
+        ledeKey: preset.ledeKey,
+        samples: preset.samplePrompts.length,
+      })),
+      styles,
+      current,
+      frame: projectId ? lookFrame(String(projectId)) : null,
+      gradeReason: resolved.gradeReason,
+      warnings: resolved.warnings,
+    };
+  });
+
+  ipcMain.handle(CH.lookAddReferences, async (_event, styleId: string | null) => {
+    const win = mainWindow;
+    const options = {
+      title: 'Choose reference images',
+      properties: ['openFile' as const, 'multiSelections' as const],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return { ok: false, error: 'No images chosen.' };
+    if (result.filePaths.length > MAX_REFERENCE_IMAGES) {
+      return { ok: false, error: 'A style can use at most ' + MAX_REFERENCE_IMAGES + ' reference images.' };
+    }
+
+    const target = referenceDir(settings.get().outputDir, styleId || 'shared');
+    await fsp.mkdir(target, { recursive: true });
+    const paths: string[] = [];
+    for (const [index, source] of result.filePaths.entries()) {
+      const name = 'ref-' + Date.now().toString(36) + '-' + (index + 1) + (path.extname(source) || '.png');
+      const copy = path.join(target, name);
+      await fsp.copyFile(source, copy);
+      paths.push(copy);
+    }
+    return { ok: true, paths };
+  });
+
+  ipcMain.handle(CH.lookMatchFrame, async () => {
+    const win = mainWindow;
+    const options = {
+      title: 'Choose a reference frame',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths[0]) return { ok: false, error: 'No frame chosen.' };
+    const sampled = sampleFrameColor(result.filePaths[0]);
+    if (!sampled) return { ok: false, error: 'That image could not be read.' };
+    return { ok: true, swatch: sampled.swatch, path: result.filePaths[0] };
+  });
+
+  ipcMain.handle(CH.lookSaveStyle, (_event, raw: unknown) => {
+    const input = raw as MyStyleInput;
+    if (!input?.name?.trim()) return { ok: false, error: 'Give the style a name.' };
+    const style = styleStore.save(input);
+    logger.info('style saved', { id: style.id });
+    return { ok: true, style };
+  });
+
+  ipcMain.handle(CH.lookRemoveStyle, (_event, id: string) => {
+    styleStore.remove(String(id));
+    return { ok: true };
+  });
+
+  ipcMain.handle(CH.lookChooseLogo, async () => {
+    const win = mainWindow;
+    const options = {
+      title: 'Choose a logo',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths[0]) return { ok: false, error: 'No logo chosen.' };
+    return { ok: true, path: result.filePaths[0] };
+  });
+
+  // The panel previews the real frame with the same resolver the worker uses, so
+  // what the user sees is what the render will do.
+  ipcMain.handle(CH.lookPreview, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { projectId?: string; look?: LookSettings; myStyleId?: string | null };
+    const projectId = String(input.projectId ?? '');
+    if (!projectId) return { ok: false, error: 'No project.' };
+    const frame = lookFrame(projectId);
+    if (!frame) return { ok: false, error: 'Build a storyboard with pictures first.' };
+    const look = input.look ?? settings.get().look;
+    const style = input.myStyleId ? styleStore.get(String(input.myStyleId)) : null;
+    const resolved = await resolveLookFor(look, { myStyle: style, exists: existsSync });
+    return {
+      ok: true,
+      frame,
+      look: resolved.look,
+      gradeReason: resolved.gradeReason,
+      warnings: resolved.warnings,
+    };
+  });
+
+  ipcMain.handle(CH.renderOpen, async (_event, filePath?: string) => {
+    const target = typeof filePath === 'string' && filePath.trim() ? filePath : settings.get().outputDir;
+    if (/\.[a-z0-9]{2,5}$/i.test(target)) {
+      // A file: reveal it in its folder instead of trying to "open" the folder.
+      shell.showItemInFolder(target);
+      return { ok: true };
+    }
+    const error = await shell.openPath(target);
+    return { ok: !error };
+  });
 
   ipcMain.handle(CH.narrationRender, (_event, raw: unknown) => {
     const input = raw as NarrationRenderInput;
@@ -476,6 +865,469 @@ function registerIpc(): void {
     };
     return paid('improve script', () => ai.improveScript(input));
   });
+
+  // ----- shots (Auto Director + Shot Builder) -----
+  ipcMain.handle(CH.shotsSnapshot, (_event, projectId: string) => {
+    const id = String(projectId ?? '');
+    const shots = id ? shotStore.list(id) : [];
+    return {
+      projectId: id,
+      shots,
+      manualCount: shots.filter((shot) => shot.source === 'manual' || shot.source === 'preset').length,
+      autoCount: shots.filter((shot) => shot.source === 'auto' || shot.source === 'model').length,
+      aiReady: ai.usableOfferings('llm').length > 0,
+    };
+  });
+
+  ipcMain.handle(CH.shotsSet, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    const sceneIdx = Number(input.sceneIdx);
+    if (!projectId || !Number.isInteger(sceneIdx) || sceneIdx < 0) return { ok: false, error: 'No scene.' };
+    const values = input.values as Record<string, unknown> | undefined;
+    if (!values) return { ok: false, error: 'No shot values.' };
+
+    // A hand-set shot is a lock, so an existing one is only replaced when forced.
+    const existing = shotStore.get(projectId, sceneIdx);
+    if (existing && existing.source !== 'manual' && input.force !== true && existing.source === 'preset') {
+      return { ok: false, error: 'That shot came from a preset. Change it explicitly to replace it.' };
+    }
+    const shot = shotStore.put(
+      projectId,
+      sceneIdx,
+      {
+        size: values.size as never,
+        angle: values.angle as never,
+        lens: values.lens as never,
+        light: values.light as never,
+        motion: values.motion as never,
+      },
+      'manual',
+      typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : 'Set by hand.',
+      Date.now(),
+    );
+    return { ok: true, shots: shotStore.list(projectId), shot };
+  });
+
+  ipcMain.handle(CH.shotsApplyPreset, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    const sceneIdx = Number(input.sceneIdx);
+    if (!projectId || !Number.isInteger(sceneIdx) || sceneIdx < 0) return { ok: false, error: 'No scene.' };
+    if (!isShotPresetId(input.presetId)) return { ok: false, error: 'Unknown shot preset.' };
+    const preset = shotPreset(input.presetId);
+    if (!preset) return { ok: false, error: 'Unknown shot preset.' };
+
+    const existing = shotStore.get(projectId, sceneIdx);
+    if (existing?.source === 'manual' && input.force !== true) {
+      return { ok: false, error: 'That shot was set by hand. Replace it explicitly.' };
+    }
+    shotStore.put(projectId, sceneIdx, preset.values, 'preset', 'Preset: ' + preset.id, Date.now());
+    return { ok: true, shots: shotStore.list(projectId) };
+  });
+
+  ipcMain.handle(CH.shotsClear, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    if (!projectId) return { ok: false, shots: [] };
+    const sceneIdx = Number(input.sceneIdx);
+    if (Number.isInteger(sceneIdx) && sceneIdx >= 0) shotStore.remove(projectId, sceneIdx);
+    else shotStore.remove(projectId);
+    return { ok: true, shots: shotStore.list(projectId) };
+  });
+
+  ipcMain.handle(CH.shotsDirect, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    const scenes = Array.isArray(input.scenes) ? input.scenes : [];
+    if (!projectId) {
+      return { ok: false, error: { code: 'bad_request', message: 'No project.' } };
+    }
+    if (scenes.length === 0) {
+      return {
+        ok: false,
+        error: { code: 'bad_request', message: 'Build a storyboard with at least one scene first.' },
+      };
+    }
+    const directorInput = {
+      projectId,
+      scenes: scenes as Parameters<typeof runDirector>[1]['scenes'],
+      style: typeof input.style === 'string' ? input.style : undefined,
+    };
+    // No usable model: the deterministic pass still gives every scene a shot.
+    if (ai.usableOfferings('llm').length === 0) {
+      const local = directHeuristically({ store: shotStore }, directorInput);
+      return {
+        ok: true,
+        value: {
+          shots: local.shots,
+          skipped: local.skipped,
+          call: {
+            offeringId: '',
+            provider: 'built-in',
+            model: 'shot-rules',
+            attempts: 0,
+            durationMs: 0,
+            cost: { estimated: 0, actual: 0, currency: 'USD' },
+          },
+        },
+      };
+    }
+    return paid('auto director', () =>
+      runDirector({ router: ai.router, store: shotStore, log: (message) => logger.info(message) }, directorInput),
+    );
+  });
+
+  // ----- scene edits (overrides + the build lock) -----
+  const lockFor = (projectId: string) => projectLock(jobStore.list(200), projectId);
+
+  ipcMain.handle(CH.sceneEditState, (_event, projectId: string) => {
+    const id = String(projectId ?? '');
+    return { projectId: id, overrides: id ? overrideStore.list(id) : {}, lock: lockFor(id) };
+  });
+
+  const applyOverride = (projectId: string, sceneIdx: number, override: unknown) => {
+    overrideStore.put(projectId, sceneIdx, (override ?? {}) as never, Date.now());
+  };
+
+  ipcMain.handle(CH.sceneEditSet, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    const sceneIdx = Number(input.sceneIdx);
+    if (!projectId || !Number.isInteger(sceneIdx) || sceneIdx < 0) return { ok: false, error: 'No scene.' };
+    const lock = lockFor(projectId);
+
+    if (lock.locked) {
+      // The running build already took its snapshot: queue the edit instead.
+      const label = 'Scene ' + (sceneIdx + 1) + ' override';
+      editQueue.enqueue({
+        projectId,
+        kind: 'override.set',
+        sceneIdx,
+        override: (input.override ?? null) as never,
+        label,
+      });
+      return {
+        ok: true,
+        queued: true,
+        snapshot: { projectId, overrides: overrideStore.list(projectId), lock },
+      };
+    }
+
+    applyOverride(projectId, sceneIdx, input.override);
+    return { ok: true, queued: false, snapshot: { projectId, overrides: overrideStore.list(projectId), lock } };
+  });
+
+  ipcMain.handle(CH.sceneEditClear, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    const sceneIdx = Number(input.sceneIdx);
+    if (!projectId || !Number.isInteger(sceneIdx) || sceneIdx < 0) return { ok: false };
+    const lock = lockFor(projectId);
+    if (lock.locked) {
+      editQueue.enqueue({
+        projectId,
+        kind: 'override.clear',
+        sceneIdx,
+        override: null,
+        label: 'Clear scene ' + (sceneIdx + 1) + ' override',
+      });
+      return { ok: true, queued: true, snapshot: { projectId, overrides: overrideStore.list(projectId), lock } };
+    }
+    overrideStore.remove(projectId, sceneIdx);
+    return { ok: true, queued: false, snapshot: { projectId, overrides: overrideStore.list(projectId), lock } };
+  });
+
+  ipcMain.handle(CH.sceneEditQueued, (_event, projectId: string) => {
+    const id = String(projectId ?? '');
+    return {
+      projectId: id,
+      edits: id
+        ? editQueue.list(id).map((edit) => ({ id: edit.id, label: edit.label, createdAt: edit.createdAt }))
+        : [],
+    };
+  });
+
+  const applyQueued = (edit: QueuedEditRow) => {
+    if (typeof edit.sceneIdx !== 'number') return;
+    if (edit.kind === 'override.clear') overrideStore.remove(edit.projectId, edit.sceneIdx);
+    else applyOverride(edit.projectId, edit.sceneIdx, edit.override);
+  };
+
+  ipcMain.handle(CH.sceneEditFlush, (_event, projectId: string) => {
+    const id = String(projectId ?? '');
+    if (!id) return { ok: false, applied: 0 };
+    if (lockFor(id).locked) return { ok: false, applied: 0 };
+    const result = editQueue.flush(id, applyQueued);
+    return { ok: true, applied: result.applied };
+  });
+
+  // ----- seasons -----
+  ipcMain.handle(CH.seasonsList, () => seasonStore.list());
+  ipcMain.handle(CH.seasonsCreate, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return seasonStore.create({ title: String(input.title ?? ''), description: String(input.description ?? '') });
+  });
+  ipcMain.handle(CH.seasonsUpdate, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return seasonStore.update({
+      id: String(input.id ?? ''),
+      title: typeof input.title === 'string' ? input.title : undefined,
+      description: typeof input.description === 'string' ? input.description : undefined,
+    });
+  });
+  ipcMain.handle(CH.seasonsRemove, (_event, id: string) => {
+    seasonStore.remove(String(id));
+    return { ok: true };
+  });
+  ipcMain.handle(CH.seasonsGet, (_event, id: string) => seasonStore.get(String(id)));
+  ipcMain.handle(CH.seasonsAddCast, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return seasonStore.addCast({
+      seasonId: String(input.seasonId ?? ''),
+      name: String(input.name ?? ''),
+      description: String(input.description ?? ''),
+    });
+  });
+  ipcMain.handle(CH.seasonsUpdateCast, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return seasonStore.updateCast({
+      id: String(input.id ?? ''),
+      name: typeof input.name === 'string' ? input.name : undefined,
+      description: typeof input.description === 'string' ? input.description : undefined,
+      voice: input.voice as never,
+    });
+  });
+  ipcMain.handle(CH.seasonsRemoveCast, (_event, id: string) => {
+    seasonStore.removeCast(String(id));
+    return { ok: true };
+  });
+  ipcMain.handle(CH.seasonsDetect, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const seasonId = typeof input.seasonId === 'string' && input.seasonId ? input.seasonId : null;
+    return seasonService.detect(seasonId, String(input.script ?? ''));
+  });
+  ipcMain.handle(CH.seasonsNextEpisode, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const seasonId = String(input.seasonId ?? '');
+    if (!seasonId) throw new Error('Choose a season first.');
+    return seasonService.nextEpisode({
+      seasonId,
+      title: String(input.title ?? ''),
+      script: String(input.script ?? ''),
+      newCharacters: Array.isArray(input.newCharacters) ? (input.newCharacters as never) : undefined,
+    });
+  });
+  ipcMain.handle(CH.seasonsEpisode, (_event, id: string) => seasonStore.getEpisode(String(id)));
+  ipcMain.handle(CH.seasonsSaveEpisode, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return seasonStore.saveEpisode({
+      id: String(input.id ?? ''),
+      title: typeof input.title === 'string' ? input.title : undefined,
+      script: typeof input.script === 'string' ? input.script : undefined,
+    });
+  });
+
+  // ----- formats (rhyme, doodle, trailer) -----
+  ipcMain.handle(CH.formatsPlanRhyme, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const plan = planRhyme({
+      lyrics: String(input.lyrics ?? ''),
+      linesPerPicture: input.linesPerPicture as never,
+    });
+    if (typeof input.projectId === 'string' && input.projectId) formatStore.save(input.projectId, 'rhyme', plan);
+    return plan;
+  });
+
+  ipcMain.handle(CH.formatsPlanDoodle, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const plan = planDoodle({
+      scenes: (Array.isArray(input.scenes) ? input.scenes : []) as never,
+      settings: (input.settings ?? {}) as never,
+    });
+    if (typeof input.projectId === 'string' && input.projectId) formatStore.save(input.projectId, 'doodle', plan);
+    return plan;
+  });
+
+  ipcMain.handle(CH.formatsPlanTrailer, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const plan = planTrailer({
+      title: String(input.title ?? ''),
+      thumbnail: String(input.thumbnail ?? ''),
+      scenes: (Array.isArray(input.scenes) ? input.scenes : []) as never,
+      settings: (input.settings ?? {}) as never,
+    });
+    if (typeof input.projectId === 'string' && input.projectId) formatStore.save(input.projectId, 'trailer', plan);
+    return plan;
+  });
+
+  // The plan-to-scenes conversion is exported for the build panel; keeping it
+  // next to the planners means the UI never has to reimplement the mapping.
+  void rhymeScenes;
+  void doodleScenes;
+  void trailerScenes;
+
+  ipcMain.handle(CH.hooksAnalyze, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return analyzeHook({
+      script: String(input.script ?? ''),
+      title: typeof input.title === 'string' ? input.title : undefined,
+    });
+  });
+
+  // ----- music -----
+  const musicDeps = () => {
+    const roots = musicRoots({ resources: app.getAppPath(), userData: paths.userData });
+    return { roots, deps: musicLibraryDeps(roots) };
+  };
+
+  ipcMain.handle(CH.musicLibrary, async () => {
+    const { deps } = musicDeps();
+    return loadLibrary(deps);
+  });
+
+  ipcMain.handle(CH.musicPlan, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const { deps } = musicDeps();
+    const scenes = (Array.isArray(input.scenes) ? input.scenes : []) as never;
+    const { plan, library } = await planFromLibrary(
+      {
+        projectId: String(input.projectId ?? 'default'),
+        settings: (input.settings ?? {}) as never,
+        scenes,
+        overrides: input.overrides as never,
+      },
+      deps,
+    );
+    const totalSec = (scenes as { durationSec: number }[]).reduce(
+      (sum, scene) => sum + Math.max(0, scene.durationSec),
+      0,
+    );
+    const estimate = estimateMusic({
+      plan,
+      videoSec: totalSec,
+      estimateMusic: () => null,
+      estimateSfx: () => null,
+    });
+    return {
+      plan,
+      estimate,
+      library,
+      chapters: chapterView(plan, scenes),
+      cloudReady: ai.usableOfferings('music').length > 0,
+    };
+  });
+
+  ipcMain.handle(CH.musicState, async (_event, projectId: string) => {
+    const plan = musicStore.get(String(projectId));
+    if (!plan) return null;
+    const { deps } = musicDeps();
+    const library = await loadLibrary(deps);
+    return {
+      plan,
+      estimate: estimateMusic({ plan, videoSec: 0, estimateMusic: () => null, estimateSfx: () => null }),
+      library,
+      chapters: chapterView(plan, []),
+      cloudReady: ai.usableOfferings('music').length > 0,
+    };
+  });
+
+  ipcMain.handle(CH.musicSave, (_event, raw: unknown) => {
+    const plan = raw as { projectId?: string; version?: number } | null;
+    if (!plan?.projectId || plan.version !== 1) return { ok: false, error: 'That music plan could not be saved.' };
+    musicStore.save(plan as never);
+    return { ok: true };
+  });
+
+  ipcMain.handle(CH.musicClear, (_event, projectId: string) => {
+    musicStore.remove(String(projectId));
+    return { ok: true };
+  });
+
+  // ----- batch -----
+  ipcMain.handle(CH.batchParse, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    return parseBatchImport({
+      format: input.format === 'csv' || input.format === 'json' ? input.format : 'txt',
+      text: String(input.text ?? ''),
+    });
+  });
+
+  ipcMain.handle(CH.batchImport, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const parsed = parseBatchImport({
+      format: input.format === 'csv' || input.format === 'json' ? input.format : 'txt',
+      text: String(input.text ?? ''),
+    });
+    if (parsed.items.length === 0) {
+      return { ok: false, error: parsed.issues[0]?.message ?? 'There is nothing to import.' };
+    }
+    batchStore.replace(parsed.items);
+    return { ok: true, state: batchStore.state() };
+  });
+
+  ipcMain.handle(CH.batchState, () => batchStore.state());
+
+  ipcMain.handle(CH.batchSettings, (_event, patch: unknown) => {
+    batchStore.saveSettings((patch ?? {}) as never);
+    return batchStore.state();
+  });
+
+  ipcMain.handle(CH.batchPlan, () => {
+    const settings = batchStore.settings();
+    return planBatch(batchStore.list(), settings, {
+      estimate: (item) =>
+        estimateBatchItem(
+          { router: ai.router, visual: { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' } },
+          item,
+        ),
+    });
+  });
+
+  ipcMain.handle(CH.batchStart, () => {
+    const items = batchStore.list();
+    if (items.length === 0) return { ok: false, started: 0, error: 'Import some ideas first.' };
+    const settings = batchStore.settings();
+    const plan = planBatch(items, settings, {
+      estimate: (item) =>
+        estimateBatchItem(
+          { router: ai.router, visual: { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' } },
+          item,
+        ),
+    });
+    if (plan.runCount === 0) {
+      return { ok: false, started: 0, error: plan.warnings[0] ?? 'Nothing can run under the current cap.' };
+    }
+    const jobId = randomUUID();
+    workerHost?.send({
+      type: 'start',
+      jobId,
+      kind: BATCH_JOB_ID,
+      params: { items, settings },
+      title: 'Batch queue (' + plan.runCount + ' item' + (plan.runCount === 1 ? '' : 's') + ')',
+    });
+    batchStore.setRunning(true);
+    logger.info('batch queued', { jobId, items: plan.runCount });
+    return { ok: true, started: plan.runCount, jobId };
+  });
+
+  ipcMain.handle(CH.batchStop, () => {
+    // The queue is one job, so stopping it is cancelling that job.
+    const job = jobStore.list(50).find((entry) => entry.kind === BATCH_JOB_ID && entry.status === 'running');
+    if (job) workerHost?.send({ type: 'cancel', jobId: job.id });
+    batchStore.setRunning(false);
+    return { ok: true };
+  });
+
+  ipcMain.handle(CH.batchRemove, (_event, itemId: string) => {
+    batchStore.remove(String(itemId));
+    return batchStore.state();
+  });
+
+  ipcMain.handle(CH.batchClear, () => {
+    batchStore.clear();
+    return batchStore.state();
+  });
 }
 
 function onWorkerEvent(event: JobEvent): void {
@@ -488,12 +1340,56 @@ function onWorkerStatus(status: WorkerStatus): void {
 
 /** Output folder + catalog the worker needs to render narration. */
 function pushWorkerConfig(): void {
-  workerHost?.send({ type: 'config', outDir: settings.get().outputDir, catalog: ai.catalog });
+  workerHost?.send({
+    type: 'config',
+    outDir: settings.get().outputDir,
+    catalog: ai.catalog,
+    ffmpegPath: settings.get().render?.ffmpegPath ?? '',
+  });
 }
 
 /** Decrypted keys live in worker memory only; they never touch the database. */
 function pushWorkerKeys(): void {
   workerHost?.send({ type: 'keys', keys: ai.allKeys(PROVIDERS.map((p) => p.id)) });
+}
+
+/**
+ * Where FFmpeg might be, cheapest first. Probing spawns the binary twice, so
+ * the result is cached until the configured path changes.
+ */
+const ffmpegToolchain = createFfmpegToolchain({
+  explicitPath: () => settings?.get().render?.ffmpegPath || process.env.LOWEND_FFMPEG || null,
+  resourcesPath: process.resourcesPath ?? null,
+  repoRoot: app.getAppPath(),
+  exists: (file) =>
+    fsp.access(file).then(
+      () => true,
+      () => false,
+    ),
+  run: probeFfmpeg,
+});
+
+async function probeRenderFfmpeg(): Promise<RenderProbe> {
+  try {
+    const info = await ffmpegToolchain.info();
+    return {
+      available: true,
+      ffmpegPath: info.path,
+      version: info.version,
+      encoder: info.encoder.name,
+      hardware: info.encoder.hardware,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      available: false,
+      ffmpegPath: null,
+      version: null,
+      encoder: null,
+      hardware: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
 
 async function bootstrap(): Promise<void> {
@@ -525,6 +1421,31 @@ async function bootstrap(): Promise<void> {
     apiKeyFor: (provider) => secrets.getKey(provider),
     log: (message) => logger.info(message),
   });
+  entityStore = new EntityStore(readDb);
+  renderStore = new RenderStore(readDb);
+  styleStore = new MyStyleStore(readDb);
+  shotStore = new SceneShotStore(readDb);
+  overrideStore = new SceneOverrideStore(readDb);
+  editQueue = new EditQueueStore(readDb);
+  seasonStore = new SeasonStore(readDb);
+  seasonService = new SeasonService({ store: seasonStore });
+  formatStore = new FormatPlanStore(readDb);
+  musicStore = new MusicPlanStore(readDb);
+  batchStore = new BatchStore(readDb);
+  characterService = new CharacterService({
+    store: entityStore,
+    router: ai.router,
+    outDir: (projectId) =>
+      path.join(settings.get().outputDir, 'characters', projectId.replace(/[^a-zA-Z0-9._-]+/g, '-')),
+    saveFile: (file, bytes) => fsp.writeFile(file, bytes),
+    mkdirp: async (dir) => {
+      await fsp.mkdir(dir, { recursive: true });
+    },
+    readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
+    isImageReady: () => ai.usableOfferings('image').length > 0,
+    log: (message) => logger.info(message),
+  });
+
   visualDeps = {
     store: visualStore,
     router: ai.router,

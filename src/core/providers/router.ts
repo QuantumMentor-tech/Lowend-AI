@@ -55,6 +55,17 @@ export interface RunOptions {
   action?: string;
   /** Try this provider first (the rest stay as failover). */
   preferProvider?: string;
+  /**
+   * Try this model first inside the preferred provider, e.g. a per-scene model
+   * override. Other offerings stay as failover, so one bad model id cannot
+   * wedge a render.
+   */
+  preferModel?: string;
+  /**
+   * Put offerings that accept reference images first, so a cheap text-only
+   * model does not silently drop the character/place sheets.
+   */
+  preferReference?: boolean;
 }
 
 export interface ProviderRunResult {
@@ -102,7 +113,13 @@ export class ProviderRouter {
    */
   estimate(
     request: ProviderRequest,
-    meta: { projectId?: string; action?: string } = {},
+    meta: {
+      projectId?: string;
+      action?: string;
+      preferReference?: boolean;
+      preferProvider?: string;
+      preferModel?: string;
+    } = {},
   ): {
     offering: Offering | null;
     estimate: ReturnType<typeof estimateCost> | null;
@@ -110,7 +127,7 @@ export class ProviderRouter {
     reason?: string;
   } {
     const kind = request.kind;
-    const offerings = this.usableOfferings(kind);
+    const offerings = this.orderOfferings(this.usableOfferings(kind), meta);
     if (!offerings.length) {
       return {
         offering: null,
@@ -120,14 +137,18 @@ export class ProviderRouter {
       };
     }
     const offering = offerings[0];
-    void meta;
     return { offering, estimate: estimateCost(offering, request), available: true };
   }
 
-  /** Execute with per-provider retries and failover down the catalog order. */
-  async run(request: ProviderRequest, options: RunOptions = {}): Promise<ProviderRunResult> {
-    const kind = request.kind;
-    const offerings = this.usableOfferings(kind);
+  /** Catalog order, optionally with reference-capable offerings promoted. */
+  private orderOfferings(
+    input: Offering[],
+    options: { preferProvider?: string; preferModel?: string; preferReference?: boolean },
+  ): Offering[] {
+    const offerings = [...input];
+    if (options.preferReference) {
+      offerings.sort((a, b) => Number(Boolean(b.capabilities.reference)) - Number(Boolean(a.capabilities.reference)));
+    }
     if (options.preferProvider) {
       offerings.sort((a, b) => {
         const aPreferred = a.provider === options.preferProvider ? 0 : 1;
@@ -135,6 +156,21 @@ export class ProviderRouter {
         return aPreferred - bPreferred;
       });
     }
+    if (options.preferModel) {
+      // Sort is stable, so this only reorders inside the already-preferred group.
+      offerings.sort((a, b) => {
+        const aPreferred = a.model === options.preferModel ? 0 : 1;
+        const bPreferred = b.model === options.preferModel ? 0 : 1;
+        return aPreferred - bPreferred;
+      });
+    }
+    return offerings;
+  }
+
+  /** Execute with per-provider retries and failover down the catalog order. */
+  async run(request: ProviderRequest, options: RunOptions = {}): Promise<ProviderRunResult> {
+    const kind = request.kind;
+    const offerings = this.orderOfferings(this.usableOfferings(kind), options);
     const action = options.action ?? kind;
     const projectId = options.projectId ?? null;
 

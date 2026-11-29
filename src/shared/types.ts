@@ -18,6 +18,10 @@ import type {
   WriteScriptResult,
 } from './providers';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from './visuals';
+import type { RenderBuildInput, RenderProbe, RenderSummary, TimelineLook } from './timeline';
+import type { LookPreviewFrame, LookSettings, MyStyle, MyStyleInput } from './look';
+
+export type MyStyleInputShape = MyStyleInput;
 
 export type Theme = 'dark' | 'light';
 export type Language = 'en';
@@ -30,6 +34,18 @@ export interface WhisperSettings {
   language: string;
 }
 
+export interface RenderSettings {
+  /** Output shape: widescreen for YouTube, vertical for Shorts/Reels. */
+  aspect: '16:9' | '9:16';
+  fps: number;
+  /** Crossfade between pictures, in seconds. 0 disables it. */
+  crossfadeSec: number;
+  /** Burn the word-timed captions into the picture. */
+  burnCaptions: boolean;
+  /** Optional FFmpeg binary; empty means "find it automatically". */
+  ffmpegPath: string;
+}
+
 export interface AppSettings {
   version: 1;
   theme: Theme;
@@ -38,6 +54,8 @@ export interface AppSettings {
   lastPage: string;
   narration: NarrationSettings;
   whisper: WhisperSettings;
+  render: RenderSettings;
+  look: LookSettings;
 }
 
 export const THEMES: readonly Theme[] = ['dark', 'light'];
@@ -145,6 +163,8 @@ export interface JobEvent {
   step?: JobStepInfo;
   message?: string;
   cached?: boolean;
+  /** 0–1 progress inside the current step (long renders report here). */
+  progress?: number;
   at: number;
 }
 
@@ -215,6 +235,66 @@ export interface NarrationApi {
   captions(projectId: string): Promise<CaptionInfo | null>;
 }
 
+export interface RenderApi {
+  /** Is FFmpeg usable, and with which encoder? Nothing is spent. */
+  probe(): Promise<RenderProbe>;
+  /** Queue "Build everything" (voice, pictures, timeline, MP4). */
+  start(input: RenderBuildInput): Promise<{ ok: boolean; jobId?: string; error?: string }>;
+  /** The last finished render for a project, if any. */
+  last(projectId: string): Promise<RenderSummary | null>;
+  /** Reveal a render's folder (or the output folder when no path is given). */
+  open(filePath?: string): Promise<{ ok: boolean }>;
+}
+
+export interface LookSnapshot {
+  /** Only the presets that passed the ten-sample gate. */
+  presets: {
+    id: string;
+    labelKey: string;
+    ledeKey: string;
+    samples: number;
+  }[];
+  styles: MyStyle[];
+  /** The look currently in settings, resolved for display. */
+  current: LookSettings;
+  /** Scene frame the panel previews with (base64), or null when no picture yet. */
+  frame: { imageDataUrl: string | null; width: number; height: number } | null;
+  /** Human explanation of the grade, e.g. "Automatic grade for horror videos." */
+  gradeReason: string;
+  warnings: string[];
+}
+
+export interface LookApi {
+  /** Presets, saved styles and the current look. */
+  snapshot(projectId?: string): Promise<LookSnapshot>;
+  /** Save 1–6 reference images for a style (files copied into the output folder). */
+  addReferences(styleId: string | null): Promise<{ ok: boolean; paths?: string[]; error?: string }>;
+  /** Choose a reference frame for "match this frame" grading. */
+  matchFrame(input?: { styleId?: string | null }): Promise<{
+    ok: boolean;
+    swatch?: { r: number; g: number; b: number };
+    path?: string;
+    error?: string;
+  }>;
+  /** Save or update a named style. */
+  saveStyle(input: MyStyleInputShape): Promise<{ ok: boolean; style?: MyStyle; error?: string }>;
+  removeStyle(id: string): Promise<{ ok: boolean }>;
+  /** Choose a logo file for the watermark. */
+  chooseLogo(): Promise<{ ok: boolean; path?: string; error?: string }>;
+  /**
+   * Preview data for the panel: the current scene frame plus the resolved look
+   * (grade knobs, effects, watermark layout) so the preview matches the render.
+   */
+  preview(input: { projectId: string; look: LookSettings; myStyleId?: string | null }): Promise<{
+    ok: boolean;
+    frame?: LookPreviewFrame | null;
+    look?: TimelineLook;
+    gradeReason?: string;
+    warnings?: string[];
+    error?: string;
+  }>;
+}
+
 export interface LowendApi {
   info(): Promise<SettingsState>;
   settings: {
@@ -244,4 +324,14 @@ export interface LowendApi {
   costs: CostsApi;
   narration: NarrationApi;
   visuals: VisualsApi;
+  characters: import('./characters').CharactersApi;
+  render: RenderApi;
+  look: LookApi;
+  shots: import('./shots').ShotsApi;
+  sceneEdit: import('./scene-edit').SceneEditApi;
+  seasons: import('./seasons').SeasonsApi;
+  formats: import('./formats').FormatsApi;
+  hooks: import('./hooks').HookDetectApi;
+  music: import('./music').MusicApi;
+  batch: import('./batch').BatchApi;
 }

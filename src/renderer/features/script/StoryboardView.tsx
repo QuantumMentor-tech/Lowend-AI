@@ -16,6 +16,10 @@ import { formatDuration, t } from '../../i18n';
 import Button from '../../components/Button';
 import { Card } from '../../components/Page';
 import VisualsPanel from '../visuals/VisualsPanel';
+import RenderPanel from '../render/RenderPanel';
+import ShotsPanel from '../shots/ShotsPanel';
+import { useJobs } from '../../hooks/useJobs';
+import { projectLock } from '../../../core/jobs/lock';
 import type { ScriptWorkspace } from './useScriptWorkspace';
 
 const FIELD =
@@ -136,7 +140,10 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
         />
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+      <div data-testid="auto-tags" className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+          {t('board.autoTags')}
+        </span>
         <span className="text-slate-400 dark:text-slate-500">{t('board.characters')}:</span>
         {scene.characterIds.length === 0 && (
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
@@ -195,6 +202,8 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
 
 export default function StoryboardView({ workspace }: { workspace: ScriptWorkspace }) {
   const { project, setScenes, sendToScript, setView } = workspace;
+  const { jobs } = useJobs();
+  const lock = projectLock(jobs, workspace.projectId);
   const ctx = useMemo<EntityContext>(
     () => ({ cast: project.cast, places: project.places }),
     [project.cast, project.places],
@@ -243,6 +252,10 @@ export default function StoryboardView({ workspace }: { workspace: ScriptWorkspa
       )}
 
       <VisualsPanel workspace={workspace} />
+
+      <ShotsPanel projectId={workspace.projectId} scenes={project.scenes} locked={lock.locked} />
+
+      <RenderPanel workspace={workspace} />
 
       <ol className="grid gap-3">
         {project.scenes.map((scene, index) => (

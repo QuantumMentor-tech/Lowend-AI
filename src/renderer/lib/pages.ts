@@ -1,4 +1,14 @@
-export const PAGES = ['new-video', 'projects', 'seasons', 'voice', 'setup', 'settings', 'how-to-use'] as const;
+export const PAGES = [
+  'new-video',
+  'projects',
+  'seasons',
+  'cast',
+  'voice',
+  'batch',
+  'setup',
+  'settings',
+  'how-to-use',
+] as const;
 
 export type PageId = (typeof PAGES)[number];
 

@@ -224,8 +224,286 @@ format.
 - Downloads land in `<output>/visuals/<project>/`; clip import stores the file but no timeline
   trimming yet.
 
+## Step 7: Character Studio, Places and reference-based scenes — **DONE, VERIFIED**
+
+### Character Studio
+
+- [x] Profiles synced from `[CAST:]` / `[PLACE:]` (description updates keep existing assets)
+- [x] Optional photo upload per character (stored with the project assets)
+- [x] 4 portrait candidates → the user picks one (other candidates dropped)
+- [x] Character sheet: faces neutral/happy/sad/intense + views front/side/back, one asset each
+- [x] Places: indoor/outdoor inferred and tagged, 3-angle scene sheet
+- [x] Promote to season or copy to the user library (profile + assets, original untouched)
+
+### Consistency
+
+- [x] Sheets are sent as **reference images** when any usable model has
+      `capabilities.reference`; the router promotes reference-capable offerings ahead of cheaper
+      text-only ones, and a warning is recorded when none exists (text-only fallback)
+- [x] fal `flux-pro/kontext` ships with `reference: true`; OpenRouter's router is `reference: false`
+      by default because its reference input could not be confirmed in the docs
+- [x] Contact-sheet view with native thumbnails (Electron nativeImage, no extra dependency)
+- [x] Provider/model stored **per asset**; regenerating one never touches another (tested)
+- [x] Auto tags (who + where) on every storyboard card, and the visuals panel forwards them so the
+      job can resolve the right sheets per scene
+- [x] Reference warnings travel with the asset (migration 008 `visual_assets.warnings`) and are shown
+      on the scene row in the visuals panel
+
+### Jobs
+
+- [x] `characters.generate` job: one step per picture (4 portraits / 7 sheet pictures / 3 angles),
+      resumable and cached by entity + variant; a per-enqueue `nonce` keeps "New portraits" from
+      silently hitting the cache
+- [x] `visuals.fill` now resolves scene references from the studio before generating stills (fill,
+      regenerate and swap all pass the scene's sheets)
+
+### Verification
+
+- [x] **327 unit/DOM tests in 30 files** (entity store incl. promote/pick/per-asset isolation,
+      character service incl. photo-as-reference, reference-preserving regenerate and per-enqueue job
+      cache keys, reference gating with and without capability, router reference preference and
+      failover, scene references, studio UI: candidates, sheets, places, promote, regenerate, contact
+      sheet, no-key warning; visuals UI: auto tags forwarded, stored reference warning shown)
+- [x] typecheck, lint, prettier, build clean
+
+### Limitations (honest)
+
+- No live image call was made (no API keys). Reference-capable behaviour is proven with a fake
+  transport; the exact field names (`image_urls` for fal, `input_images` for OpenRouter) are the
+  providers' documented/typical shapes and are only sent when the catalog flag is on.
+- fal.ai's model pages are client-rendered, so the reference capability is a **catalog flag** the
+  user can correct without a rebuild.
+
+## Step 8: Timeline compiler and MP4 rendering — **DONE (see limitations), VERIFIED**
+
+### Pipeline
+
+- [x] `render.build` job: one step per scene (`voice-<idx>`), one per planned picture
+      (`picture-<group>`), a `timeline` step (reads measured durations, saved pictures, caption words
+      and music from the DB) and a `render` step — resumable, retried and cached like every other job
+- [x] "Preview first" is the same pipeline with the scene list limited to the first three, written to
+      its own `preview/` folder with half-resolution output
+- [x] A fresh enqueue re-runs the render (per-enqueue `nonce` in the step cache key) while a
+      crash/restart resume still reuses finished steps
+- [x] Stop/cancel aborts the in-flight FFmpeg process (SIGKILL on the child) as well as the step
+
+### FFmpeg and encoders
+
+- [x] Resolution order: Settings path or `LOWEND_FFMPEG` → `resourcesPath/ffmpeg` → repo
+      `resources/ffmpeg` → `PATH` (quoted PATH entries handled, `ffmpeg.exe` on Windows)
+- [x] Missing binary produces `FfmpegUnavailableError` listing every path tried, and the UI shows it
+      with the build buttons disabled
+- [x] Encoder probe is cached once per worker; `h264_nvenc` → `h264_qsv` → `h264_amf` →
+      `h264_videotoolbox` → `libx264`, with `libx264` as the fallback when probing fails
+- [x] A failed `-version` or `-encoders` call downgrades to CPU instead of blocking the render
+
+### Timeline and compiler
+
+- [x] The timeline is declarative JSON (`src/shared/timeline.ts`); no FFmpeg concept reaches the UI
+- [x] Group-based picture placement (one picture can cover 1–3 scenes), a fallback picture for scenes
+      the plan did not cover, measured scene durations with a 0.6 s floor
+- [x] Per-clip crossfade clamped to `min(wanted, own/2, previous/2)`, with `xfade` offsets accumulated
+      from real clip lengths so they cannot drift; `concat` when the crossfade is 0
+- [x] 16:9 = 1920×1080 and 9:16 = 1080×1920 (even dimensions), `scale`+`crop` fit per input,
+      `zoompan` motion on stills only, `setpts`/`trim` on imported clips
+- [x] Audio buses: 48 kHz stereo resample, `adelay` to the scene offset, `volume` gain, music bed
+      looped and trimmed, `amix` without normalisation, voice-ducked music via `sidechaincompress`,
+      then `apad` + `atrim` to the video length and `loudnorm` (I=-16, TP=-1.5, LRA=11)
+- [x] Captions burned from the word timestamps with `subtitles` + `force_style`; the filter receives
+      only the file name and FFmpeg runs with `cwd = output folder`, so Windows paths never need
+      escaping. No words or burning off = no filter.
+
+### Service, progress and history
+
+- [x] `-progress pipe:1` is parsed for `out_time`/`out_time_ms`/`out_time_us` and `speed=Nx`;
+      progress events are throttled to ~900 ms
+- [x] ETA prefers the live speed and falls back to the median `render_stats` throughput for the same
+      output size, which is then updated by every render
+- [x] `renders` rows record the file, encoder, duration and preview flag; the panel shows the last
+      render, a preview badge and **Open output folder**
+- [x] FFmpeg failure surfaces the exit code and the tail of stderr
+
+### UI
+
+- [x] Storyboard → **Build the video** card: encoder line (hardware/CPU + version), 16:9 / 9:16
+      toggle, crossfade, burn captions, **Preview first 3 scenes** and **Build everything**
+- [x] Live job view: progress bar, per-step list with cache hits, pause / resume / cancel, failure text
+- [x] Settings → **Rendering**: shape, frame rate (24/25/30/60), crossfade, captions, FFmpeg path and
+      the probe result with a recheck button
+
+### Verification
+
+- [x] **396 unit/DOM tests in 32 files**, including 61 render tests (resolution order and the
+      unavailable error, toolchain caching and CPU downgrade, encoder pick, timeline groups/preview/
+      fades/minimum length/sizes, filter graph and args for video, audio, ducking, subtitles, srt
+      writing, progress and throughput ETA, render store, job steps and cache nonce, build glue) and 8
+      render UI tests (encoder line, preview and full build payloads, job progress and pause, last
+      render + open folder, missing-FFmpeg guidance, settings round-trip)
+- [x] typecheck, lint, prettier, build, `test:worker` clean
+
+### Limitations (honest)
+
+- No FFmpeg binary was available on the build machine, so **no real MP4 was encoded** and the
+  hardware-encoder probe was never observed against a GPU. Every path is covered with a fake runner;
+  the first real run needs a static build (Settings → Rendering, `LOWEND_FFMPEG` or PATH).
+- Only H.264 presets were verified in unit form; HEVC/AV1 and multi-pass encoding are not offered.
+- Music and SFX are placed from the timeline but there is no UI yet to pick a bed or add sound effects.
+
+## Step 9: Music and sound effects — **FOUNDATIONS ONLY, UNVERIFIED**
+
+### What exists
+
+- `src/shared/music.ts`: moods, licence info, `LibraryTrack`, `MusicSettings`, `MusicChapterPlan`,
+  `MusicPlan`, `MusicCue`, `MusicEstimate`
+- `src/core/music/library.ts`: manifest parsing, licence sidecars, discovered files (usable by hand,
+  never auto-picked when the licence is unknown), duration probing
+- `src/core/music/plan.ts` / `service.ts`: `pickForMood`, `pickForTag`, `MOOD_RULES`, `SFX_RULES`,
+  `planMusic`, `planToCues`, `estimateMusic`
+- The render compiler already mixes music and SFX with a sidechain duck under the voice
+
+### Not done
+
+- No migration for a saved music plan, no provider adapters for cloud music, no IPC, no UI, no tests.
+  These modules are unverified: they have never been exercised by the test suite.
+
+## Step 10: Look (style, grade, captions, watermark) — **DONE (see limitations), VERIFIED**
+
+### Style presets
+
+- [x] Six presets: cinematic, storybook, noir, pastel, documentary, retro
+- [x] Each preset carries **ten sample prompts** and only ships when the automated gate passes:
+      the prompt keeps the subject, is deterministic and idempotent, carries the style language, the
+      grade filter compiles, and the ASS file is valid with one dialogue line per cue
+- [x] `shippedPresets()` filters the UI list, so a broken preset can never appear
+- [x] A preset writes its language into every scene prompt and sets grade, effects and captions
+
+### My styles
+
+- [x] Name, description, optional prompt language and **1–6 reference images**
+- [x] Stored in a new `my_styles` table (migration 009); reference images are copied into the output
+      folder so a moved/deleted original cannot break a style
+- [x] Reference images are capped at six and forwarded with scene prompts
+- [x] Applying a style overrides the grade, effects, captions and watermark in one click
+
+### Colour
+
+- [x] Four modes: off, automatic by video type (sleep/story/horror/shorts/kids/documentary), custom
+      knobs, and **match a reference frame**
+- [x] Reference frames are decoded by Electron, averaged to one swatch and shifted at most half way
+- [x] Every mode resolves into the same `GradeKnobs`, then into `eq` + `colorbalance`
+
+### Effects, captions and watermark
+
+- [x] Grain (fixed seed, so two runs of one timeline are identical), vignette, letterbox
+      (real scale-and-pad with even dimensions for H.264)
+- [x] Eight caption styles — karaoke (per-word `\k` timing), pill, boxed, bold pop, cinematic,
+      minimal, neon, outline — with font, size, position, four colours, opacity, outline width,
+      uppercase and words per line
+- [x] Captions are burned from a generated `captions.ass`; the `.srt` is still written as a sidecar
+- [x] Fonts are resolved to real files and **copied next to the output** (`fonts/`), so libass and
+      drawtext get a relative path and a Windows drive letter never reaches the filter graph
+- [x] Watermark: text or logo, 3×3 position, size, opacity and edge distance; drawn last so the
+      grade and grain never touch it; logo is a looped input plus a two-node overlay chain
+- [x] Everything applies to 16:9 and 9:16 alike
+
+### UI
+
+- [x] A third workspace tab, **Look**, with presets, saved styles, grade, effects, captions and
+      watermark controls and a live preview of the first picture
+- [x] The preview is debounced and sequenced, so a slow answer never overwrites a newer one
+- [x] The build sends the look and the chosen style; main resolves it once and the worker renders
+      exactly what the panel previewed
+
+### Verification
+
+- [x] **485 unit/DOM tests in 34 files**, including 74 Look tests (gate for all six presets and the
+      failure cases, grade maths and filters, effects order and determinism, watermark layout and
+      logo chain, ASS for all eight caption styles, 16:9 vs 9:16, normalisation, the style store,
+      look resolution, font lookup and staging, compiler integration) and 15 Look UI tests
+- [x] typecheck, lint, prettier, build, `test:worker` and 10 e2e tests clean
+
+### Limitations (honest)
+
+- The preset gate is a **compile-level** check: it proves the prompt, filters and ASS are valid and
+  style-specific, not that a model produces a beautiful picture. That still needs a real provider run.
+- No FFmpeg on the build machine, so the Look filters were never observed on a real encode.
+- Captions need narration word timings; a project without them burns nothing.
+- Per-project durability is limited: the workspace `projectId` is per-session, so the look is stored
+  in settings (shared) plus named "My styles" (durable) rather than per project.
+- The panel preview is a CSS approximation of the grade on the first picture; it is not a rendered
+  frame, so grain, vignette and letterbox show in the render, not in the preview image.
+
+## Step 11: Shot Builder and Auto Director — **DONE, VERIFIED**
+
+- [x] `src/core/shots/`: shot presets, value coercion, prompt language, deterministic heuristics,
+      JSON model-answer parsing and a provider-backed Auto Director
+- [x] Manual and preset shots are locks: the director never overwrites them, and a missing/unusable
+      model answer falls back to the deterministic shot so every scene still gets one
+- [x] Shot motion maps to the renderer's camera moves (`push-in` → zoom-in, `crane-up` → drift-up, …)
+- [x] Migration 010 stores per-project shots; IPC snapshot/set/preset/clear/direct is wired through
+      main and preload; the storyboard hosts the `ShotsPanel`
+- [x] 31 unit tests (presets, coercion, prompt, heuristic, parser, merge locks, model/fallback paths)
+
+## Step 12: Scene-level editing and per-scene overrides — **DONE, VERIFIED**
+
+- [x] Migration 010 also stores per-scene image/voice/duration overrides and a durable edit queue
+- [x] Editing while a build holds the project lock queues the change instead of mutating the
+      snapshot the running job already took; the queue flushes after the build
+- [x] `SceneEditor` keeps scene text under the workspace undo/redo history and overrides in SQLite,
+      so the two never clobber each other
+- [x] The worker reads overrides at generation time, so a changed scene voice/provider/duration
+      takes effect on the next build without threading new job params
+- [x] 20 unit tests (clamping, empty overrides, queue order, flush, corrupt payloads)
+
+## Step 13: Seasons, formats, hooks and music — **DONE (see limitations), VERIFIED**
+
+### Seasons
+
+- [x] Migrations 011: seasons, cast members and episodes with durable cast data
+- [x] Character detection from dialogue/`@mentions` with cleaning of leading stop words
+- [x] `planEpisode` injects missing `[CAST:]` lines under the title, adds newly declared characters
+      once (case-insensitive, original spelling preserved), and caps the cast
+- [x] `SeasonsPage` creates seasons/edits cast/detects characters/previews and saves next episodes
+
+### Formats and hooks
+
+- [x] Migration 012 stores rhyme/doodle/trailer plans; `planRhyme`, `planDoodle`, `planTrailer` are
+      deterministic and feed the same storyboard scenes as a plain story
+- [x] Karaoke timing from word count; doodle beats, text cards and hard cuts; trailer title/hook/
+      highlight/end beats for one or both aspects
+- [x] Hook analysis is deterministic (question, stakes, curiosity, second person, number, title echo,
+      weak/abstract/slow openers) and returns 0–100, verdict, signals and advice
+- [x] `RhymePanel`, `FormatTools` and `HookPanel` are wired through IPC; 38 format + 13 hook tests
+
+### Music and SFX
+
+- [x] Migration 011 stores a saved music plan; the library reads manifests and licence sidecars,
+      discovers unlisted audio (manual-only when unverified) and probes durations
+- [x] Chapter mood detection, one track per chapter, one SFX per concrete sound, deterministic picks,
+      cloud placeholders, cost estimate, timed cues and scene-anchored bed cues
+- [x] `MusicPanel` previews/saves/clears the plan; the render worker resolves it into beds and effects
+- [x] 28 unit tests (mood/SFX rules, manifest validation, discovery, planning, cues, estimate, store)
+
+## Step 14: Batch queue and final verification — **DONE, VERIFIED**
+
+- [x] `src/core/batch/`: txt/CSV/JSON import (quoted cells, aliases, issues, 200-item cap), durable
+      queue + settings, hard cost cap, run window with overnight wrap, and an estimate shared by the
+      UI plan and the runner
+- [x] `createBatchJob` reuses the job engine: one cached step per item, real spend recorded, finished
+      items skipped, cap and wall-clock window enforced before any paid call
+- [x] `BatchPage` is a real sidebar destination (nine destinations now); `batch` was added to
+      `PAGE_IDS` so the last-page setting validates
+- [x] 22 unit tests (import, cap/window, estimator, runner callbacks/errors, store/settings)
+- [x] Fixed the discovered defects: season cast spelling, `@mention` detection, the dead
+      `output.shorts` lock kind, the batch page id, the eight-nav assertions, and the renderer's
+      accidental `node:path` import via the font family list
+- [x] Full gates: typecheck, ESLint, Prettier, build, **667 unit/DOM tests**, and Playwright
+      (10 tests; the demo-job case was re-run green after one flaky full-suite timeout)
+
 ## Next
 
-- Provider layer (LLM/TTS/image) behind interfaces, with the price estimate before spend
-- Projects and storyboard screens on top of the job engine
-- Packager (electron-builder) and auto-update decision
+- Wire `writeRhyme`/`writeExplainer` through IPC into `RhymePanel`/`FormatTools` and make the
+  `RhymeSettings` music/singer/karaoke fields drive the plan
+- Opt-in FFmpeg downloader/verifier so a fresh install can render without a manual static build
+- Packager (electron-builder vs forge) and auto-update decision
+- Durable per-project look settings once projects are persisted

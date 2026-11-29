@@ -141,7 +141,7 @@ export class AiService {
     return this.routerInstance;
   }
 
-  usableOfferings(kind: 'stock' | 'image' | 'tts' | 'llm'): unknown[] {
+  usableOfferings(kind: 'stock' | 'image' | 'tts' | 'llm' | 'music' | 'sfx' | 'video'): unknown[] {
     return this.routerInstance.usableOfferings(kind);
   }
 

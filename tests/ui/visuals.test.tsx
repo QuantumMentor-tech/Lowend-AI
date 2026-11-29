@@ -104,6 +104,44 @@ describe('visuals panel', () => {
     expect(writeText.mock.calls[0][0]).toContain('Negative prompt');
   });
 
+  it('forwards the scene auto tags so the job can attach reference sheets', async () => {
+    await buildStoryboard();
+    await waitFor(() => expect(backend.api.visuals.plan).toHaveBeenCalled());
+
+    const calls = (backend.api.visuals.plan as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    const last = calls.at(-1)?.[0] as { scenes: { characterNames?: string[]; placeName?: string | null }[] };
+    expect(last.scenes.some((scene) => scene.characterNames?.includes('Mara'))).toBe(true);
+  });
+
+  it('shows the reference warning stored on a picture', async () => {
+    backend = installBackend();
+    const assets = backend.api.visuals.assets as unknown as { mockImplementation: (fn: unknown) => void };
+    assets.mockImplementation(async () => [
+      {
+        projectId: 'p1',
+        groupIndex: 0,
+        sceneIdx: 0,
+        path: 'C:/out/visuals/p1/x.jpg',
+        source: 'ai',
+        provider: 'fal',
+        model: 'fal-ai/flux/schnell',
+        license: 'AI generated',
+        sourceUrl: null,
+        prompt: 'x',
+        promptHash: 'h',
+        width: 1024,
+        height: 1024,
+        camera: 'none',
+        variant: 'wide',
+        createdAt: 1,
+        warnings: ['The chosen image model does not support reference images.'],
+      },
+    ]);
+
+    await buildStoryboard();
+    expect(await screen.findByTestId('visual-warning-0')).toHaveTextContent('does not support reference images');
+  });
+
   it('explains which keys to add when no source is ready', async () => {
     backend = installBackend();
     const plan = backend.api.visuals.plan as unknown as { mockImplementation: (fn: unknown) => void };

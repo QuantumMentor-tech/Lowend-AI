@@ -1,9 +1,17 @@
 // CostEstimator: the single place that turns an AI action into a pre-call price
 // estimate. It reuses the same request builders the service uses.
 import type { AiAction, AiEstimate, CostEstimate, ScriptWriterInput } from '../../shared/providers';
+import type { DirectorSceneInput } from '../../shared/shots';
 import type { ProviderRouter } from '../providers/router';
 import type { ProviderRequest } from '../providers/types';
-import { hookDoctorRequest, improveScriptRequest, scriptWriterRequest } from '../ai/requests';
+import {
+  explainerWriterRequest,
+  hookDoctorRequest,
+  improveScriptRequest,
+  rhymeWriterRequest,
+  scriptWriterRequest,
+} from '../ai/requests';
+import { directorRequest } from '../shots/prompt';
 
 const EMPTY: CostEstimate = { amount: 0, currency: 'USD', breakdown: [] };
 
@@ -13,6 +21,36 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function asString(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+function asNumber(value: unknown, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/** Scenes as the director request builder needs them; unknown fields degrade. */
+function directorScenes(value: unknown): DirectorSceneInput[] {
+  if (!Array.isArray(value)) return [];
+  const out: DirectorSceneInput[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const idx = asNumber(entry.idx, out.length);
+    const dialogue = Array.isArray(entry.dialogue)
+      ? entry.dialogue.filter(isRecord).map((line) => ({
+          speaker: asString(line.speaker),
+          text: asString(line.text),
+        }))
+      : [];
+    out.push({
+      idx,
+      chapter: asString(entry.chapter),
+      narration: asString(entry.narration),
+      dialogue,
+      imgPrompt: asString(entry.imgPrompt),
+      ...(typeof entry.durationSec === 'number' ? { durationSec: entry.durationSec } : {}),
+    });
+  }
+  return out;
 }
 
 export function requestForAction(action: AiAction, input: unknown): ProviderRequest {
@@ -33,6 +71,26 @@ export function requestForAction(action: AiAction, input: unknown): ProviderRequ
       return hookDoctorRequest(script);
     case 'improve-script':
       return improveScriptRequest(script, asString(raw.instructions));
+    case 'auto-director': {
+      const scenes = directorScenes(raw.scenes);
+      // An empty scene list still prices the system prompt, so the UI can show a
+      // number before the storyboard exists instead of a misleading zero.
+      return directorRequest({ scenes, style: asString(raw.style) || undefined });
+    }
+    case 'rhyme-writer':
+      return rhymeWriterRequest({
+        topic: asString(raw.topic),
+        minutes: asNumber(raw.minutes, 1),
+        tone: asString(raw.tone, 'playful'),
+        linesPerPicture: asNumber(raw.linesPerPicture, 2),
+      });
+    case 'explainer-writer':
+      return explainerWriterRequest({
+        topic: asString(raw.topic),
+        minutes: asNumber(raw.minutes, 3),
+        tone: asString(raw.tone, 'clear'),
+        style: asString(raw.style) || undefined,
+      });
     default:
       return hookDoctorRequest(script);
   }

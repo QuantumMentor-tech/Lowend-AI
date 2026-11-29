@@ -204,3 +204,94 @@ describe('ProviderRouter', () => {
     expect(failed?.estimated).toBeGreaterThan(0);
   });
 });
+
+describe('reference preference', () => {
+  const IMAGE_CATALOG: Catalog = {
+    version: 1,
+    currency: 'USD',
+    updatedAt: '',
+    providers: {
+      cheap: { label: 'Cheap', baseUrl: 'https://cheap.test', api: 'api-cheap', auth: 'bearer', enabled: true },
+      refs: { label: 'Refs', baseUrl: 'https://refs.test', api: 'api-refs', auth: 'bearer', enabled: true },
+    },
+    offerings: [
+      {
+        id: 'cheap/text',
+        kind: 'image',
+        provider: 'cheap',
+        model: 'text-only',
+        label: 'text only',
+        enabled: true,
+        pricing: { unit: 'image', perUnit: 0.003 },
+        capabilities: { kind: 'image', reference: false },
+      },
+      {
+        id: 'refs/kontext',
+        kind: 'image',
+        provider: 'refs',
+        model: 'reference-capable',
+        label: 'reference capable',
+        enabled: true,
+        pricing: { unit: 'image', perUnit: 0.04 },
+        capabilities: { kind: 'image', reference: true },
+      },
+    ],
+  };
+
+  const imageRequest = { kind: 'image' as const, prompt: 'a door', count: 1 };
+
+  function imageRouter(run: (provider: string) => Promise<ProviderCallResult>) {
+    const seen: string[] = [];
+    const router = new ProviderRouter({
+      catalog: IMAGE_CATALOG,
+      adapters: {
+        'api-cheap': {
+          api: 'api-cheap',
+          kind: 'image',
+          run: async () => {
+            seen.push('cheap');
+            return run('cheap');
+          },
+        },
+        'api-refs': {
+          api: 'api-refs',
+          kind: 'image',
+          run: async () => {
+            seen.push('refs');
+            return run('refs');
+          },
+        },
+      },
+      hasKey: () => true,
+      apiKeyFor: () => 'k',
+      providerEnabled: () => true,
+      fetch: async () => ({ ok: true, status: 200, text: async () => '{}' }),
+      sleep: async () => undefined,
+    });
+    return { router, seen };
+  }
+
+  it('keeps catalog order by default', () => {
+    const { router } = imageRouter(async () => ({ usage: {} }));
+    expect(router.estimate(imageRequest).offering?.id).toBe('cheap/text');
+  });
+
+  it('promotes a reference-capable offering when asked', async () => {
+    const { router, seen } = imageRouter(async () => ({ usage: {} }));
+    expect(router.estimate(imageRequest, { preferReference: true }).offering?.id).toBe('refs/kontext');
+
+    await router.run(imageRequest, { preferReference: true });
+    expect(seen).toEqual(['refs']);
+  });
+
+  it('still fails over to the text-only model when the reference model errors', async () => {
+    const { router, seen } = imageRouter(async (provider) => {
+      if (provider === 'refs') throw new ProviderError({ code: 'server', provider: 'refs', message: 'down' });
+      return { usage: {} };
+    });
+    const result = await router.run(imageRequest, { preferReference: true });
+    expect(result.provider).toBe('cheap');
+    expect(seen[0]).toBe('refs');
+    expect(seen.at(-1)).toBe('cheap');
+  });
+});

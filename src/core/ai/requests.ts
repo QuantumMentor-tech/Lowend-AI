@@ -3,9 +3,11 @@
 import type { ScriptWriterInput } from '../../shared/providers';
 import type { LLMRequest } from '../providers/types';
 import {
+  buildExplainerWriterMessages,
   buildHookMessages,
   buildImproveMessages,
   buildRepairMessages,
+  buildRhymeWriterMessages,
   buildScriptWriterMessages,
   type ScriptProblem,
   type ScriptWriterPromptInput,
@@ -53,5 +55,50 @@ export function repairRequest(script: string, problems: ScriptProblem[]): LLMReq
     messages: buildRepairMessages(script, problems),
     temperature: 0.2,
     maxOutputTokens: outputBudgetForWords(words),
+  };
+}
+
+export interface RhymeWriterInput {
+  topic: string;
+  minutes: number;
+  tone: string;
+  linesPerPicture?: number;
+}
+
+/** Lyrics are short and song-like, so the budget follows lines, not prose. */
+export function rhymeWriterRequest(input: RhymeWriterInput): LLMRequest {
+  const minutes = Math.max(0.5, Math.min(10, Number(input.minutes) || 1));
+  return {
+    kind: 'llm',
+    messages: buildRhymeWriterMessages({
+      topic: input.topic,
+      minutes,
+      tone: input.tone,
+      linesPerPicture: input.linesPerPicture ?? 2,
+    }),
+    temperature: 0.8,
+    maxOutputTokens: Math.max(600, Math.min(3000, Math.round(minutes * 60 * 12))),
+  };
+}
+
+export interface ExplainerWriterInput {
+  topic: string;
+  minutes: number;
+  tone: string;
+  style?: string;
+}
+
+export function explainerWriterRequest(input: ExplainerWriterInput): LLMRequest {
+  const minutes = Math.max(0.5, Math.min(20, Number(input.minutes) || 3));
+  return {
+    kind: 'llm',
+    messages: buildExplainerWriterMessages({
+      topic: input.topic,
+      minutes,
+      tone: input.tone,
+      style: input.style ?? 'doodle',
+    }),
+    temperature: 0.7,
+    maxOutputTokens: outputBudgetForWords(minutes * 150),
   };
 }

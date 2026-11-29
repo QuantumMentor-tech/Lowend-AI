@@ -28,6 +28,21 @@ function base64ToBytes(base64: string): Uint8Array {
   throw new Error('no base64 decoder available');
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  const bufferCtor = (globalThis as { Buffer?: { from: (b: Uint8Array) => { toString: (enc: string) => string } } })
+    .Buffer;
+  if (bufferCtor) return bufferCtor.from(bytes).toString('base64');
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  const btoaFn = (globalThis as { btoa?: (s: string) => string }).btoa;
+  if (!btoaFn) throw new Error('no base64 encoder available');
+  return btoaFn(binary);
+}
+
+function dataUrls(references?: { bytes: Uint8Array; mime: string }[]): string[] {
+  return (references ?? []).map((ref) => 'data:' + ref.mime + ';base64,' + bytesToBase64(ref.bytes));
+}
+
 async function fetchImageBytes(
   ctx: Parameters<ProviderAdapter['run']>[1],
   url: string,
@@ -67,6 +82,10 @@ export const openRouterImageAdapter: ProviderAdapter = {
         n: Math.max(1, request.count ?? 1),
         size: ASPECT_SIZES[request.aspect ?? '16:9'] ?? '1024x1024',
         response_format: 'b64_json',
+        // Only sent when the catalog says this model accepts reference images.
+        ...(ctx.offering.capabilities.reference && request.references?.length
+          ? { input_images: dataUrls(request.references) }
+          : {}),
       }),
       signal: ctx.signal,
     });
@@ -130,6 +149,10 @@ export const falImageAdapter: ProviderAdapter = {
         num_images: Math.max(1, request.count ?? 1),
         image_size: FAL_SIZES[request.aspect ?? '16:9'] ?? 'landscape_16_9',
         enable_safety_checker: true,
+        // Only sent when the catalog says this model accepts reference images.
+        ...(ctx.offering.capabilities.reference && request.references?.length
+          ? { image_urls: dataUrls(request.references) }
+          : {}),
       }),
       signal: ctx.signal,
     });

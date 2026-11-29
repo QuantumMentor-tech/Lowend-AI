@@ -555,7 +555,8 @@
       },
       "capabilities": {
         "kind": "image",
-        "formats": ["png"]
+        "formats": ["png"],
+        "reference": false
       },
       "notes": "Endpoint path and per-image price are catalog-editable; the router picks the cheapest model for the prompt.",
       "source": "https://openrouter.ai/models?modality=image"
@@ -578,6 +579,26 @@
       },
       "notes": "Approximate list price per image; edit it in this catalog if your fal plan differs.",
       "source": "https://fal.ai/models/fal-ai/flux/schnell"
+    },
+    {
+      "id": "fal/flux-kontext",
+      "kind": "image",
+      "provider": "fal",
+      "api": "fal-images",
+      "model": "fal-ai/flux-pro/kontext",
+      "label": "FLUX Kontext (fal.ai, reference images)",
+      "enabled": true,
+      "pricing": {
+        "unit": "image",
+        "perUnit": 0.04
+      },
+      "capabilities": {
+        "kind": "image",
+        "reference": true,
+        "formats": ["jpg", "png"]
+      },
+      "notes": "Reference/edit model: accepts reference images for character and place consistency. Approximate price; edit it here.",
+      "source": "https://fal.ai/models/fal-ai/flux-pro/kontext"
     }
   ]
 }

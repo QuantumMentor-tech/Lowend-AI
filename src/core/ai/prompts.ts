@@ -125,6 +125,90 @@ export function buildHookMessages(script: string): LLMMessage[] {
   ];
 }
 
+export interface RhymeWriterPromptInput {
+  topic: string;
+  minutes: number;
+  tone: string;
+  /** Lines the picture plan will group; the writer is told to keep stanzas even. */
+  linesPerPicture: number;
+}
+
+/**
+ * A rhyme is written as plain lyrics, not as the app script: the format planner
+ * turns lines into picture beats, so structure belongs to the planner.
+ */
+export function buildRhymeWriterMessages(input: RhymeWriterPromptInput): LLMMessage[] {
+  const minutes = Math.max(0.5, Math.min(10, Number(input.minutes) || 1));
+  const lines = Math.max(4, Math.round((minutes * 60) / 3));
+  const per = Math.max(1, Math.min(4, Number(input.linesPerPicture) || 2));
+  const system = [
+    'You write lyrics for a children’s rhyme video.',
+    'Answer with the lyrics only: no title, no headings, no commentary, no markdown.',
+    '',
+    'RULES',
+    '- One line per sung line. A blank line starts a new verse.',
+    '- Use simple rhymes and a repeated refrain the child can join in with.',
+    '- Keep every line under 12 words so it fits on screen.',
+    '- Use concrete images a picture can show (an animal, a colour, an action).',
+    '- Never write "[Verse]", "(Chorus)" or any section label.',
+    `- Group lines in verses of ${per} so each verse becomes one picture.`,
+  ].join('\n');
+  const user = [
+    `Topic: ${input.topic.trim() || 'a small friendly animal'}`,
+    `Length: about ${minutes} minute(s), roughly ${lines} lines.`,
+    `Tone: ${toneLabel(input.tone)}.`,
+    '',
+    'Write the lyrics now.',
+  ].join('\n');
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
+}
+
+export interface ExplainerWriterPromptInput {
+  topic: string;
+  minutes: number;
+  tone: string;
+  /** stick | doodle | whiteboard, used to keep the wording visual. */
+  style: string;
+}
+
+/**
+ * A doodle explainer is written in the app script format, so the parser, the
+ * Doctor and the picture planner all apply unchanged. The only extra rule is
+ * that each scene must be one drawable idea.
+ */
+export function buildExplainerWriterMessages(input: ExplainerWriterPromptInput): LLMMessage[] {
+  const minutes = Math.max(0.5, Math.min(20, Number(input.minutes) || 3));
+  const words = Math.round(minutes * 150);
+  const system = [
+    'You write scripts for a simple doodle/sketch explainer video.',
+    "Write in the app's own script format so the parser can read it.",
+    '',
+    SCRIPT_FORMAT_RULES,
+    '',
+    'EXPLAINER RULES',
+    '- One idea per scene: a scene that needs two drawings is two scenes.',
+    '- Every [IMG:] describes one literal, drawable frame; no metaphor, no collage.',
+    '- Keep scenes short (two or three spoken sentences) so a picture lands every ~2 seconds.',
+    '- Explain in a clear order: what it is, how it works, why it matters.',
+    '- Do not write on-screen card text; the app draws it.',
+    `- The drawings are ${input.style || 'doodle'} style: describe simple shapes and icons.`,
+  ].join('\n');
+  const user = [
+    `Topic: ${input.topic.trim() || 'how something works'}`,
+    `Length: about ${minutes} minute(s), roughly ${words} spoken words.`,
+    `Tone: ${toneLabel(input.tone)}.`,
+    '',
+    'Write the script now, following the format exactly.',
+  ].join('\n');
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
+}
+
 export function buildImproveMessages(script: string, instructions: string): LLMMessage[] {
   const system = [
     "You improve an existing video script written in the app's script format.",

@@ -12,6 +12,7 @@ import type {
   SettingsState,
 } from '../../src/shared/types';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
+import type { CharacterStudioSnapshot } from '../../src/shared/characters';
 import { planVisuals } from '../../src/core/visuals/pacing';
 import type {
   AiAction,
@@ -23,6 +24,9 @@ import type {
 } from '../../src/shared/providers';
 import { PROVIDERS } from '../../src/core/settings/providers';
 import { DEMO_JOB_ID } from '../../src/core/jobs/definitions';
+import { DEFAULT_LOOK } from '../../src/shared/look';
+import { shippedPresets } from '../../src/core/look/gate';
+import type { MyStyleInputShape } from '../../src/shared/types';
 
 export const BASE_SETTINGS: AppSettings = {
   version: 1,
@@ -38,6 +42,8 @@ export const BASE_SETTINGS: AppSettings = {
     templateId: null,
   },
   whisper: { binPath: 'C:/whisper/whisper-cli.exe', modelPath: 'C:/whisper/ggml-base.en.bin', language: 'en' },
+  render: { aspect: '16:9', fps: 30, crossfadeSec: 0.6, burnCaptions: true, ffmpegPath: '' },
+  look: DEFAULT_LOOK,
 };
 
 export function makeJob(overrides: Partial<JobInfo> = {}): JobInfo {
@@ -91,6 +97,7 @@ export interface BackendOptions {
   hookDoctor?: () => Promise<AiResult<HookDoctorResult>>;
   improveScript?: () => Promise<AiResult<ImproveScriptResult>>;
   ledger?: LedgerSnapshot;
+  snapshot?: (input: { projectId: string }) => Promise<CharacterStudioSnapshot>;
 }
 
 const CALL = {
@@ -125,6 +132,23 @@ const FAKE_VISUAL: VisualAssetInfo = {
   height: 720,
   camera: 'zoom-in',
   variant: 'wide',
+  createdAt: 1,
+};
+
+const FAKE_ENTITY_ASSET = {
+  id: 'asset-1',
+  entityId: 'entity-1',
+  projectId: 'p1',
+  type: 'character' as const,
+  scope: 'project' as const,
+  kind: 'portrait',
+  variant: 'candidate-1',
+  path: 'C:/out/characters/p1/c1.png',
+  provider: 'fal',
+  model: 'fal-ai/flux/schnell',
+  prompt: 'x',
+  width: null,
+  height: null,
   createdAt: 1,
 };
 
@@ -286,6 +310,26 @@ export function createBackend(options: BackendOptions = {}): Backend {
         enabledProviders: ['edge'],
       }),
     },
+    characters: {
+      snapshot: vi.fn(
+        async (input: { projectId: string }) =>
+          options.snapshot?.(input) ?? {
+            projectId: input.projectId,
+            characters: [],
+            places: [],
+            imageReady: true,
+            referenceReady: true,
+            contactSheet: [],
+          },
+      ),
+      generate: vi.fn(async () => ({ ok: true, jobId: 'job-characters-1' })),
+      regenerate: vi.fn(async () => ({ ok: true as const, value: FAKE_ENTITY_ASSET })),
+      pick: vi.fn(async () => ({ ok: true })),
+      promote: vi.fn(async () => ({ ok: true })),
+      setPhoto: vi.fn(async () => ({ ok: true as const, value: null })),
+      openAsset: vi.fn(async () => ({ ok: true })),
+      contactSheet: vi.fn(async () => []),
+    },
     visuals: {
       plan: vi.fn(async (input: VisualControls): Promise<VisualsSnapshot> => {
         const plan = planVisuals(input.scenes, input.settings);
@@ -330,6 +374,56 @@ export function createBackend(options: BackendOptions = {}): Backend {
       exportCaptions: vi.fn(async () => ({ ok: true, jobId: 'job-caps-1' })),
       captions: vi.fn(async () => null),
     },
+    render: {
+      probe: vi.fn(async () => ({
+        available: true,
+        ffmpegPath: 'C:/ffmpeg/ffmpeg.exe',
+        version: '7.1',
+        encoder: 'libx264',
+        hardware: false,
+        error: null,
+      })),
+      start: vi.fn(async () => ({ ok: true, jobId: 'job-render-1' })),
+      last: vi.fn(async () => null),
+      open: vi.fn(async () => ({ ok: true })),
+    },
+    look: {
+      snapshot: vi.fn(async () => ({
+        presets: shippedPresets().map((preset) => ({
+          id: preset.id,
+          labelKey: 'look.presets.' + preset.id + '.label',
+          ledeKey: 'look.presets.' + preset.id + '.lede',
+          samples: preset.samplePrompts.length,
+        })),
+        styles: [],
+        current: settings.look,
+        frame: null,
+        gradeReason: 'Automatic grade for "story" videos.',
+        warnings: [],
+      })),
+      addReferences: vi.fn(async () => ({ ok: true, paths: ['C:/out/look/ref-1.png'] })),
+      matchFrame: vi.fn(async () => ({ ok: true, swatch: { r: 128, g: 96, b: 80 }, path: 'C:/out/look/ref-1.png' })),
+      saveStyle: vi.fn(async (input: MyStyleInputShape) => ({
+        ok: true,
+        style: {
+          ...input,
+          id: input.id ?? 'style-1',
+          description: input.description ?? '',
+          promptSuffix: input.promptSuffix ?? '',
+          referenceImages: input.referenceImages ?? [],
+          createdAt: 1,
+        },
+      })),
+      removeStyle: vi.fn(async () => ({ ok: true })),
+      chooseLogo: vi.fn(async () => ({ ok: true, path: 'C:/out/look/logo.png' })),
+      preview: vi.fn(async () => ({
+        ok: true,
+        frame: { imageDataUrl: 'data:image/png;base64,AAAA', width: 1280, height: 720 },
+        look: undefined,
+        gradeReason: 'Automatic grade for "story" videos.',
+        warnings: [],
+      })),
+    },
     costs: {
       ledger: async () =>
         options.ledger ?? {
@@ -353,6 +447,181 @@ export function createBackend(options: BackendOptions = {}): Backend {
           ],
           totals: { calls: 1, estimated: 0.0021, actual: 0.0019, currency: 'USD' },
         },
+    },
+    shots: {
+      snapshot: vi.fn(async (projectId: string) => ({
+        projectId,
+        shots: [],
+        manualCount: 0,
+        autoCount: 0,
+        aiReady: true,
+      })),
+      set: vi.fn(async () => ({ ok: true, shots: [] })),
+      applyPreset: vi.fn(async () => ({ ok: true, shots: [] })),
+      clear: vi.fn(async () => ({ ok: true, shots: [] })),
+      direct: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          shots: [],
+          skipped: [],
+          call: {
+            offeringId: 'llm-1',
+            provider: 'openrouter',
+            model: 'openai/gpt-6.1-terra',
+            attempts: 1,
+            durationMs: 1200,
+            cost: { estimated: 0.001, actual: 0.001, currency: 'USD' },
+          },
+        },
+      })),
+    },
+    sceneEdit: {
+      state: vi.fn(async (projectId: string) => ({
+        projectId,
+        overrides: {},
+        lock: { locked: false, jobId: null, kind: null, paused: false },
+      })),
+      setOverride: vi.fn(async (input: { projectId: string; sceneIdx: number }) => ({
+        ok: true,
+        queued: false,
+        snapshot: {
+          projectId: input.projectId,
+          overrides: {},
+          lock: { locked: false, jobId: null, kind: null, paused: false },
+        },
+      })),
+      clearOverride: vi.fn(async (input: { projectId: string }) => ({
+        ok: true,
+        queued: false,
+        snapshot: {
+          projectId: input.projectId,
+          overrides: {},
+          lock: { locked: false, jobId: null, kind: null, paused: false },
+        },
+      })),
+      queued: vi.fn(async (projectId: string) => ({ projectId, edits: [] })),
+      flush: vi.fn(async () => ({ ok: true, applied: 0 })),
+    },
+    seasons: {
+      list: vi.fn(async () => []),
+      create: vi.fn(async (input: { title: string; description?: string }) => ({
+        id: 'season-1',
+        title: input.title,
+        description: input.description ?? '',
+        createdAt: 1,
+        updatedAt: 1,
+      })),
+      update: vi.fn(async () => null),
+      remove: vi.fn(async () => ({ ok: true })),
+      get: vi.fn(async () => null),
+      addCast: vi.fn(async () => null),
+      updateCast: vi.fn(async () => null),
+      removeCast: vi.fn(async () => ({ ok: true })),
+      detect: vi.fn(async () => []),
+      nextEpisode: vi.fn(async () => {
+        throw new Error('not configured');
+      }),
+      episode: vi.fn(async () => null),
+      saveEpisode: vi.fn(async () => null),
+    },
+    formats: {
+      planRhyme: vi.fn(async () => ({
+        lines: [],
+        beats: [],
+        pictureCount: 0,
+        estimatedSec: 0,
+        warnings: [],
+      })),
+      planDoodle: vi.fn(async () => ({
+        beats: [],
+        pictureCount: 0,
+        durationSec: 0,
+        transitionSec: 0,
+        warnings: [],
+      })),
+      planTrailer: vi.fn(async () => ({ hook: '', cuts: [], warnings: [] })),
+    },
+    hooks: {
+      analyze: vi.fn(async () => ({
+        score: 62,
+        verdict: 'ok' as const,
+        opening: 'The lantern went out.',
+        openingSec: 1.6,
+        signals: [],
+        advice: [],
+      })),
+    },
+    music: {
+      plan: vi.fn(async (input: { projectId: string; settings: unknown }) => ({
+        plan: {
+          version: 1 as const,
+          projectId: input.projectId,
+          settings: input.settings as never,
+          chapters: [],
+          sfx: [],
+          warnings: [],
+        },
+        estimate: {
+          musicSeconds: 0,
+          sfxCount: 0,
+          amount: 0,
+          currency: 'USD',
+          provider: null,
+          model: null,
+          available: true,
+          note: 'Royalty-free library only — no cost.',
+        },
+        library: { tracks: [], roots: [] },
+        chapters: [],
+        cloudReady: false,
+      })),
+      state: vi.fn(async () => null),
+      save: vi.fn(async () => ({ ok: true })),
+      clear: vi.fn(async () => ({ ok: true })),
+      library: vi.fn(async () => ({ tracks: [], roots: [] })),
+    },
+    batch: {
+      parse: vi.fn(async () => ({ items: [], issues: [], truncated: false })),
+      import: vi.fn(async () => ({ ok: false, error: 'not configured' })),
+      state: vi.fn(async () => ({
+        items: [],
+        settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+        spentUsd: 0,
+        running: false,
+        updatedAt: 0,
+      })),
+      settings: vi.fn(async () => ({
+        items: [],
+        settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+        spentUsd: 0,
+        running: false,
+        updatedAt: 0,
+      })),
+      plan: vi.fn(async () => ({
+        entries: [],
+        runCount: 0,
+        skipCount: 0,
+        projectedUsd: 0,
+        capUsd: 5,
+        capReached: false,
+        warnings: [],
+      })),
+      start: vi.fn(async () => ({ ok: false, started: 0, error: 'not configured' })),
+      stop: vi.fn(async () => ({ ok: true })),
+      remove: vi.fn(async () => ({
+        items: [],
+        settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+        spentUsd: 0,
+        running: false,
+        updatedAt: 0,
+      })),
+      clear: vi.fn(async () => ({
+        items: [],
+        settings: { costCapUsd: 5, startAt: '', stopAt: '', maxConsecutiveFailures: 3 },
+        spentUsd: 0,
+        running: false,
+        updatedAt: 0,
+      })),
     },
   };
 

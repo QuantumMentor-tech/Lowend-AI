@@ -20,6 +20,7 @@ interface AssetRow {
   camera: string;
   variant: string;
   created_at: number;
+  warnings: string | null;
 }
 
 interface CacheRow {
@@ -45,6 +46,18 @@ export interface CacheEntry {
   height: number | null;
 }
 
+function parseWarnings(raw: string | null): string[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return undefined;
+    const list = parsed.filter((item): item is string => typeof item === 'string');
+    return list.length ? list : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function toAsset(row: AssetRow): VisualAssetInfo {
   return {
     projectId: row.project_id,
@@ -63,6 +76,7 @@ function toAsset(row: AssetRow): VisualAssetInfo {
     camera: row.camera as CameraMove,
     variant: row.variant as PictureVariant,
     createdAt: row.created_at,
+    warnings: parseWarnings(row.warnings),
   };
 }
 
@@ -73,13 +87,13 @@ export class VisualStore {
     this.db
       .prepare(
         'INSERT INTO visual_assets (project_id, group_index, scene_idx, path, source, provider, model, license,' +
-          ' source_url, prompt, prompt_hash, width, height, camera, variant, created_at)' +
-          ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
+          ' source_url, prompt, prompt_hash, width, height, camera, variant, created_at, warnings)' +
+          ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
           ' ON CONFLICT(project_id, group_index) DO UPDATE SET scene_idx = excluded.scene_idx, path = excluded.path,' +
           '  source = excluded.source, provider = excluded.provider, model = excluded.model, license = excluded.license,' +
           '  source_url = excluded.source_url, prompt = excluded.prompt, prompt_hash = excluded.prompt_hash,' +
           '  width = excluded.width, height = excluded.height, camera = excluded.camera, variant = excluded.variant,' +
-          '  created_at = excluded.created_at',
+          '  created_at = excluded.created_at, warnings = excluded.warnings',
       )
       .run(
         asset.projectId,
@@ -98,6 +112,7 @@ export class VisualStore {
         asset.camera,
         asset.variant,
         asset.createdAt,
+        asset.warnings?.length ? JSON.stringify(asset.warnings) : null,
       );
   }
 
