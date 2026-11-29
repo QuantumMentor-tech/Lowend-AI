@@ -1,7 +1,7 @@
 // Job worker process. Runs with ELECTRON_RUN_AS_NODE, so it is a real separate
 // OS process: a render crash never takes the UI down, and the queue survives
 // both the worker and the app being killed.
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,6 +50,7 @@ import { RenderStatsStore } from '../../src/core/render/stats';
 import { RenderStore } from '../../src/core/render/store';
 import { createFfmpegToolchain, type FfmpegToolchainInfo } from '../../src/core/render/ffmpeg';
 import { createEdgeSynth, createKokoroSynth } from '../tts-synth';
+import { ProcessSupervisor } from '../../src/core/process/supervisor';
 import { ffmpegRunner, runFfmpeg } from './ffmpeg-run';
 import type { Catalog } from '../../src/shared/providers';
 import type { MainToWorker, WorkerToMain } from '../../src/shared/worker-protocol';
@@ -65,6 +66,8 @@ function text(err: unknown): string {
 function safeId(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80) || 'project';
 }
+
+const transientProcesses = new ProcessSupervisor();
 
 const dbPath = process.env.LOWEND_DB_PATH;
 if (!dbPath) {
@@ -268,7 +271,7 @@ const renderJob = createBuildEverythingJob({
         },
         writeFile: (file, data) => fsp.writeFile(file, data),
         readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
-        run: (file, args, options) => runFfmpeg(file, args, options),
+        run: (file, args, options) => runFfmpeg(file, args, options, transientProcesses),
         onProgress,
         log,
       },
@@ -420,11 +423,28 @@ const definitions = {
         () => false,
       ),
     exec: (file, args) =>
-      new Promise((resolve) => {
-        execFile(file, args, { windowsHide: true, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
-          const code =
-            err && typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : err ? 1 : 0;
-          resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
+      new Promise((resolve, reject) => {
+        const id = `whisper-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        transientProcesses.start({
+          id,
+          kind: 'whisper',
+          label: 'Whisper',
+          transient: true,
+          spawn: () => spawn(file, args, { windowsHide: true }),
+          onChild: (child) => {
+            let stdout = '';
+            let stderr = '';
+            child.stdout?.setEncoding('utf8');
+            child.stderr?.setEncoding('utf8');
+            child.stdout?.on('data', (chunk: string) => {
+              stdout = (stdout + chunk).slice(-32 * 1024 * 1024);
+            });
+            child.stderr?.on('data', (chunk: string) => {
+              stderr = (stderr + chunk).slice(-32 * 1024 * 1024);
+            });
+            child.once('error', reject);
+            child.once('close', (code) => resolve({ code: code ?? 0, stdout, stderr }));
+          },
         });
       }),
   }),
@@ -448,6 +468,7 @@ async function shutdown(): Promise<void> {
   } catch (err) {
     console.error('engine stop failed', text(err));
   }
+  await transientProcesses.stopAll();
   send({ type: 'stopped' });
   try {
     db.close();

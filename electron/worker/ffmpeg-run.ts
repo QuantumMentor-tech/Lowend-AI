@@ -1,9 +1,10 @@
 // Streams FFmpeg: every stdout/stderr line is handed to the caller (progress is
 // on stdout via -progress pipe:1), and an AbortSignal kills the process so a
 // Stop button really stops the render.
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import type { FfmpegRun } from '../../src/core/render/ffmpeg';
 import type { RunOptions } from '../../src/core/render/service';
+import { ProcessSupervisor } from '../../src/core/process/supervisor';
 
 interface RunResult {
   code: number;
@@ -19,9 +20,15 @@ function append(current: string, chunk: string): string {
 }
 
 /** Run FFmpeg once, streaming each line, and resolve with the exit code. */
-export function runFfmpeg(file: string, args: string[], options: RunOptions): Promise<RunResult> {
+export function runFfmpeg(
+  file: string,
+  args: string[],
+  options: RunOptions,
+  supervisor?: ProcessSupervisor,
+  spawnChild: (file: string, args: string[], opts: Record<string, unknown>) => ChildProcess = spawn,
+): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { cwd: options.cwd, windowsHide: true });
+    const attach = (child: ChildProcess) => {
     let stdout = '';
     let stderr = '';
     let pending = '';
@@ -78,6 +85,21 @@ export function runFfmpeg(file: string, args: string[], options: RunOptions): Pr
       }
       resolve({ code: code ?? 0, stdout, stderr });
     });
+    };
+
+    if (supervisor) {
+      const id = `ffmpeg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      supervisor.start({
+        id,
+        kind: 'ffmpeg',
+        label: 'FFmpeg',
+        transient: true,
+        spawn: () => spawnChild(file, args, { cwd: options.cwd, windowsHide: true }),
+        onChild: attach,
+      });
+    } else {
+      attach(spawnChild(file, args, { cwd: options.cwd, windowsHide: true }));
+    }
   });
 }
 

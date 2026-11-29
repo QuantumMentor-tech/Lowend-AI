@@ -63,6 +63,11 @@ const fallbackApi: LowendApi = {
     get: async () => null,
     onEvent: () => () => undefined,
   },
+  processes: {
+    status: async () => [],
+    stop: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    onStatus: () => () => undefined,
+  },
   ai: {
     estimate: async (action) => ({
       action,

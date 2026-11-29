@@ -181,10 +181,13 @@ export default function DemoJobPanel() {
 
       <div className="mt-5 flex flex-wrap gap-x-6 gap-y-1 border-t border-slate-200 pt-3 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
         <span data-testid="worker-state">
-          {t('setup.workerState')}:{' '}
-          {worker.ready ? t('engine.online') : worker.running ? t('engine.starting') : t('engine.offline')}
+          {t('setup.workerState')}: {worker.state ?? (worker.ready ? t('engine.online') : worker.running ? t('engine.starting') : t('engine.offline'))}
         </span>
         <span>{t('engine.restarts', { count: worker.restarts })}</span>
+        {worker.lastExitCode != null && <span>{t('engine.lastExit', { code: worker.lastExitCode })}</span>}
+        {(worker.state === 'failed' || worker.state === 'stopping') && (
+          <span className="text-rose-500">{t('engine.stateHint', { state: worker.state })}</span>
+        )}
         <span>
           {t('setup.heartbeat')}:{' '}
           {worker.lastHeartbeatAt ? new Date(worker.lastHeartbeatAt).toLocaleTimeString() : t('setup.never')}

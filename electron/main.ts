@@ -25,6 +25,7 @@ import type { AppSettings, JobEvent, JobStartInput, JobsSnapshot, SettingsState 
 import type { RenderProbe } from '../src/shared/timeline';
 import { Logger } from './logger';
 import { resolvePaths, type AppPaths } from './paths';
+import { ProcessSupervisor } from '../src/core/process/supervisor';
 import { SecretStore } from './secret-store';
 import { SettingsStore } from './settings-store';
 import { JobWorkerHost, type WorkerStatus } from './worker-host';
@@ -93,6 +94,7 @@ let formatStore: FormatPlanStore;
 let musicStore: MusicPlanStore;
 let batchStore: BatchStore;
 let workerHost: JobWorkerHost | null = null;
+let processSupervisor: ProcessSupervisor;
 let mainWindow: BrowserWindow | null = null;
 let ai: AiService;
 
@@ -300,7 +302,16 @@ function registerIpc(): void {
 
   ipcMain.handle(CH.jobsList, (): JobsSnapshot => {
     const status = workerHost?.status() ?? { running: false, ready: false, restarts: 0, lastHeartbeatAt: null };
-    return { jobs: jobStore.list(100), worker: status };
+    return { jobs: jobStore.list(100), worker: status, engines: processSupervisor.status() };
+  });
+
+  ipcMain.handle(CH.processesStatus, () => processSupervisor.status());
+
+  ipcMain.handle(CH.processesStop, (_event, id: string) => {
+    const engine = processSupervisor.get(String(id));
+    if (!engine) return { ok: false, error: 'unknown-engine' as const };
+    void engine.stop();
+    return { ok: true };
   });
 
   ipcMain.handle(CH.jobsGet, (_event, jobId: string) => jobStore.get(String(jobId)));
@@ -1385,6 +1396,7 @@ function onWorkerEvent(event: JobEvent): void {
 
 function onWorkerStatus(status: WorkerStatus): void {
   logger.info('worker status', { ...status });
+  broadcast(CH.processesStatus, processSupervisor.status());
 }
 
 /** Output folder + catalog the worker needs to render narration. */
@@ -1526,10 +1538,12 @@ async function bootstrap(): Promise<void> {
   if (ai.catalogIssues.length) logger.warn('catalog issues', { count: ai.catalogIssues.length });
   logger.info('catalog loaded', { source: ai.catalogSource, offerings: ai.catalog.offerings.length });
 
+  processSupervisor = new ProcessSupervisor();
   workerHost = new JobWorkerHost({
     workerPath: path.join(__dirname, 'worker.cjs'),
     dbPath: paths.dbPath,
     logger,
+    supervisor: processSupervisor,
     onEvent: onWorkerEvent,
     onStatus: onWorkerStatus,
     onReady: () => {
@@ -1552,6 +1566,7 @@ app.on('before-quit', (event) => {
   void (async () => {
     try {
       await workerHost?.stop();
+      await processSupervisor?.stopAll();
     } catch (err) {
       logger?.error(`worker shutdown failed: ${String(err)}`);
     }

@@ -412,6 +412,13 @@ uninstalls and can fail in Program Files. Our layout puts state in named folders
 `userData`, moves legacy files on first start, and exposes the resolved paths in Setup. The shipped
 `resources/model_catalog.json` stays read-only in the app bundle.
 
+## D69. One supervisor owns every managed child process
+
+**Why:** the job worker, FFmpeg and Whisper must survive crashes without leaking orphaned children.
+A single `ProcessSupervisor` exposes restart policies, heartbeat watchdogs and graceful shutdown.
+Long-lived engines restart with capped exponential backoff; one-shot commands are transient and
+disappear when they finish. The renderer sees the same status via `processes:status` for every engine.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

@@ -200,7 +200,24 @@ export interface JobsSnapshot {
     ready: boolean;
     restarts: number;
     lastHeartbeatAt: number | null;
+    state?: string;
+    lastExitCode?: number | null;
   };
+  engines?: EngineStatus[];
+}
+
+export interface EngineStatus {
+  id: string;
+  kind: string;
+  label: string;
+  state: string;
+  running: boolean;
+  ready: boolean;
+  restarts: number;
+  lastExitCode: number | null;
+  lastHeartbeatAt: number | null;
+  startedAt: number | null;
+  pid: number | null;
 }
 
 /* ------------------------------------------------------------- preload API */
@@ -334,6 +351,11 @@ export interface LowendApi {
     list(): Promise<JobsSnapshot>;
     get(jobId: string): Promise<JobInfo | null>;
     onEvent(listener: (event: JobEvent) => void): () => void;
+  };
+  processes: {
+    status(): Promise<EngineStatus[]>;
+    stop(id: string): Promise<{ ok: boolean; error?: string }>;
+    onStatus(listener: (engines: EngineStatus[]) => void): () => void;
   };
   ai: AiApi;
   costs: CostsApi;

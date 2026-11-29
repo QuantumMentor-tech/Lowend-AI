@@ -19,6 +19,8 @@
   "engine.starting": "Worker starting…",
   "engine.offline": "Worker offline",
   "engine.restarts": "Restarts: {count}",
+  "engine.lastExit": "Last exit code: {code}",
+  "engine.stateHint": "Worker {state} — restart the app if it stays this way.",
   "page.newVideo.title": "New video",
   "page.newVideo.lede": "Write or paste a script, check it with the Script Doctor, then build a storyboard you can rearrange scene by scene.",
   "page.projects.title": "Projects",

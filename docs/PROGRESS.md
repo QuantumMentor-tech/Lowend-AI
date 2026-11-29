@@ -522,9 +522,20 @@ format.
 - [x] `resources/model_catalog.json` is checked in before the downloader work begins
 - [x] `tests/electron/paths.test.ts` proves layout creation and one-time legacy migration
 
+## Step 12B: Process supervisor — **DONE, VERIFIED**
+
+- [x] `ProcessSupervisor` restarts long-lived children with exponential backoff, heartbeat watchdog and
+      graceful IPC stop; transient children exit without restart and remove themselves
+- [x] `JobWorkerHost` runs through the supervisor, buffers messages until ready, pings every 15 s and
+      restarts a worker with no heartbeat within 60 s
+- [x] FFmpeg and Whisper children are supervised one-shot engines; worker shutdown calls `stopAll()`
+- [x] `processes:status` / `processes:stop` IPC exposes live engine status; the demo panel shows state,
+      exit code and restart count
+- [x] 11 new tests cover supervisor policies, worker-host transitions and FFmpeg streaming/abort
+- [x] Typecheck, ESLint, 683 unit/DOM tests, build, worker smoke and Playwright e2e all green
+
 ## Next
 
-- Step 12B: process supervisor
 - Step 12: model manager/downloader (catalog UI, queue, resume, checksums and HF/Ollama/ComfyUI)
 - Step 12C: managed Python runtime; Step 12D: Electron security hardening
 - Opt-in FFmpeg downloader/verifier so a fresh install can render without a manual static build

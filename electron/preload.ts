@@ -16,6 +16,7 @@ import type {
   ProviderInfo,
   SecretMeta,
   SettingsState,
+  EngineStatus,
 } from '../src/shared/types';
 import type {
   AiAction,
@@ -112,6 +113,15 @@ const api: LowendApi = {
       const handler = (_event: IpcRendererEvent, payload: JobEvent) => listener(payload);
       ipcRenderer.on(CH.jobsEvent, handler);
       return () => ipcRenderer.removeListener(CH.jobsEvent, handler);
+    },
+  },
+  processes: {
+    status: () => ipcRenderer.invoke(CH.processesStatus) as Promise<EngineStatus[]>,
+    stop: (id: string) => ipcRenderer.invoke(CH.processesStop, id) as Promise<{ ok: boolean; error?: string }>,
+    onStatus: (listener: (engines: EngineStatus[]) => void) => {
+      const handler = (_event: IpcRendererEvent, payload: EngineStatus[]) => listener(payload);
+      ipcRenderer.on(CH.processesStatus, handler);
+      return () => ipcRenderer.removeListener(CH.processesStatus, handler);
     },
   },
   ai: {

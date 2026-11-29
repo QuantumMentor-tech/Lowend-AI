@@ -10,6 +10,7 @@ import type {
   LowendApi,
   SecretMeta,
   SettingsState,
+  EngineStatus,
 } from '../../src/shared/types';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
 import type { CharacterStudioSnapshot } from '../../src/shared/characters';
@@ -156,9 +157,23 @@ export function createBackend(options: BackendOptions = {}): Backend {
   const settings: AppSettings = { ...BASE_SETTINGS };
   const settingListeners = new Set<(state: SettingsState) => void>();
   const jobListeners = new Set<(event: JobEvent) => void>();
+  const processListeners = new Set<(engines: EngineStatus[]) => void>();
   const metas: Record<string, SecretMeta> = {};
   let jobs: JobInfo[] = [];
   const worker = { running: true, ready: true, restarts: 0, lastHeartbeatAt: 1234 };
+  const workerEngine: EngineStatus = {
+    id: 'job-worker',
+    kind: 'worker',
+    label: 'Job worker',
+    state: 'running',
+    running: true,
+    ready: true,
+    restarts: 0,
+    lastExitCode: null,
+    lastHeartbeatAt: 1234,
+    startedAt: 1234,
+    pid: 4242,
+  };
 
   const capabilities = {
     safeStorage: true,
@@ -239,6 +254,16 @@ export function createBackend(options: BackendOptions = {}): Backend {
         jobListeners.add(listener);
         return () => {
           jobListeners.delete(listener);
+        };
+      },
+    },
+    processes: {
+      status: async () => [workerEngine],
+      stop: vi.fn(async () => ({ ok: true })),
+      onStatus: (listener) => {
+        processListeners.add(listener);
+        return () => {
+          processListeners.delete(listener);
         };
       },
     },

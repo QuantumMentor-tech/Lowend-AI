@@ -98,6 +98,8 @@ export const CH = {
   batchStop: 'batch:stop',
   batchRemove: 'batch:remove',
   batchClear: 'batch:clear',
+  processesStatus: 'processes:status',
+  processesStop: 'processes:stop',
 } as const;
 
 export type Channel = (typeof CH)[keyof typeof CH];

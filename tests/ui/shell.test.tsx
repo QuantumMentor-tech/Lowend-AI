@@ -35,6 +35,7 @@ describe('layout shell', () => {
       'Setup',
       'Settings',
       'How to use',
+      'Batch',
     ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
