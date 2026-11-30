@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import HowToUsePage from './pages/HowToUsePage';
 import NewVideoPage from './pages/NewVideoPage';
@@ -9,6 +9,7 @@ import SetupPage from './pages/SetupPage';
 import VoiceStudioPage from './pages/VoiceStudioPage';
 import CharactersPage from './pages/CharactersPage';
 import BatchPage from './pages/BatchPage';
+import ModelsPage from './pages/ModelsPage';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
 import { useScriptWorkspace } from './features/script/useScriptWorkspace';
@@ -22,6 +23,7 @@ const PAGE_LABEL: Record<PageId, string> = {
   seasons: 'nav.seasons',
   cast: 'nav.characters',
   voice: 'nav.voiceStudio',
+  models: 'nav.models',
   setup: 'nav.setup',
   settings: 'nav.settings',
   'how-to-use': 'nav.howToUse',
@@ -40,9 +42,13 @@ export default function App() {
   const theme = state?.settings.theme ?? 'dark';
   const language = state?.settings.language ?? 'en';
 
-  // Restore the last page once settings arrive.
+  const requestedPage = useRef<PageId | null>(null);
   useEffect(() => {
-    if (state && isPageId(state.settings.lastPage)) setPage(state.settings.lastPage);
+    if (!state || !isPageId(state.settings.lastPage)) return;
+    const last = state.settings.lastPage;
+    if (requestedPage.current !== null && requestedPage.current !== last) return;
+    if (requestedPage.current === last) requestedPage.current = null;
+    setPage(last);
   }, [state?.settings.lastPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -56,6 +62,7 @@ export default function App() {
   }, [language]);
 
   const navigate = (next: PageId) => {
+    requestedPage.current = next;
     setPage(next);
     void api.settings.update({ lastPage: next });
   };
@@ -72,6 +79,8 @@ export default function App() {
         return <CharactersPage workspace={workspace} />;
       case 'voice':
         return <VoiceStudioPage workspace={workspace} controller={controller} />;
+      case 'models':
+        return <ModelsPage />;
       case 'setup':
         return <SetupPage state={state} />;
       case 'settings':

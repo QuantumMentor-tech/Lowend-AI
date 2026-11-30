@@ -12,6 +12,7 @@ import type {
   SettingsState,
   EngineStatus,
 } from '../../src/shared/types';
+import type { ModelsApi, ModelsSnapshot } from '../../src/shared/models';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
 import type { CharacterStudioSnapshot } from '../../src/shared/characters';
 import { planVisuals } from '../../src/core/visuals/pacing';
@@ -46,6 +47,41 @@ export const BASE_SETTINGS: AppSettings = {
   render: { aspect: '16:9', fps: 30, crossfadeSec: 0.6, burnCaptions: true, ffmpegPath: '' },
   look: DEFAULT_LOOK,
 };
+
+export function mockModelsSnapshot(): ModelsSnapshot {
+  return {
+    catalog: {
+      version: 1,
+      baseUrls: { hf: 'https://huggingface.co', comfyuiModelsSubfolders: ['diffusion_models', 'vae'] },
+      items: [
+        {
+          id: 'whisper_tiny',
+          name: 'Caption model: Tiny',
+          group: 'captions',
+          tier: 'cpu',
+          installType: 'files',
+          sizeApprox: '77.7 MB',
+          files: [{ filename: 'ggml-tiny.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin' }],
+        },
+        {
+          id: 'flux2_klein_4b',
+          name: 'Images: FLUX.2 Klein 4B',
+          group: 'images',
+          tier: 'gpu4',
+          installType: 'files',
+          files: [{ filename: 'flux.safetensors', url: 'https://example.test/flux.safetensors' }],
+        },
+      ],
+    },
+    progress: [],
+    folders: {},
+    comfyUiPath: '',
+    ollamaModelsPath: '',
+    hfTokenConfigured: false,
+    hardwareTier: 'cpu',
+    issues: [],
+  };
+}
 
 export function makeJob(overrides: Partial<JobInfo> = {}): JobInfo {
   const steps: JobStepInfo[] = Array.from({ length: 10 }, (_, i) => ({
@@ -267,6 +303,23 @@ export function createBackend(options: BackendOptions = {}): Backend {
         };
       },
     },
+    models: {
+      snapshot: async () => mockModelsSnapshot(),
+      checkUrl: async () => ({ ok: true, status: 200, contentLength: 1024, finalUrl: 'https://example.test/model' }),
+      chooseFolder: async () => ({ canceled: true }),
+      setOllamaModelsPath: async () => ({ ok: true }),
+      setComfyUiPath: async () => ({ ok: true }),
+      startOllama: async () => ({ ok: true }),
+      download: vi.fn(async () => ({ ok: true })),
+      pause: vi.fn(async () => ({ ok: true })),
+      resume: vi.fn(async () => ({ ok: true })),
+      cancel: vi.fn(async () => ({ ok: true })),
+      setHfToken: async () => ({ ok: true }),
+      clearHfToken: async () => ({ ok: true }),
+      configureComfyPaths: async () => ({ ok: true, warning: 'Restart ComfyUI.' }),
+      reportBrokenLink: async () => ({ ok: true }),
+      onProgress: () => () => undefined,
+    } satisfies ModelsApi,
     ai: {
       estimate: vi.fn(
         async (action: AiAction): Promise<AiEstimate> =>

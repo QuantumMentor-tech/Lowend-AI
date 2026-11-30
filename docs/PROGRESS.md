@@ -534,9 +534,26 @@ format.
 - [x] 11 new tests cover supervisor policies, worker-host transitions and FFmpeg streaming/abort
 - [x] Typecheck, ESLint, 683 unit/DOM tests, build, worker smoke and Playwright e2e all green
 
+## Step 12: Model manager and downloader — **DONE, VERIFIED**
+
+- [x] `ModelManager` loads the shipped catalog with validation, normalises hardware tiers, marks
+      unsupported items and keeps every file inside `userData/models` and `userData/tools`
+- [x] Downloads use HEAD checks before queued work, `.part` files with HTTP Range resume, bounded
+      retries, progress, disk-space preflight and checksum verification; checksum mismatches discard the
+      `.part` file while `third_party` entries only warn and keep it
+- [x] Hugging Face 401/403, 404/410 and network failures show specific recovery text; a token is
+      encrypted with `SecretStore`, sent only to `huggingface.co`, and never logged
+- [x] Ollama models pull through the local daemon with `OLLAMA_MODELS` set to the managed folder; ZIP and
+      7z archives extract into managed tool directories; ComfyUI gets an `extra_model_paths.yaml` block
+      and managed folders without writing inside `ComfyUI/models`
+- [x] Model list UI exposes hardware tier, source/group filters, progress, pause/resume/cancel, reports,
+      ComfyUI path setup and broken-link reporting to `data/broken-links.jsonl`
+- [x] 16 new tests cover catalog validation, resume/checksum behavior, ComfyUI path writing, Ollama
+      streaming and the Models page; typecheck, ESLint, 699 unit/DOM tests, build, worker smoke and
+      Playwright e2e are green
+
 ## Next
 
-- Step 12: model manager/downloader (catalog UI, queue, resume, checksums and HF/Ollama/ComfyUI)
 - Step 12C: managed Python runtime; Step 12D: Electron security hardening
 - Opt-in FFmpeg downloader/verifier so a fresh install can render without a manual static build
 - Packager (electron-builder vs forge) and auto-update decision

@@ -419,6 +419,15 @@ A single `ProcessSupervisor` exposes restart policies, heartbeat watchdogs and g
 Long-lived engines restart with capped exponential backoff; one-shot commands are transient and
 disappear when they finish. The renderer sees the same status via `processes:status` for every engine.
 
+## D70. The model catalog is descriptive, and the network is authoritative
+
+**Why:** upstream links move and Hugging Face access rules change, so the shipped JSON is a starting
+point, not a promise. Every download performs a runtime HEAD check before work starts; broken links are
+reported to a JSONL file and surfaced in the UI. Resume uses HTTP Range on a `.part` file, and a
+checksum failure is fatal except for third-party files without a trustworthy published hash, which only
+warn. Tokens are encrypted and scoped to `huggingface.co` hosts so a redirect to another domain cannot
+leak them.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

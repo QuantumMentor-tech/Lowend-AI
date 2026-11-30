@@ -22,7 +22,7 @@ async function openPage(pageId: string): Promise<void> {
 }
 
 describe('layout shell', () => {
-  it('shows the eight sidebar destinations and opens the create page by default', async () => {
+  it('shows the ten sidebar destinations and opens the create page by default', async () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'New video' });
 
@@ -32,6 +32,7 @@ describe('layout shell', () => {
       'Seasons',
       'Characters',
       'Voice Studio',
+      'Models',
       'Setup',
       'Settings',
       'How to use',

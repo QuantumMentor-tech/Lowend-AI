@@ -8,6 +8,7 @@ const NAV: { id: PageId; labelKey: string }[] = [
   { id: 'seasons', labelKey: 'nav.seasons' },
   { id: 'cast', labelKey: 'nav.characters' },
   { id: 'voice', labelKey: 'nav.voiceStudio' },
+  { id: 'models', labelKey: 'nav.models' },
   { id: 'batch', labelKey: 'nav.batch' },
   { id: 'setup', labelKey: 'nav.setup' },
   { id: 'settings', labelKey: 'nav.settings' },

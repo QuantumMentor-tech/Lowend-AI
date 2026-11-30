@@ -27,6 +27,7 @@ const PATHS: Record<IconName, string> = {
     'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
   'how-to-use': 'M12 17v.01M9.1 9a3 3 0 1 1 4.8 2.4c-.9.7-1.9 1.3-1.9 2.6M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
   batch: 'M4 6h4v4H4zM10 7h10M4 14h4v4H4zM10 15h10M4 21h4M10 21h10',
+  models: 'M4 7h16v10H4zM8 7v10M16 7v10M2 10h2M2 14h2M20 10h2M20 14h2',
   engine: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   check: 'M20 6 9 17l-5-5',
   dot: 'M12 12h.01',

@@ -3,8 +3,10 @@
 // database, the filesystem or an API key directly.
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
 import path from 'node:path';
+import os from 'node:os';
 import { existsSync, promises as fsp } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { migrate } from '../src/core/db/migrate';
 import { MIGRATIONS } from '../src/core/db/migrations';
 import { openDatabase, sqliteVersion, type Db } from '../src/core/db/sqlite';
@@ -26,6 +28,9 @@ import type { RenderProbe } from '../src/shared/timeline';
 import { Logger } from './logger';
 import { resolvePaths, type AppPaths } from './paths';
 import { ProcessSupervisor } from '../src/core/process/supervisor';
+import { ModelManager } from '../src/core/models/manager';
+import { ModelSettingsStore } from '../src/core/models/settings';
+import type { HardwareTier, ModelGroup } from '../src/shared/models';
 import { SecretStore } from './secret-store';
 import { SettingsStore } from './settings-store';
 import { JobWorkerHost, type WorkerStatus } from './worker-host';
@@ -95,6 +100,7 @@ let musicStore: MusicPlanStore;
 let batchStore: BatchStore;
 let workerHost: JobWorkerHost | null = null;
 let processSupervisor: ProcessSupervisor;
+let modelManager: ModelManager;
 let mainWindow: BrowserWindow | null = null;
 let ai: AiService;
 
@@ -311,6 +317,54 @@ function registerIpc(): void {
     const engine = processSupervisor.get(String(id));
     if (!engine) return { ok: false, error: 'unknown-engine' as const };
     void engine.stop();
+    return { ok: true };
+  });
+
+  ipcMain.handle(CH.modelsSnapshot, () => modelManager.snapshot());
+  ipcMain.handle(CH.modelsCheckUrl, async (_event, url: string) => modelManager.check(String(url)));
+  ipcMain.handle(CH.modelsChooseFolder, async (_event, group: ModelGroup | 'all') => {
+    if (!mainWindow) return { canceled: true };
+    const settings = modelManager.snapshot();
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: `Choose folder for ${group}`,
+      defaultPath: settings.folders[group] ?? settings.folders.all ?? paths.modelsDir,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+    modelManager.setFolder(group, result.filePaths[0]);
+    return { canceled: false, path: result.filePaths[0] };
+  });
+  ipcMain.handle(CH.modelsSetOllamaPath, (_event, folder: string) => {
+    modelManager.setOllamaModelsPath(String(folder));
+    return { ok: true };
+  });
+  ipcMain.handle(CH.modelsSetComfyPath, (_event, folder: string) => {
+    modelManager.setComfyUiPath(String(folder));
+    return { ok: true };
+  });
+  ipcMain.handle(CH.modelsStartOllama, () => modelManager.startOllamaServer());
+  ipcMain.handle(CH.modelsDownload, async (_event, id: string) => modelManager.download(String(id)));
+  ipcMain.handle(CH.modelsPause, (_event, id: string) => modelManager.pause(String(id)));
+  ipcMain.handle(CH.modelsResume, (_event, id: string) => modelManager.resume(String(id)));
+  ipcMain.handle(CH.modelsCancel, (_event, id: string) => modelManager.cancel(String(id)));
+  ipcMain.handle(CH.modelsSetHfToken, (_event, token: string) => {
+    const value = String(token).trim();
+    if (value.length < 8) return { ok: false, error: 'invalid-token' };
+    const result = secrets.save('huggingface', value);
+    if (result.ok) {
+      logger.addSecret(value);
+      modelManager.setHfTokenConfigured(true);
+    }
+    return result;
+  });
+  ipcMain.handle(CH.modelsClearHfToken, () => {
+    secrets.remove('huggingface');
+    modelManager.setHfTokenConfigured(false);
+    return { ok: true };
+  });
+  ipcMain.handle(CH.modelsConfigurePaths, () => modelManager.configurePaths());
+  ipcMain.handle(CH.modelsReportBroken, async (_event, url: string) => {
+    await modelManager.reportBrokenLink(String(url));
     return { ok: true };
   });
 
@@ -1539,6 +1593,34 @@ async function bootstrap(): Promise<void> {
   logger.info('catalog loaded', { source: ai.catalogSource, offerings: ai.catalog.offerings.length });
 
   processSupervisor = new ProcessSupervisor();
+  const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(String(process.env.LOWEND_GPU_TIER ?? ''))
+    ? String(process.env.LOWEND_GPU_TIER)
+    : 'cpu') as HardwareTier;
+  modelManager = new ModelManager({
+    catalogPath: path.join(app.getAppPath(), 'resources', 'model_catalog.json'),
+    settings: new ModelSettingsStore(path.join(paths.dataDir, 'models.json')),
+    modelsDir: paths.modelsDir,
+    hfToken: () => secrets.getKey('huggingface') ?? undefined,
+    reportPath: path.join(paths.dataDir, 'broken-links.jsonl'),
+    fetch: (url, init) => fetch(url, init),
+    supervisor: processSupervisor,
+    spawnProcess: (file, args, opts) => spawn(file, [...args], opts as import('node:child_process').SpawnOptions),
+    hardwareTier,
+    ramGb: Math.round(os.totalmem() / (1024 ** 3)),
+    hooks: {
+      now: Date.now,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      diskFree: async (dir) => {
+        try {
+          const stat = await fsp.statfs(dir);
+          return Number(stat.bavail) * Number(stat.bsize);
+        } catch {
+          return Number.MAX_SAFE_INTEGER;
+        }
+      },
+      onProgress: (progress) => broadcast(CH.modelsProgress, progress),
+    },
+  });
   workerHost = new JobWorkerHost({
     workerPath: path.join(__dirname, 'worker.cjs'),
     dbPath: paths.dbPath,

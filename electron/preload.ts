@@ -3,6 +3,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BRIDGE_NAME } from '../src/shared/api-name';
 import { CH } from '../src/shared/channels';
+import type { ModelsApi } from '../src/shared/models';
 import type {
   AiResult,
   AppSettings,
@@ -122,6 +123,31 @@ const api: LowendApi = {
       const handler = (_event: IpcRendererEvent, payload: EngineStatus[]) => listener(payload);
       ipcRenderer.on(CH.processesStatus, handler);
       return () => ipcRenderer.removeListener(CH.processesStatus, handler);
+    },
+  },
+  models: {
+    snapshot: () => ipcRenderer.invoke(CH.modelsSnapshot) as ReturnType<ModelsApi['snapshot']>,
+    checkUrl: (url: string) => ipcRenderer.invoke(CH.modelsCheckUrl, url) as ReturnType<ModelsApi['checkUrl']>,
+    chooseFolder: (group) => ipcRenderer.invoke(CH.modelsChooseFolder, group) as ReturnType<ModelsApi['chooseFolder']>,
+    setOllamaModelsPath: (folder) =>
+      ipcRenderer.invoke(CH.modelsSetOllamaPath, folder) as ReturnType<ModelsApi['setOllamaModelsPath']>,
+    setComfyUiPath: (folder) => ipcRenderer.invoke(CH.modelsSetComfyPath, folder) as ReturnType<ModelsApi['setComfyUiPath']>,
+    startOllama: () => ipcRenderer.invoke(CH.modelsStartOllama) as ReturnType<ModelsApi['startOllama']>,
+    download: (id: string) => ipcRenderer.invoke(CH.modelsDownload, id) as ReturnType<ModelsApi['download']>,
+    pause: (id: string) => ipcRenderer.invoke(CH.modelsPause, id) as ReturnType<ModelsApi['pause']>,
+    resume: (id: string) => ipcRenderer.invoke(CH.modelsResume, id) as ReturnType<ModelsApi['resume']>,
+    cancel: (id: string) => ipcRenderer.invoke(CH.modelsCancel, id) as ReturnType<ModelsApi['cancel']>,
+    setHfToken: (token: string) => ipcRenderer.invoke(CH.modelsSetHfToken, token) as ReturnType<ModelsApi['setHfToken']>,
+    clearHfToken: () => ipcRenderer.invoke(CH.modelsClearHfToken) as ReturnType<ModelsApi['clearHfToken']>,
+    configureComfyPaths: () =>
+      ipcRenderer.invoke(CH.modelsConfigurePaths) as ReturnType<ModelsApi['configureComfyPaths']>,
+    reportBrokenLink: (url: string) =>
+      ipcRenderer.invoke(CH.modelsReportBroken, url) as ReturnType<ModelsApi['reportBrokenLink']>,
+    onProgress: (listener) => {
+      const handler = (_event: IpcRendererEvent, payload: Parameters<Parameters<ModelsApi['onProgress']>[0]>[0]) =>
+        listener(payload);
+      ipcRenderer.on(CH.modelsProgress, handler);
+      return () => ipcRenderer.removeListener(CH.modelsProgress, handler);
     },
   },
   ai: {

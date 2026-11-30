@@ -100,6 +100,21 @@ export const CH = {
   batchClear: 'batch:clear',
   processesStatus: 'processes:status',
   processesStop: 'processes:stop',
+  modelsSnapshot: 'models:snapshot',
+  modelsCheckUrl: 'models:check-url',
+  modelsChooseFolder: 'models:choose-folder',
+  modelsSetOllamaPath: 'models:set-ollama-path',
+  modelsSetComfyPath: 'models:set-comfy-path',
+  modelsStartOllama: 'models:start-ollama',
+  modelsDownload: 'models:download',
+  modelsPause: 'models:pause',
+  modelsResume: 'models:resume',
+  modelsCancel: 'models:cancel',
+  modelsSetHfToken: 'models:set-hf-token',
+  modelsClearHfToken: 'models:clear-hf-token',
+  modelsConfigurePaths: 'models:configure-paths',
+  modelsReportBroken: 'models:report-broken',
+  modelsProgress: 'models:progress',
 } as const;
 
 export type Channel = (typeof CH)[keyof typeof CH];

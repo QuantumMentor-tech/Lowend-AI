@@ -357,6 +357,7 @@ export interface LowendApi {
     stop(id: string): Promise<{ ok: boolean; error?: string }>;
     onStatus(listener: (engines: EngineStatus[]) => void): () => void;
   };
+  models: import('./models').ModelsApi;
   ai: AiApi;
   costs: CostsApi;
   narration: NarrationApi;
