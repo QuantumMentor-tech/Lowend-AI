@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, mergeSettings, normalizeSettings } from '../../src/core/settings/schema';
+import { defaultSettings, mergeSettings, migrateConfig, normalizeSettings, SETTINGS_VERSION } from '../../src/core/settings/schema';
 import { PROVIDERS, getProvider } from '../../src/core/settings/providers';
 import { maskKey, redactSecrets } from '../../src/core/logging/redact';
 
@@ -10,6 +10,8 @@ describe('settings schema', () => {
     expect(settings.language).toBe('en');
     expect(settings.outputDir).toBe('C:/videos');
     expect(settings.lastPage).toBe('new-video');
+    expect(settings.schemaVersion).toBe(SETTINGS_VERSION);
+    expect(settings.storage.cacheCapBytes).toBeGreaterThan(0);
   });
 
   it('coerces invalid values instead of throwing', () => {
@@ -25,6 +27,43 @@ describe('settings schema', () => {
     expect(normalizeSettings(42, 'C:/x').theme).toBe('dark');
   });
 
+  it('migrates a v1 config without losing values', () => {
+    const legacy = { version: 1, theme: 'light', language: 'en', outputDir: 'D:/vids', lastPage: 'projects' };
+    const result = migrateConfig(legacy);
+    expect(result.from).toBe(1);
+    expect(result.to).toBe(SETTINGS_VERSION);
+    expect(result.migrated).toBe(true);
+    expect(result.raw?.theme).toBe('light');
+    const settings = normalizeSettings(legacy, 'C:/fallback');
+    expect(settings.theme).toBe('light');
+    expect(settings.outputDir).toBe('D:/vids');
+    expect(settings.schemaVersion).toBe(SETTINGS_VERSION);
+  });
+
+  it('treats an unversioned file as v1 and keeps it readable', () => {
+    const result = migrateConfig({ theme: 'light' });
+    expect(result.to).toBe(SETTINGS_VERSION);
+    expect(result.raw?.theme).toBe('light');
+    expect(normalizeSettings({ theme: 'light' }, 'C:/x').theme).toBe('light');
+  });
+
+  it('keeps a config from a newer version but reports it', () => {
+    const result = migrateConfig({ schemaVersion: 99, theme: 'light' });
+    expect(result.migrated).toBe(false);
+    expect(result.issues[0]).toContain('newer version');
+    expect(result.raw?.theme).toBe('light');
+  });
+
+  it('clamps the cache cap to a sane range', () => {
+    expect(normalizeSettings({ storage: { cacheCapBytes: 1 } }, 'C:/x').storage.cacheCapBytes).toBe(64 * 1024 * 1024);
+    expect(normalizeSettings({ storage: { cacheCapBytes: 1e15 } }, 'C:/x').storage.cacheCapBytes).toBe(
+      500 * 1024 * 1024 * 1024,
+    );
+    expect(normalizeSettings({ storage: { cacheCapBytes: 'nope' } }, 'C:/x').storage.cacheCapBytes).toBe(
+      2 * 1024 * 1024 * 1024,
+    );
+  });
+
   it('keeps every navigable page id as lastPage', () => {
     for (const page of [
       'new-video',
@@ -32,6 +71,7 @@ describe('settings schema', () => {
       'seasons',
       'cast',
       'voice',
+      'models',
       'setup',
       'settings',
       'how-to-use',

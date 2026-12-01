@@ -7,6 +7,13 @@ export interface OllamaDeps {
   fetch(url: string, init?: RequestInit): Promise<Response>;
   supervisor: ProcessSupervisor;
   spawnProcess: SpawnLike;
+  /** Absolute path to ollama.exe/ollama; null means it was not found. */
+  executable(): string | null;
+  logDir?: string;
+  /** Defaults to the standard Ollama port (11434). */
+  port?: number;
+  /** Defaults to the standard Ollama health endpoint. */
+  healthUrl?: string;
   now(): number;
 }
 
@@ -21,16 +28,36 @@ export interface OllamaPullOptions {
 export function startOllama(deps: OllamaDeps, modelsDir: string): { ok: boolean; error?: string } {
   try {
     const existing = deps.supervisor.get('ollama');
-    if (existing?.status().running) return { ok: true };
+    if (existing) {
+      const status = existing.status();
+      if (!status.running && (status.state === 'failed' || status.state === 'stopped')) void existing.start();
+      return { ok: true };
+    }
+    const executable = deps.executable();
+    if (!executable) {
+      return {
+        ok: false,
+        error:
+          'Ollama was not found. Install Ollama or set LOWEND_OLLAMA to the full path of ollama.exe, then reload the app.',
+      };
+    }
+    const env = { ...process.env, ...(modelsDir ? { OLLAMA_MODELS: modelsDir } : {}) };
     deps.supervisor.start({
       id: 'ollama',
       kind: 'ollama',
       label: 'Ollama server',
+      command: executable,
+      args: ['serve'],
+      env,
+      logDir: deps.logDir,
+      port: deps.port ?? 11434,
+      reuseExisting: true,
+      health: { check: deps.healthUrl ?? 'http://127.0.0.1:11434/api/version', checkMs: 5000 },
       spawn: () =>
-        deps.spawnProcess('ollama', ['serve'], {
+        deps.spawnProcess(executable, ['serve'], {
           windowsHide: true,
-          env: { ...process.env, ...(modelsDir ? { OLLAMA_MODELS: modelsDir } : {}) },
-          stdio: 'ignore',
+          env,
+          stdio: 'pipe',
         }),
       restart: { maxAttempts: 3, baseDelayMs: 1000 },
     });

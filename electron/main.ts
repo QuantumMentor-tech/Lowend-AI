@@ -26,8 +26,20 @@ import { CH } from '../src/shared/channels';
 import type { AppSettings, JobEvent, JobStartInput, JobsSnapshot, SettingsState } from '../src/shared/types';
 import type { RenderProbe } from '../src/shared/timeline';
 import { Logger } from './logger';
-import { resolvePaths, type AppPaths } from './paths';
+import {
+  checkDataRoot,
+  hasSavedDataRoot,
+  localDefaultRoot,
+  portableFlagFor,
+  rememberDataRoot,
+  resolveAppPaths,
+  type AppPaths,
+} from './paths';
+import { StorageService } from './storage-service';
+import { migrateLegacyLayout } from '../src/core/paths/layout';
+import type { DataFolderId } from '../src/shared/paths';
 import { ProcessSupervisor } from '../src/core/process/supervisor';
+import { createWindowsJobObject, type WindowsJobObject } from '../src/core/process/job-object';
 import { ModelManager } from '../src/core/models/manager';
 import { ModelSettingsStore } from '../src/core/models/settings';
 import type { HardwareTier, ModelGroup } from '../src/shared/models';
@@ -100,7 +112,11 @@ let musicStore: MusicPlanStore;
 let batchStore: BatchStore;
 let workerHost: JobWorkerHost | null = null;
 let processSupervisor: ProcessSupervisor;
+let jobObject: WindowsJobObject | null = null;
 let modelManager: ModelManager;
+let storageService: StorageService;
+const countedBuilds = new Set<string>();
+const countedDownloads = new Set<string>();
 let mainWindow: BrowserWindow | null = null;
 let ai: AiService;
 
@@ -141,22 +157,36 @@ function buildSettingsState(): SettingsState {
     capabilities: {
       safeStorage: safeStorageAvailable(),
       platform: process.platform,
-      userDataPath: paths.userData,
+      dataRootPath: paths.dataRoot,
+      appRootPath: paths.appRoot,
+      portable: paths.portable,
+      defaultDataRoot: paths.defaultRoot,
       dbPath: paths.dbPath,
       logsPath: paths.logsPath,
       defaultOutputDir: paths.defaultOutputDir,
       paths: {
-        dataDir: paths.dataDir,
+        appRoot: paths.appRoot,
+        dataRoot: paths.dataRoot,
+        configDir: paths.configDir,
+        configPath: paths.configPath,
+        usagePath: paths.usagePath,
         dbPath: paths.dbPath,
-        settingsPath: paths.settingsPath,
         secretsPath: paths.secretsPath,
-        logsPath: paths.logsPath,
-        cacheDir: paths.cacheDir,
-        modelsDir: paths.modelsDir,
-        toolsDir: paths.toolsDir,
-        enginesDir: paths.enginesDir,
         projectsDir: paths.projectsDir,
-        runtimeDir: paths.runtimeDir,
+        seasonsDir: paths.seasonsDir,
+        libraryDir: paths.libraryDir,
+        assetsDir: paths.assetsDir,
+        examplesDir: paths.examplesDir,
+        modelsDir: paths.modelsDir,
+        enginesDir: paths.enginesDir,
+        toolsDir: paths.toolsDir,
+        workflowsDir: paths.workflowsDir,
+        downloadsDir: paths.downloadsDir,
+        cacheDir: paths.cacheDir,
+        logsDir: paths.logsDir,
+        logsPath: paths.logsPath,
+        batchesDir: paths.batchesDir,
+        shortsDir: paths.shortsDir,
       },
       versions: {
         app: app.getVersion(),
@@ -313,10 +343,11 @@ function registerIpc(): void {
 
   ipcMain.handle(CH.processesStatus, () => processSupervisor.status());
 
-  ipcMain.handle(CH.processesStop, (_event, id: string) => {
+  ipcMain.handle(CH.processesStop, async (_event, id: string) => {
     const engine = processSupervisor.get(String(id));
     if (!engine) return { ok: false, error: 'unknown-engine' as const };
-    void engine.stop();
+    await engine.stop();
+    broadcast(CH.processesStatus, processSupervisor.status());
     return { ok: true };
   });
 
@@ -367,6 +398,51 @@ function registerIpc(): void {
     await modelManager.reportBrokenLink(String(url));
     return { ok: true };
   });
+
+  // ----- storage (data root, cache, usage) -----
+  ipcMain.handle(CH.storageSnapshot, () => storageService.snapshot());
+
+  ipcMain.handle(CH.storageChooseRoot, async () => {
+    if (!mainWindow) return { canceled: true };
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose the data folder',
+      defaultPath: paths.dataRoot,
+      properties: ['openDirectory', 'createDirectory'],
+      buttonLabel: 'Use this folder',
+    });
+    if (result.canceled || !result.filePaths[0]) return { canceled: true };
+    const check = checkDataRoot(result.filePaths[0]);
+    if (!check.ok) return { canceled: false, error: check.error };
+    return { canceled: false, path: check.path };
+  });
+
+  ipcMain.handle(CH.storageMoveRoot, (_event, target: string) => storageService.moveRoot(String(target)));
+
+  ipcMain.handle(CH.storageOpen, async (_event, folder: DataFolderId) => {
+    const dir = storageService.open(folder);
+    if (!dir) return { ok: false };
+    const error = await shell.openPath(dir);
+    if (error) {
+      logger.warn(`could not open ${folder}: ${error}`);
+      return { ok: false };
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle(CH.storageCleanCache, () => {
+    const result = storageService.cleanCache();
+    return { ok: true, ...result };
+  });
+
+  ipcMain.handle(CH.storageSetCacheCap, (_event, bytes: number) => storageService.setCacheCap(Number(bytes)));
+
+  ipcMain.handle(CH.storageReadUsage, () => storageService.readUsage());
+
+  ipcMain.handle(CH.storageResetUsage, () => storageService.resetUsage());
+
+  ipcMain.handle(CH.storageCompleteFirstRun, (_event, root: string | null) =>
+    storageService.completeFirstRun(root === null ? null : String(root)),
+  );
 
   ipcMain.handle(CH.jobsGet, (_event, jobId: string) => jobStore.get(String(jobId)));
 
@@ -1291,7 +1367,7 @@ function registerIpc(): void {
 
   // ----- music -----
   const musicDeps = () => {
-    const roots = musicRoots({ resources: app.getAppPath(), userData: paths.userData });
+    const roots = musicRoots({ resources: app.getAppPath(), userData: paths.libraryDir });
     return { roots, deps: musicLibraryDeps(roots) };
   };
 
@@ -1446,6 +1522,10 @@ function registerIpc(): void {
 
 function onWorkerEvent(event: JobEvent): void {
   broadcast(CH.jobsEvent, event);
+  if (event.type === 'job-updated' && event.job.status === 'done' && !countedBuilds.has(event.job.id)) {
+    countedBuilds.add(event.job.id);
+    storageService.bumpUsage({ builds: 1 });
+  }
 }
 
 function onWorkerStatus(status: WorkerStatus): void {
@@ -1481,7 +1561,7 @@ const ffmpegToolchain = createFfmpegToolchain({
       () => true,
       () => false,
     ),
-  run: probeFfmpeg,
+  run: (file, args) => probeFfmpeg(file, args, processSupervisor),
 });
 
 async function probeRenderFfmpeg(): Promise<RenderProbe> {
@@ -1507,8 +1587,26 @@ async function probeRenderFfmpeg(): Promise<RenderProbe> {
   }
 }
 
+/** Resolve Ollama without ever executing a bare PATH lookup. */
+function resolveOllamaExecutable(): string | null {
+  const win = process.platform === 'win32';
+  const exe = win ? 'ollama.exe' : 'ollama';
+  const candidates = [
+    process.env.LOWEND_OLLAMA,
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Ollama', exe) : null,
+    process.env.ProgramFiles ? path.join(process.env.ProgramFiles, 'Ollama', exe) : null,
+    process.env.ProgramFiles ? path.join(process.env.ProgramFiles, 'Ollama', 'ollama.exe') : null,
+    path.join(paths.enginesDir, 'ollama', exe),
+  ].filter((value): value is string => Boolean(value));
+  for (const candidate of candidates) {
+    if (path.isAbsolute(candidate) && existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
 async function bootstrap(): Promise<void> {
   const userData = app.getPath('userData');
+  const appRoot = app.getAppPath();
   const videosDir = (() => {
     try {
       return app.getPath('videos');
@@ -1516,12 +1614,44 @@ async function bootstrap(): Promise<void> {
       return app.getPath('documents');
     }
   })();
-  paths = resolvePaths(userData, path.join(videosDir, 'Lowend AI'));
+  paths = resolveAppPaths({
+    appRoot,
+    defaultRoot: localDefaultRoot(),
+    bootstrapDir: userData,
+    portableFlagPath: portableFlagFor(appRoot),
+    envRoot: process.env.LOWEND_DATA_DIR,
+    defaultOutputDir: path.join(videosDir, 'Lowend AI'),
+  });
   logger = new Logger(paths.logsPath);
-  logger.info('app starting', { version: app.getVersion(), electron: process.versions.electron });
+  logger.info('app starting', {
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    dataRoot: paths.dataRoot,
+    portable: paths.portable,
+    pid: process.pid,
+  });
+  if (paths.issues.length) logger.warn('data folder issues', { issues: paths.issues });
+  const legacy = migrateLegacyLayout({ userDataDir: userData, paths, bootstrapPath: paths.bootstrapPath });
+  if (legacy.migrated) {
+    logger.info('legacy data migrated', { from: userData, to: paths.dataRoot, files: legacy.moved.length });
+  }
+  for (const issue of legacy.issues) logger.warn(`legacy data: ${issue}`);
 
-  settings = new SettingsStore(paths.settingsPath, paths.defaultOutputDir);
+  settings = new SettingsStore(paths.configPath, path.join(videosDir, 'Lowend AI'));
   settings.load();
+  const loadReport = settings.loadReport();
+  if (loadReport.migratedFrom !== null) {
+    logger.info('config migrated', { from: loadReport.migratedFrom, to: settings.get().schemaVersion });
+  }
+  for (const issue of loadReport.issues) logger.warn(`config: ${issue}`);
+
+  storageService = new StorageService({
+    paths,
+    settings,
+    logger,
+    rememberRoot: (root) => rememberDataRoot(paths.bootstrapPath, root),
+    hasSavedRoot: () => hasSavedDataRoot(paths.bootstrapPath),
+  });
 
   // Main runs migrations before the worker exists, so both processes agree on
   // the schema and the worker can assume it is up to date.
@@ -1540,9 +1670,10 @@ async function bootstrap(): Promise<void> {
   ai = new AiService({
     db: readDb,
     bundledCatalogPath: path.join(app.getAppPath(), 'resources', 'catalog.json'),
-    userCatalogPath: path.join(paths.userData, 'catalog.json'),
+    userCatalogPath: path.join(paths.configDir, 'catalog.json'),
     hasKey: (provider) => secrets.has(provider),
     apiKeyFor: (provider) => secrets.getKey(provider),
+    onCostRecorded: (actualUsd) => storageService.bumpUsage({ estimatedCostUsd: actualUsd }),
     log: (message) => logger.info(message),
   });
   entityStore = new EntityStore(readDb);
@@ -1592,19 +1723,29 @@ async function bootstrap(): Promise<void> {
   if (ai.catalogIssues.length) logger.warn('catalog issues', { count: ai.catalogIssues.length });
   logger.info('catalog loaded', { source: ai.catalogSource, offerings: ai.catalog.offerings.length });
 
-  processSupervisor = new ProcessSupervisor();
+  processSupervisor = new ProcessSupervisor({
+    logDir: path.join(paths.logsDir, 'engines'),
+    onStatus: (statuses) => broadcast(CH.processesStatus, statuses),
+  });
+  jobObject = await createWindowsJobObject({
+    cacheDir: paths.cacheDir,
+    log: (message) => logger.info(message),
+  });
+  if (jobObject) processSupervisor.attachJobObject(jobObject);
   const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(String(process.env.LOWEND_GPU_TIER ?? ''))
     ? String(process.env.LOWEND_GPU_TIER)
     : 'cpu') as HardwareTier;
   modelManager = new ModelManager({
     catalogPath: path.join(app.getAppPath(), 'resources', 'model_catalog.json'),
-    settings: new ModelSettingsStore(path.join(paths.dataDir, 'models.json')),
+    settings: new ModelSettingsStore(path.join(paths.configDir, 'models.json')),
     modelsDir: paths.modelsDir,
     hfToken: () => secrets.getKey('huggingface') ?? undefined,
-    reportPath: path.join(paths.dataDir, 'broken-links.jsonl'),
+    reportPath: path.join(paths.configDir, 'broken-links.jsonl'),
     fetch: (url, init) => fetch(url, init),
     supervisor: processSupervisor,
     spawnProcess: (file, args, opts) => spawn(file, [...args], opts as import('node:child_process').SpawnOptions),
+    ollamaExecutable: resolveOllamaExecutable,
+    logDir: path.join(paths.logsDir, 'engines'),
     hardwareTier,
     ramGb: Math.round(os.totalmem() / (1024 ** 3)),
     hooks: {
@@ -1618,13 +1759,20 @@ async function bootstrap(): Promise<void> {
           return Number.MAX_SAFE_INTEGER;
         }
       },
-      onProgress: (progress) => broadcast(CH.modelsProgress, progress),
+      onProgress: (progress) => {
+        broadcast(CH.modelsProgress, progress);
+        if (progress.status === 'installed' && !countedDownloads.has(progress.id)) {
+          countedDownloads.add(progress.id);
+          storageService.bumpUsage({ downloads: 1 });
+        }
+      },
     },
   });
   workerHost = new JobWorkerHost({
     workerPath: path.join(__dirname, 'worker.cjs'),
     dbPath: paths.dbPath,
     logger,
+    env: { LOWEND_ENGINE_LOG_DIR: path.join(paths.logsDir, 'engines', 'worker') },
     supervisor: processSupervisor,
     onEvent: onWorkerEvent,
     onStatus: onWorkerStatus,
@@ -1649,6 +1797,7 @@ app.on('before-quit', (event) => {
     try {
       await workerHost?.stop();
       await processSupervisor?.stopAll();
+      jobObject?.close();
     } catch (err) {
       logger?.error(`worker shutdown failed: ${String(err)}`);
     }
@@ -1663,6 +1812,21 @@ app.on('before-quit', (event) => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.on(signal, () => {
+    logger?.info(`received ${signal}, shutting down`);
+    app.quit();
+  });
+}
+
+process.on('exit', () => {
+  try {
+    jobObject?.close();
+  } catch {
+    /* best effort; the helper also watches this process */
+  }
 });
 
 app.on('activate', () => {

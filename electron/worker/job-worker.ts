@@ -1,7 +1,6 @@
 // Job worker process. Runs with ELECTRON_RUN_AS_NODE, so it is a real separate
 // OS process: a render crash never takes the UI down, and the queue survives
 // both the worker and the app being killed.
-import { spawn } from 'node:child_process';
 import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,8 +49,8 @@ import { RenderStatsStore } from '../../src/core/render/stats';
 import { RenderStore } from '../../src/core/render/store';
 import { createFfmpegToolchain, type FfmpegToolchainInfo } from '../../src/core/render/ffmpeg';
 import { createEdgeSynth, createKokoroSynth } from '../tts-synth';
-import { ProcessSupervisor } from '../../src/core/process/supervisor';
-import { ffmpegRunner, runFfmpeg } from './ffmpeg-run';
+import { ProcessSupervisor, isAbsoluteExecutable } from '../../src/core/process/supervisor';
+import { probeFfmpeg, runFfmpeg } from './ffmpeg-run';
 import type { Catalog } from '../../src/shared/providers';
 import type { MainToWorker, WorkerToMain } from '../../src/shared/worker-protocol';
 
@@ -67,7 +66,7 @@ function safeId(value: string): string {
   return value.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 80) || 'project';
 }
 
-const transientProcesses = new ProcessSupervisor();
+const transientProcesses = new ProcessSupervisor({ logDir: process.env.LOWEND_ENGINE_LOG_DIR });
 
 const dbPath = process.env.LOWEND_DB_PATH;
 if (!dbPath) {
@@ -190,7 +189,7 @@ const ffmpegToolchain = createFfmpegToolchain({
       () => true,
       () => false,
     ),
-  run: ffmpegRunner,
+  run: (file, args) => probeFfmpeg(file, args, transientProcesses),
 });
 
 async function ffmpegInfo(): Promise<FfmpegToolchainInfo> {
@@ -422,15 +421,24 @@ const definitions = {
         () => true,
         () => false,
       ),
-    exec: (file, args) =>
-      new Promise((resolve, reject) => {
+    exec: async (file, args) => {
+      if (!isAbsoluteExecutable(file)) {
+        throw new Error(`Refusing to run Whisper: executable path must be absolute (${file}).`);
+      }
+      await fsp.access(file).catch(() => {
+        throw new Error(`Whisper was not found at ${file}.`);
+      });
+      return new Promise((resolve, reject) => {
         const id = `whisper-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
         transientProcesses.start({
           id,
           kind: 'whisper',
           label: 'Whisper',
           transient: true,
-          spawn: () => spawn(file, args, { windowsHide: true }),
+          logName: 'whisper',
+          command: file,
+          args,
+          cwd: path.dirname(file),
           onChild: (child) => {
             let stdout = '';
             let stderr = '';
@@ -446,7 +454,8 @@ const definitions = {
             child.once('close', (code) => resolve({ code: code ?? 0, stdout, stderr }));
           },
         });
-      }),
+      });
+    },
   }),
 };
 

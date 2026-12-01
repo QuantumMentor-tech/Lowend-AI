@@ -1,13 +1,15 @@
 // Settings are stored as JSON in the user-data folder. Validation lives here so
 // main, the renderer and the tests share one definition.
-import type { AppSettings, Language, RenderSettings, Theme, WhisperSettings } from '../../shared/types';
+import type { AppSettings, Language, RenderSettings, StorageSettings, Theme, WhisperSettings } from '../../shared/types';
 import { LANGUAGES, THEMES } from '../../shared/types';
+import { CONFIG_SCHEMA_VERSION } from '../../shared/paths';
 import type { NarrationSettings, VoiceRef } from '../../shared/providers';
 import type { LookSettings } from '../../shared/look';
 import { DEFAULT_LOOK } from '../../shared/look';
 import { normalizeLook } from '../look/schema';
 
-export const SETTINGS_VERSION = 1;
+/** Bumped whenever a stored config needs rewriting. See migrateConfig. */
+export const SETTINGS_VERSION = CONFIG_SCHEMA_VERSION;
 
 export const DEFAULT_NARRATION: NarrationSettings = {
   mode: 'one',
@@ -39,9 +41,17 @@ export const DEFAULT_LOOK_SETTINGS: LookSettings = {
   watermark: { ...DEFAULT_LOOK.watermark },
 };
 
+/** 2 GB default cache cap; large enough for a long build, small enough to notice. */
+export const DEFAULT_CACHE_CAP_BYTES = 2 * 1024 * 1024 * 1024;
+
+export const DEFAULT_STORAGE: StorageSettings = {
+  cacheCapBytes: DEFAULT_CACHE_CAP_BYTES,
+};
+
 export function defaultSettings(outputDir: string): AppSettings {
   return {
-    version: SETTINGS_VERSION,
+    version: 1,
+    schemaVersion: SETTINGS_VERSION,
     theme: 'dark',
     language: 'en',
     outputDir,
@@ -56,8 +66,22 @@ export function defaultSettings(outputDir: string): AppSettings {
       captions: { ...DEFAULT_LOOK.captions },
       watermark: { ...DEFAULT_LOOK.watermark },
     },
+    storage: { ...DEFAULT_STORAGE },
   };
 }
+
+const PAGE_IDS = new Set([
+  'new-video',
+  'cast',
+  'projects',
+  'seasons',
+  'voice',
+  'models',
+  'setup',
+  'settings',
+  'how-to-use',
+  'batch',
+]);
 
 function num(value: unknown, fallback: number, min: number, max: number): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -118,19 +142,18 @@ export function normalizeWhisper(raw: unknown): WhisperSettings {
   };
 }
 
-const PAGE_IDS = new Set([
-  'new-video',
-  'cast',
-  'projects',
-  'seasons',
-  'voice',
-  'setup',
-  'settings',
-  'how-to-use',
-  'batch',
-]);
-
 const FPS_VALUES = [24, 25, 30, 60];
+
+const MIN_CACHE_CAP = 64 * 1024 * 1024;
+const MAX_CACHE_CAP = 500 * 1024 * 1024 * 1024;
+
+export function normalizeStorage(raw: unknown): StorageSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_STORAGE };
+  const value = raw as Record<string, unknown>;
+  const cap = Number(value.cacheCapBytes);
+  if (!Number.isFinite(cap)) return { ...DEFAULT_STORAGE };
+  return { cacheCapBytes: Math.round(Math.min(MAX_CACHE_CAP, Math.max(MIN_CACHE_CAP, cap))) };
+}
 
 export function normalizeRender(raw: unknown): RenderSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_RENDER };
@@ -146,17 +169,80 @@ export function normalizeRender(raw: unknown): RenderSettings {
   };
 }
 
+/**
+ * Upgrade a stored config object in place-free fashion. Each entry takes the
+ * previous shape and returns the next one, so a config written by an older
+ * build is never rejected and never loses a value it can still understand.
+ */
+const CONFIG_MIGRATIONS: { from: number; to: number; run(raw: Record<string, unknown>): Record<string, unknown> }[] = [
+  {
+    // v1 had only `version: 1` and no schemaVersion. Everything else is the same.
+    from: 1,
+    to: 2,
+    run(raw) {
+      return { ...raw, schemaVersion: 2 };
+    },
+  },
+];
+
+export interface MigrateResult {
+  raw: Record<string, unknown> | null;
+  from: number;
+  to: number;
+  migrated: boolean;
+  issues: string[];
+}
+
+/**
+ * Bring any stored config up to SETTINGS_VERSION. A file from the future is
+ * kept as-is (we only add what we understand) and reported.
+ */
+export function migrateConfig(input: unknown): MigrateResult {
+  const issues: string[] = [];
+  if (!input || typeof input !== 'object') {
+    return { raw: null, from: 0, to: SETTINGS_VERSION, migrated: false, issues };
+  }
+  let raw = { ...(input as Record<string, unknown>) };
+  const declared = Number(raw.schemaVersion ?? raw.version);
+  let from = Number.isFinite(declared) && declared > 0 ? Math.floor(declared) : 0;
+  const startedAt = from;
+
+  if (from > SETTINGS_VERSION) {
+    issues.push(
+      `This config was written by a newer version (schema ${from}). Unknown settings are kept but not used.`,
+    );
+    return { raw, from, to: SETTINGS_VERSION, migrated: false, issues };
+  }
+  if (from === 0) {
+    // Pre-versioned file: treat it as v1 so the v1→v2 step still runs.
+    from = 1;
+    raw = { ...raw, version: 1 };
+  }
+  while (from < SETTINGS_VERSION) {
+    const step = CONFIG_MIGRATIONS.find((entry) => entry.from === from);
+    if (!step) {
+      issues.push(`No migration from config schema ${from}; keeping known settings only.`);
+      break;
+    }
+    raw = step.run(raw);
+    from = step.to;
+  }
+  return { raw, from: startedAt, to: SETTINGS_VERSION, migrated: startedAt !== from, issues };
+}
+
 /** Coerce anything read from disk or IPC into a valid AppSettings. Never throws. */
 export function normalizeSettings(input: unknown, outputDir: string): AppSettings {
   const base = defaultSettings(outputDir);
-  if (!input || typeof input !== 'object') return base;
-  const raw = input as Record<string, unknown>;
+  const { raw, issues } = migrateConfig(input);
+  void issues;
+  if (!raw) return base;
   const theme: Theme = THEMES.includes(raw.theme as Theme) ? (raw.theme as Theme) : base.theme;
   const language: Language = LANGUAGES.some((l) => l.id === raw.language) ? (raw.language as Language) : base.language;
   const dir = typeof raw.outputDir === 'string' && raw.outputDir.trim() ? raw.outputDir : base.outputDir;
   const lastPage = typeof raw.lastPage === 'string' && PAGE_IDS.has(raw.lastPage) ? raw.lastPage : base.lastPage;
   return {
-    version: SETTINGS_VERSION,
+    version: 1,
+    schemaVersion: SETTINGS_VERSION,
     theme,
     language,
     outputDir: dir,
@@ -165,6 +251,7 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
     whisper: normalizeWhisper(raw.whisper),
     render: normalizeRender(raw.render),
     look: normalizeLook(raw.look),
+    storage: normalizeStorage(raw.storage),
   };
 }
 
@@ -172,5 +259,5 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
 export function mergeSettings(current: AppSettings, patch: unknown): AppSettings {
   if (!patch || typeof patch !== 'object') return current;
   const p = patch as Record<string, unknown>;
-  return normalizeSettings({ ...current, ...p, version: SETTINGS_VERSION }, current.outputDir);
+  return normalizeSettings({ ...current, ...p, version: 1 }, current.outputDir);
 }

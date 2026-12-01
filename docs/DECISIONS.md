@@ -407,17 +407,22 @@ module prevents Vite from externalising `node:path` into the browser bundle.
 
 ## D68. All writable state lives under userData
 
+**Status:** superseded by D71 for the v2 data-root rework; retained as the Step 12A original decision.
+
 **Why:** the reference launcher writes projects, logs and caches next to program files, which breaks clean
-uninstalls and can fail in Program Files. Our layout puts state in named folders under Electron's
-`userData`, moves legacy files on first start, and exposes the resolved paths in Setup. The shipped
-`resources/model_catalog.json` stays read-only in the app bundle.
+uninstalls and can fail in Program Files. The first layout put state in named folders under Electron's
+`userData` and exposed the resolved paths in Setup. The shipped `resources/model_catalog.json` stays
+read-only in the app bundle.
 
 ## D69. One supervisor owns every managed child process
 
-**Why:** the job worker, FFmpeg and Whisper must survive crashes without leaking orphaned children.
-A single `ProcessSupervisor` exposes restart policies, heartbeat watchdogs and graceful shutdown.
-Long-lived engines restart with capped exponential backoff; one-shot commands are transient and
-disappear when they finish. The renderer sees the same status via `processes:status` for every engine.
+**Why:** the job worker, FFmpeg, Whisper, Ollama, ComfyUI, Python engines and archive tools must survive
+crashes without leaking orphaned children. A single `ProcessSupervisor` exposes restart policies,
+heartbeat watchdogs, per-engine working directories/env/ports, health checks, rotating stdout/stderr
+logs and graceful-then-force shutdown. Commands are absolute executable paths with argument arrays,
+never PATH lookups or shell strings. Long-lived engines restart with capped exponential backoff;
+one-shot commands are transient and disappear when they finish. The renderer sees the same status via
+`processes:status` for every engine, and the top bar shows status pills.
 
 ## D70. The model catalog is descriptive, and the network is authoritative
 
@@ -427,6 +432,23 @@ reported to a JSONL file and surfaced in the UI. Resume uses HTTP Range on a `.p
 checksum failure is fatal except for third-party files without a trustworthy published hash, which only
 warn. Tokens are encrypted and scoped to `huggingface.co` hosts so a redirect to another domain cannot
 leak them.
+
+## D71. The data root is a pointer, not a folder inside the program tree
+
+**Why:** installed program files may be read-only and should be replaceable on uninstall, while models,
+projects and caches outlive app versions. A pointer in Electron `userData` records the writable root;
+the portable flag beside the app is the only case that stores data next to program files. The first-run
+question avoids silently filling a small system drive, but an explicit env pointer means the choice was
+already made. Moving roots copies and verifies before switching, and the old tree is left in place.
+
+## D72. Windows kill-on-close uses a tiny compiled Job Object helper
+
+**Why:** Node cannot call `CreateJobObject`/`AssignProcessToJobObject` without a native dependency.
+A small C# helper is compiled once into the app cache with the .NET Framework `csc.exe` that ships
+with Windows. The helper owns a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns each
+child PID, and exits when the parent app process exits, so a crash or force-quit closes the job and
+kills ComfyUI/Ollama/FFmpeg/worker children. If `csc.exe` is unavailable the app still runs; the
+helper is skipped and the supervisor falls back to normal per-child stop.
 
 ## Open
 

@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import ApiKeysPanel from '../features/ApiKeysPanel';
 import CostLedgerPanel from '../features/ai/CostLedgerPanel';
 import RenderSettingsPanel from '../features/render/RenderSettingsPanel';
+import StoragePanel from '../features/storage/StoragePanel';
 import { DEFAULT_RENDER } from '../../core/settings/schema';
 
 export default function SettingsPage({ controller }: { controller: SettingsController }) {
@@ -105,6 +106,8 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
         <ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} />
 
         <RenderSettingsPanel settings={render} onUpdate={(patch) => void update({ render: { ...render, ...patch } })} />
+
+        <StoragePanel />
 
         <CostLedgerPanel />
       </div>

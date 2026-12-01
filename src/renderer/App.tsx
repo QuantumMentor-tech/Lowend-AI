@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
+import EnginePills from './components/EnginePills';
 import HowToUsePage from './pages/HowToUsePage';
 import NewVideoPage from './pages/NewVideoPage';
 import ProjectsPage from './pages/ProjectsPage';
@@ -10,8 +11,10 @@ import VoiceStudioPage from './pages/VoiceStudioPage';
 import CharactersPage from './pages/CharactersPage';
 import BatchPage from './pages/BatchPage';
 import ModelsPage from './pages/ModelsPage';
+import FirstRunDialog from './features/storage/FirstRunDialog';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
+import { useEngineStatus } from './hooks/useEngineStatus';
 import { useScriptWorkspace } from './features/script/useScriptWorkspace';
 import { setLocale, t, useLocale } from './i18n';
 import { isPageId, type PageId } from './lib/pages';
@@ -35,6 +38,7 @@ export default function App() {
   const api = getApi();
   const controller = useSettings();
   const worker = useWorkerStatus();
+  const engines = useEngineStatus();
   const workspace = useScriptWorkspace();
   const { state } = controller;
   const [page, setPage] = useState<PageId>('new-video');
@@ -43,8 +47,9 @@ export default function App() {
   const language = state?.settings.language ?? 'en';
 
   const requestedPage = useRef<PageId | null>(null);
+  const userNavigated = useRef(false);
   useEffect(() => {
-    if (!state || !isPageId(state.settings.lastPage)) return;
+    if (userNavigated.current || !state || !isPageId(state.settings.lastPage)) return;
     const last = state.settings.lastPage;
     if (requestedPage.current !== null && requestedPage.current !== last) return;
     if (requestedPage.current === last) requestedPage.current = null;
@@ -63,6 +68,7 @@ export default function App() {
 
   const navigate = (next: PageId) => {
     requestedPage.current = next;
+    userNavigated.current = true;
     setPage(next);
     void api.settings.update({ lastPage: next });
   };
@@ -106,9 +112,12 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white/70 px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60">
           <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{t(PAGE_LABEL[page])}</span>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">
-            v{state?.capabilities.versions.app ?? '0.0.0'}
-          </span>
+          <div className="flex items-center gap-3">
+            <EnginePills engines={engines} />
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              v{state?.capabilities.versions.app ?? '0.0.0'}
+            </span>
+          </div>
         </header>
 
         <main className="flex-1 overflow-y-auto">
@@ -125,6 +134,7 @@ export default function App() {
           </div>
         </main>
       </div>
+      <FirstRunDialog />
     </div>
   );
 }

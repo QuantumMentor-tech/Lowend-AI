@@ -116,6 +116,33 @@ describe('JobEngine', () => {
     expect(calls).toBe(3);
   });
 
+  it('retries a step after its engine dies mid-job', async () => {
+    let calls = 0;
+    const def: JobDefinition = {
+      id: 'engine-died',
+      title: 'Engine died',
+      build: () => [
+        {
+          key: 'render',
+          title: 'Render',
+          async run() {
+            calls += 1;
+            if (calls === 1) throw new Error('ComfyUI engine died (exit code 1).');
+            return 'recovered';
+          },
+        },
+      ],
+    };
+    const { store, engine, events } = setup({ 'engine-died': def });
+    const jobId = engine.enqueue('engine-died', {});
+    await engine.runOnce();
+    const job = store.get(jobId);
+    expect(job?.status).toBe('done');
+    expect(job?.steps[0].attempts).toBe(2);
+    expect(calls).toBe(2);
+    expect(events.some((event) => event.message?.includes('ComfyUI engine died'))).toBe(true);
+  });
+
   it('fails the job after the retry budget is exhausted', async () => {
     const def: JobDefinition = {
       id: 'broken',

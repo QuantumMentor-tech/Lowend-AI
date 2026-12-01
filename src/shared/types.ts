@@ -46,8 +46,16 @@ export interface RenderSettings {
   ffmpegPath: string;
 }
 
+export interface StorageSettings {
+  /** Cache is trimmed to this size, oldest files first. */
+  cacheCapBytes: number;
+}
+
 export interface AppSettings {
+  /** Legacy field kept so old config files still read cleanly. */
   version: 1;
+  /** Migration counter for config/config.json. Bumped by the settings schema. */
+  schemaVersion: number;
   theme: Theme;
   language: Language;
   outputDir: string;
@@ -56,6 +64,7 @@ export interface AppSettings {
   whisper: WhisperSettings;
   render: RenderSettings;
   look: LookSettings;
+  storage: StorageSettings;
 }
 
 export const THEMES: readonly Theme[] = ['dark', 'light'];
@@ -70,24 +79,42 @@ export interface AppVersions {
 }
 
 export interface DataPaths {
-  dataDir: string;
+  /** Read-only program folder. */
+  appRoot: string;
+  /** Writable data root (portable, chosen or default). */
+  dataRoot: string;
+  configDir: string;
+  configPath: string;
+  usagePath: string;
   dbPath: string;
-  settingsPath: string;
   secretsPath: string;
-  logsPath: string;
-  cacheDir: string;
-  modelsDir: string;
-  toolsDir: string;
-  enginesDir: string;
   projectsDir: string;
-  runtimeDir: string;
+  seasonsDir: string;
+  libraryDir: string;
+  assetsDir: string;
+  examplesDir: string;
+  modelsDir: string;
+  enginesDir: string;
+  toolsDir: string;
+  workflowsDir: string;
+  downloadsDir: string;
+  cacheDir: string;
+  logsDir: string;
+  logsPath: string;
+  batchesDir: string;
+  shortsDir: string;
 }
 
 export interface Capabilities {
   /** OS-backed encryption (Electron safeStorage) is usable on this machine. */
   safeStorage: boolean;
   platform: string;
-  userDataPath: string;
+  /** Writable data root in use. */
+  dataRootPath: string;
+  /** Read-only program folder. */
+  appRootPath: string;
+  portable: boolean;
+  defaultDataRoot: string;
   dbPath: string;
   logsPath: string;
   defaultOutputDir: string;
@@ -215,9 +242,13 @@ export interface EngineStatus {
   ready: boolean;
   restarts: number;
   lastExitCode: number | null;
+  lastError?: string | null;
   lastHeartbeatAt: number | null;
   startedAt: number | null;
   pid: number | null;
+  port?: number | null;
+  command?: string | null;
+  logFile?: string | null;
 }
 
 /* ------------------------------------------------------------- preload API */
@@ -372,4 +403,5 @@ export interface LowendApi {
   hooks: import('./hooks').HookDetectApi;
   music: import('./music').MusicApi;
   batch: import('./batch').BatchApi;
+  storage: import('./paths').StorageApi;
 }

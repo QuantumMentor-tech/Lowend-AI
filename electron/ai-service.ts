@@ -32,6 +32,8 @@ export interface AiServiceOptions {
   userCatalogPath: string;
   hasKey(provider: string): boolean;
   apiKeyFor(provider: string): string | null;
+  /** Called after every completed provider attempt, successful or not. */
+  onCostRecorded?(actualUsd: number): void;
   log(message: string): void;
 }
 
@@ -126,6 +128,9 @@ export class AiService {
           errorCode: record.errorCode,
           createdAt: record.createdAt,
         });
+        if (Number.isFinite(record.actual) && record.actual > 0) {
+          options.onCostRecorded?.(Math.round(record.actual * 100) / 100);
+        }
       },
       logger: options.log,
     });

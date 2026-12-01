@@ -17,7 +17,9 @@ function cleanEnv(userDataDir: string): Record<string, string> {
   // Some shells (including the CI harness) export this, which makes the
   // "electron" binary behave as plain Node instead of starting the app.
   delete env.ELECTRON_RUN_AS_NODE;
+  // userData only holds the bootstrap pointer now; the data root is separate.
   env.LOWEND_USER_DATA_DIR = userDataDir;
+  env.LOWEND_DATA_DIR = userDataDir;
   env.NODE_ENV = 'test';
   env.ELECTRON_DISABLE_SECURITY_WARNINGS = '1';
   return env;

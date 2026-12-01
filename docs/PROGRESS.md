@@ -552,6 +552,43 @@ format.
       streaming and the Models page; typecheck, ESLint, 699 unit/DOM tests, build, worker smoke and
       Playwright e2e are green
 
+## Data root rework (Step 12A v2) — **DONE, VERIFIED**
+
+- [x] Writable state now lives in a dedicated data root: `%LOCALAPPDATA%\Lowend AI Video` on Windows,
+      `~/.local/share/Lowend AI Video` elsewhere, `<app>/data` in portable mode, or `LOWEND_DATA_DIR`
+- [x] A pointer outside the data root (`userData/data-root.json`) remembers the chosen folder; only
+      `config`, `logs`, `cache` and `downloads` are created eagerly, all other folders are lazy
+- [x] `config/config.json` is schema version 2 with migrations, `config/usage.json` holds local-only
+      build/spend/download counters, and secrets remain encrypted in `config/secrets.json`
+- [x] The Storage panel shows every folder, cache cap/cleanup, counters, native folder open, and a
+      copy-verify-switch root move with SHA-256 verification for files up to 64 MiB; the old root is kept
+- [x] First run asks once where large files should live; a saved pointer, portable flag or env override
+      skips the question, and legacy `userData` state is moved once into the new layout
+- [x] Typecheck, ESLint, 728 unit/DOM tests, build, worker smoke and Playwright e2e are green
+
+## Step 12B v2: Process supervisor hardening — **DONE, VERIFIED**
+
+- [x] One `ProcessSupervisor` now starts every managed child: job worker, FFmpeg (render + probe),
+      whisper.cpp, Ollama and archive extraction; ComfyUI/Python kinds are ready for their launchers
+- [x] Executables must be absolute and exist before spawn; arguments are arrays, `shell` is never used,
+      and relative/PATH commands are refused with an actionable error
+- [x] Per-engine `cwd`, environment, free-port selection and health checks; an already-running service
+      on the expected port is reused only when its HTTP/port health check passes
+- [x] stdout/stderr go to per-engine rotating logs under `logs/engines` (stable names for transient
+      FFmpeg/whisper/extract jobs), and exit codes map to readable errors including missing-DLL crashes
+- [x] Restart policy uses capped exponential backoff and resets after a stable run; stop sends an IPC
+      goodbye where supported (otherwise SIGTERM), then force-kills after a timeout
+- [x] On Windows a small C# helper owns a kill-on-close Job Object, assigns every child, and exits with
+      the app (crash/force-quit safe); Ctrl+C/quit/signal paths stop the supervisor and close the job
+- [x] Engine status (state, pid, port, command, log file, last error) is exposed through IPC and shown
+      as top-bar status pills; a dead engine fails its job step cleanly and the existing bounded retry
+      runs it again after restart
+- [x] Tests: path with spaces, relative-path refusal, readable DLL error, free-port selection, reuse
+      only with a passing health check, busy/unhealthy port refusal, engine crash mid-job retry,
+      job-object kill-on-close, plus the existing restart/stop/worker tests
+- [x] Playwright kills the real Electron main with a running worker and confirms the worker PID is gone
+- [x] Typecheck, ESLint, 728 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
+
 ## Next
 
 - Step 12C: managed Python runtime; Step 12D: Electron security hardening

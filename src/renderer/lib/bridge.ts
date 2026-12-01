@@ -1,4 +1,5 @@
 import type { LowendApi } from '../../shared/types';
+import type { StorageApi } from '../../shared/paths';
 import { DEFAULT_LOOK } from '../../shared/look';
 
 /**
@@ -17,6 +18,7 @@ export function getApi(): LowendApi {
 
 const fallbackSettings = {
   version: 1 as const,
+  schemaVersion: 2,
   theme: 'dark' as const,
   language: 'en' as const,
   outputDir: 'Preview mode: no output folder',
@@ -31,6 +33,35 @@ const fallbackSettings = {
   whisper: { binPath: '', modelPath: '', language: 'en' },
   render: { aspect: '16:9' as const, fps: 30, crossfadeSec: 0.6, burnCaptions: true, ffmpegPath: '' },
   look: DEFAULT_LOOK,
+  storage: { cacheCapBytes: 2 * 1024 * 1024 * 1024 },
+};
+
+const fallbackStorage: StorageApi = {
+  snapshot: async () => ({
+    appRoot: 'preview',
+    dataRoot: 'preview',
+    defaultRoot: 'preview',
+    portable: false,
+    firstRun: false,
+    bootstrapPath: 'preview',
+    configPath: 'preview',
+    usagePath: 'preview',
+    dbPath: 'preview',
+    logsPath: 'preview',
+    folders: [],
+    totalBytes: 0,
+    cacheCapBytes: 2 * 1024 * 1024 * 1024,
+    usage: { builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 },
+    issues: ['Running outside Electron.'],
+  }),
+  chooseRoot: async () => ({ canceled: true }),
+  moveRoot: async () => ({ ok: false, error: 'Running outside Electron.' }),
+  open: async () => ({ ok: false }),
+  cleanCache: async () => ({ ok: false, freedBytes: 0, removedFiles: 0 }),
+  setCacheCap: async () => fallbackStorage.snapshot(),
+  readUsage: async () => ({ builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 }),
+  resetUsage: async () => ({ builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 }),
+  completeFirstRun: async () => ({ ok: false, error: 'Running outside Electron.' }),
 };
 
 const fallbackApi: LowendApi = {
@@ -94,6 +125,7 @@ const fallbackApi: LowendApi = {
     reportBrokenLink: async () => ({ ok: false }),
     onProgress: () => () => undefined,
   },
+  storage: fallbackStorage,
   ai: {
     estimate: async (action) => ({
       action,
@@ -360,27 +392,42 @@ const fallbackApi: LowendApi = {
 };
 
 function fallbackState() {
+  const preview = 'preview';
   return {
     settings: fallbackSettings,
     capabilities: {
       safeStorage: false,
       platform: 'browser',
-      userDataPath: 'preview',
-      dbPath: 'preview',
-      logsPath: 'preview',
-      defaultOutputDir: 'preview',
+      dataRootPath: preview,
+      appRootPath: preview,
+      portable: false,
+      defaultDataRoot: preview,
+      dbPath: preview,
+      logsPath: preview,
+      defaultOutputDir: preview,
       paths: {
-        dataDir: 'preview',
-        dbPath: 'preview',
-        settingsPath: 'preview',
-        secretsPath: 'preview',
-        logsPath: 'preview',
-        cacheDir: 'preview',
-        modelsDir: 'preview',
-        toolsDir: 'preview',
-        enginesDir: 'preview',
-        projectsDir: 'preview',
-        runtimeDir: 'preview',
+        appRoot: preview,
+        dataRoot: preview,
+        configDir: preview,
+        configPath: preview,
+        usagePath: preview,
+        dbPath: preview,
+        secretsPath: preview,
+        projectsDir: preview,
+        seasonsDir: preview,
+        libraryDir: preview,
+        assetsDir: preview,
+        examplesDir: preview,
+        modelsDir: preview,
+        enginesDir: preview,
+        toolsDir: preview,
+        workflowsDir: preview,
+        downloadsDir: preview,
+        cacheDir: preview,
+        logsDir: preview,
+        logsPath: preview,
+        batchesDir: preview,
+        shortsDir: preview,
       },
       versions: { app: '0.2.0', electron: '-', node: '-', chrome: '-', sqlite: '-' },
     },

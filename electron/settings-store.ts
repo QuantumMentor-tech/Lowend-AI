@@ -1,19 +1,28 @@
-// settings.json lives in userData. Writes are atomic (tmp file + rename) so a
-// crash mid-write cannot leave a truncated file behind.
+// config/config.json lives under the writable data root. Writes are atomic
+// (tmp file + rename) so a crash mid-write cannot leave a truncated file behind.
+// Reads run the schema migration, so a file from an older build upgrades in place.
 import fs from 'node:fs';
 import path from 'node:path';
-import { mergeSettings, normalizeSettings } from '../src/core/settings/schema';
+import { mergeSettings, migrateConfig, normalizeSettings } from '../src/core/settings/schema';
 import type { AppSettings } from '../src/shared/types';
+
+export interface LoadedSettings {
+  settings: AppSettings;
+  migratedFrom: number | null;
+  issues: string[];
+}
 
 export class SettingsStore {
   private state: AppSettings;
   private readonly file: string;
   private readonly defaultOutputDir: string;
+  private lastLoad: LoadedSettings;
 
   constructor(file: string, defaultOutputDir: string) {
     this.file = file;
     this.defaultOutputDir = defaultOutputDir;
     this.state = normalizeSettings(null, defaultOutputDir);
+    this.lastLoad = { settings: this.state, migratedFrom: null, issues: [] };
   }
 
   load(): AppSettings {
@@ -23,10 +32,22 @@ export class SettingsStore {
     } catch {
       raw = null;
     }
-    const next = normalizeSettings(raw, this.defaultOutputDir);
-    if (JSON.stringify(next) !== JSON.stringify(raw)) this.persist(next);
+    const migration = migrateConfig(raw);
+    const next = normalizeSettings(migration.raw, this.defaultOutputDir);
+    const changed = JSON.stringify(next) !== JSON.stringify(raw);
+    if (changed) this.persist(next);
     this.state = next;
+    this.lastLoad = {
+      settings: next,
+      migratedFrom: migration.migrated ? migration.from : null,
+      issues: migration.issues,
+    };
     return next;
+  }
+
+  /** What the last load found, for the Setup page. */
+  loadReport(): LoadedSettings {
+    return this.lastLoad;
   }
 
   get(): AppSettings {
@@ -38,6 +59,11 @@ export class SettingsStore {
     this.persist(next);
     this.state = next;
     return { ...next };
+  }
+
+  /** Path of the config file, so Setup and Storage can show it. */
+  filePath(): string {
+    return this.file;
   }
 
   private persist(state: AppSettings): void {

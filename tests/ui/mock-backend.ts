@@ -13,6 +13,7 @@ import type {
   EngineStatus,
 } from '../../src/shared/types';
 import type { ModelsApi, ModelsSnapshot } from '../../src/shared/models';
+import type { StorageSnapshot } from '../../src/shared/paths';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
 import type { CharacterStudioSnapshot } from '../../src/shared/characters';
 import { planVisuals } from '../../src/core/visuals/pacing';
@@ -32,6 +33,7 @@ import type { MyStyleInputShape } from '../../src/shared/types';
 
 export const BASE_SETTINGS: AppSettings = {
   version: 1,
+  schemaVersion: 2,
   theme: 'dark',
   language: 'en',
   outputDir: 'C:/out',
@@ -46,6 +48,7 @@ export const BASE_SETTINGS: AppSettings = {
   whisper: { binPath: 'C:/whisper/whisper-cli.exe', modelPath: 'C:/whisper/ggml-base.en.bin', language: 'en' },
   render: { aspect: '16:9', fps: 30, crossfadeSec: 0.6, burnCaptions: true, ffmpegPath: '' },
   look: DEFAULT_LOOK,
+  storage: { cacheCapBytes: 2 * 1024 * 1024 * 1024 },
 };
 
 export function mockModelsSnapshot(): ModelsSnapshot {
@@ -79,6 +82,42 @@ export function mockModelsSnapshot(): ModelsSnapshot {
     ollamaModelsPath: '',
     hfTokenConfigured: false,
     hardwareTier: 'cpu',
+    issues: [],
+  };
+}
+
+export function mockStorageSnapshot(): StorageSnapshot {
+  return {
+    appRoot: 'C:/Program Files/Lowend AI Video',
+    dataRoot: 'C:/data',
+    defaultRoot: 'C:/Users/test/AppData/Local/Lowend AI Video',
+    portable: false,
+    firstRun: false,
+    bootstrapPath: 'C:/Users/test/AppData/Roaming/Lowend AI Video/data-root.json',
+    configPath: 'C:/data/config/config.json',
+    usagePath: 'C:/data/config/usage.json',
+    dbPath: 'C:/data/config/lowend.db',
+    logsPath: 'C:/data/logs/app.log',
+    folders: [
+      { id: 'config', path: 'C:/data/config', exists: true, bytes: 4096, files: 4, cleanable: false },
+      { id: 'projects', path: 'C:/data/projects', exists: true, bytes: 0, files: 0, cleanable: false },
+      { id: 'seasons', path: 'C:/data/seasons', exists: false, bytes: 0, files: 0, cleanable: false },
+      { id: 'library', path: 'C:/data/library', exists: true, bytes: 0, files: 0, cleanable: false },
+      { id: 'assets', path: 'C:/data/assets', exists: true, bytes: 0, files: 0, cleanable: false },
+      { id: 'examples', path: 'C:/data/examples', exists: true, bytes: 0, files: 0, cleanable: false },
+      { id: 'models', path: 'C:/data/models', exists: true, bytes: 0, files: 0, cleanable: false },
+      { id: 'engines', path: 'C:/data/engines', exists: false, bytes: 0, files: 0, cleanable: false },
+      { id: 'tools', path: 'C:/data/tools', exists: false, bytes: 0, files: 0, cleanable: false },
+      { id: 'workflows', path: 'C:/data/workflows', exists: false, bytes: 0, files: 0, cleanable: false },
+      { id: 'downloads', path: 'C:/data/downloads', exists: true, bytes: 0, files: 0, cleanable: true },
+      { id: 'cache', path: 'C:/data/cache', exists: true, bytes: 1024, files: 3, cleanable: true },
+      { id: 'logs', path: 'C:/data/logs', exists: true, bytes: 512, files: 2, cleanable: true },
+      { id: 'batches', path: 'C:/data/batches', exists: false, bytes: 0, files: 0, cleanable: false },
+      { id: 'shorts', path: 'C:/data/shorts', exists: false, bytes: 0, files: 0, cleanable: false },
+    ],
+    totalBytes: 5632,
+    cacheCapBytes: 2 * 1024 * 1024 * 1024,
+    usage: { builds: 4, estimatedCostUsd: 1.23, downloads: 2, updatedAt: 1700000000000 },
     issues: [],
   };
 }
@@ -214,22 +253,36 @@ export function createBackend(options: BackendOptions = {}): Backend {
   const capabilities = {
     safeStorage: true,
     platform: 'win32',
-    userDataPath: 'C:/data',
-    dbPath: 'C:/data/lowend.db',
-    logsPath: 'C:/data/app.log',
+    dataRootPath: 'C:/data',
+    appRootPath: 'C:/Program Files/Lowend AI Video',
+    portable: false,
+    defaultDataRoot: 'C:/Users/test/AppData/Local/Lowend AI Video',
+    dbPath: 'C:/data/config/lowend.db',
+    logsPath: 'C:/data/logs/app.log',
     defaultOutputDir: 'C:/videos',
     paths: {
-      dataDir: 'C:/data/data',
-      dbPath: 'C:/data/data/lowend.db',
-      settingsPath: 'C:/data/data/settings.json',
-      secretsPath: 'C:/data/data/secrets.json',
-      logsPath: 'C:/data/logs/app.log',
-      cacheDir: 'C:/data/cache',
-      modelsDir: 'C:/data/models',
-      toolsDir: 'C:/data/tools',
-      enginesDir: 'C:/data/engines',
+      appRoot: 'C:/Program Files/Lowend AI Video',
+      dataRoot: 'C:/data',
+      configDir: 'C:/data/config',
+      configPath: 'C:/data/config/config.json',
+      usagePath: 'C:/data/config/usage.json',
+      dbPath: 'C:/data/config/lowend.db',
+      secretsPath: 'C:/data/config/secrets.json',
       projectsDir: 'C:/data/projects',
-      runtimeDir: 'C:/data/runtime',
+      seasonsDir: 'C:/data/seasons',
+      libraryDir: 'C:/data/library',
+      assetsDir: 'C:/data/assets',
+      examplesDir: 'C:/data/examples',
+      modelsDir: 'C:/data/models',
+      enginesDir: 'C:/data/engines',
+      toolsDir: 'C:/data/tools',
+      workflowsDir: 'C:/data/workflows',
+      downloadsDir: 'C:/data/downloads',
+      cacheDir: 'C:/data/cache',
+      logsDir: 'C:/data/logs',
+      logsPath: 'C:/data/logs/app.log',
+      batchesDir: 'C:/data/batches',
+      shortsDir: 'C:/data/shorts',
     },
     versions: { app: '0.2.0', electron: '45.0.0', node: '24.0.0', chrome: '156', sqlite: '3.53.0' },
   };
@@ -728,6 +781,17 @@ export function createBackend(options: BackendOptions = {}): Backend {
         running: false,
         updatedAt: 0,
       })),
+    },
+    storage: {
+      snapshot: vi.fn(async () => mockStorageSnapshot()),
+      chooseRoot: vi.fn(async () => ({ canceled: false, path: 'D:/Lowend data' })),
+      moveRoot: vi.fn(async () => ({ ok: true, restartRequired: true, copiedFiles: 12, copiedBytes: 2048, verified: true })),
+      open: vi.fn(async () => ({ ok: true })),
+      cleanCache: vi.fn(async () => ({ ok: true, freedBytes: 1024, removedFiles: 3 })),
+      setCacheCap: vi.fn(async () => mockStorageSnapshot()),
+      readUsage: vi.fn(async () => ({ builds: 4, estimatedCostUsd: 1.23, downloads: 2, updatedAt: 1700000000000 })),
+      resetUsage: vi.fn(async () => ({ builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 })),
+      completeFirstRun: vi.fn(async () => ({ ok: true, dataRoot: 'C:/data' })),
     },
   };
 

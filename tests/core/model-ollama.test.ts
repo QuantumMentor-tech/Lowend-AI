@@ -18,6 +18,9 @@ function deps(fetch: (url: string, init?: RequestInit) => Promise<Response>, spa
     fetch,
     supervisor: new ProcessSupervisor(),
     spawnProcess,
+    executable: () => process.execPath,
+    port: 0,
+    healthUrl: 'http://127.0.0.1:9/api/version',
     now: Date.now,
   };
 }
@@ -25,11 +28,14 @@ function deps(fetch: (url: string, init?: RequestInit) => Promise<Response>, spa
 const fakeSpawn: SpawnLike = () => Object.assign(new EventEmitter(), { kill: vi.fn(), connected: false }) as never;
 
 describe('Ollama integration', () => {
-  it('starts the server with OLLAMA_MODELS set to the chosen folder', () => {
+  it('starts the server with OLLAMA_MODELS set to the chosen folder', async () => {
     const spawn = vi.fn(fakeSpawn);
     const result = startOllama(deps(async () => response(''), spawn), 'C:/models/ollama');
     expect(result.ok).toBe(true);
-    expect(spawn).toHaveBeenCalledWith('ollama', ['serve'], expect.objectContaining({
+    for (let i = 0; i < 100 && spawn.mock.calls.length === 0; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(spawn).toHaveBeenCalledWith(process.execPath, ['serve'], expect.objectContaining({
       env: expect.objectContaining({ OLLAMA_MODELS: 'C:/models/ollama' }),
     }));
   });

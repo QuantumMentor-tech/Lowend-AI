@@ -115,6 +115,15 @@ export const CH = {
   modelsConfigurePaths: 'models:configure-paths',
   modelsReportBroken: 'models:report-broken',
   modelsProgress: 'models:progress',
+  storageSnapshot: 'storage:snapshot',
+  storageChooseRoot: 'storage:choose-root',
+  storageMoveRoot: 'storage:move-root',
+  storageOpen: 'storage:open',
+  storageCleanCache: 'storage:clean-cache',
+  storageSetCacheCap: 'storage:set-cache-cap',
+  storageReadUsage: 'storage:read-usage',
+  storageResetUsage: 'storage:reset-usage',
+  storageCompleteFirstRun: 'storage:complete-first-run',
 } as const;
 
 export type Channel = (typeof CH)[keyof typeof CH];

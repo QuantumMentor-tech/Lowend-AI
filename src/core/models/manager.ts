@@ -26,6 +26,8 @@ export interface ModelManagerDeps {
   fetch(url: string, init?: RequestInit): Promise<Response>;
   supervisor: ProcessSupervisor;
   spawnProcess: OllamaDeps['spawnProcess'];
+  ollamaExecutable(): string | null;
+  logDir?: string;
   hardwareTier: HardwareTier;
   ramGb: number | null;
   hooks: Pick<DownloadHooks, 'now' | 'sleep' | 'diskFree' | 'onProgress'>;
@@ -105,6 +107,8 @@ export class ModelManager {
       fetch: this.deps.fetch,
       supervisor: this.deps.supervisor,
       spawnProcess: this.deps.spawnProcess,
+      executable: this.deps.ollamaExecutable,
+      logDir: this.deps.logDir,
       now: this.deps.hooks.now,
     };
   }
@@ -196,6 +200,7 @@ export class ModelManager {
           const extracted = await extractArchive(
             path.join(this.targetDir(item.group, file), file.filename),
             this.targetDir(item.group, file),
+            { supervisor: this.deps.supervisor, logDir: this.deps.logDir },
           );
           if (!extracted.ok) throw new Error(extracted.error ?? 'Extraction failed.');
         }

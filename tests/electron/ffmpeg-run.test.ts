@@ -22,7 +22,7 @@ describe('runFfmpeg', () => {
     const child = fakeChild();
     const lines: string[] = [];
     const running = runFfmpeg(
-      'ffmpeg',
+      process.execPath,
       ['-version'],
       { cwd: '', onLine: (line) => lines.push(line) },
       supervisor,
@@ -42,7 +42,7 @@ describe('runFfmpeg', () => {
     const child = fakeChild();
     const controller = new AbortController();
     const running = runFfmpeg(
-      'ffmpeg',
+      process.execPath,
       [],
       { cwd: '', onLine: () => undefined, signal: controller.signal },
       supervisor,

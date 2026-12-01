@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BRIDGE_NAME } from '../src/shared/api-name';
 import { CH } from '../src/shared/channels';
 import type { ModelsApi } from '../src/shared/models';
+import type { DataFolderId, StorageApi } from '../src/shared/paths';
 import type {
   AiResult,
   AppSettings,
@@ -149,6 +150,19 @@ const api: LowendApi = {
       ipcRenderer.on(CH.modelsProgress, handler);
       return () => ipcRenderer.removeListener(CH.modelsProgress, handler);
     },
+  },
+  storage: {
+    snapshot: () => ipcRenderer.invoke(CH.storageSnapshot) as ReturnType<StorageApi['snapshot']>,
+    chooseRoot: () => ipcRenderer.invoke(CH.storageChooseRoot) as ReturnType<StorageApi['chooseRoot']>,
+    moveRoot: (target: string) => ipcRenderer.invoke(CH.storageMoveRoot, target) as ReturnType<StorageApi['moveRoot']>,
+    open: (folder: DataFolderId) => ipcRenderer.invoke(CH.storageOpen, folder) as ReturnType<StorageApi['open']>,
+    cleanCache: () => ipcRenderer.invoke(CH.storageCleanCache) as ReturnType<StorageApi['cleanCache']>,
+    setCacheCap: (bytes: number) =>
+      ipcRenderer.invoke(CH.storageSetCacheCap, bytes) as ReturnType<StorageApi['setCacheCap']>,
+    readUsage: () => ipcRenderer.invoke(CH.storageReadUsage) as ReturnType<StorageApi['readUsage']>,
+    resetUsage: () => ipcRenderer.invoke(CH.storageResetUsage) as ReturnType<StorageApi['resetUsage']>,
+    completeFirstRun: (root: string | null) =>
+      ipcRenderer.invoke(CH.storageCompleteFirstRun, root) as ReturnType<StorageApi['completeFirstRun']>,
   },
   ai: {
     estimate: (action: AiAction, input: unknown) =>

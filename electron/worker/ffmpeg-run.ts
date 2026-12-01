@@ -2,9 +2,11 @@
 // on stdout via -progress pipe:1), and an AbortSignal kills the process so a
 // Stop button really stops the render.
 import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { FfmpegRun } from '../../src/core/render/ffmpeg';
 import type { RunOptions } from '../../src/core/render/service';
-import { ProcessSupervisor } from '../../src/core/process/supervisor';
+import { ProcessSupervisor, isAbsoluteExecutable } from '../../src/core/process/supervisor';
 
 interface RunResult {
   code: number;
@@ -27,6 +29,12 @@ export function runFfmpeg(
   supervisor?: ProcessSupervisor,
   spawnChild: (file: string, args: string[], opts: Record<string, unknown>) => ChildProcess = spawn,
 ): Promise<RunResult> {
+  if (!isAbsoluteExecutable(file)) {
+    return Promise.reject(new Error(`Refusing to run FFmpeg: executable path must be absolute (${file}).`));
+  }
+  if (!fs.existsSync(file)) {
+    return Promise.reject(new Error(`FFmpeg was not found at ${file}.`));
+  }
   return new Promise((resolve, reject) => {
     const attach = (child: ChildProcess) => {
     let stdout = '';
@@ -94,6 +102,10 @@ export function runFfmpeg(
         kind: 'ffmpeg',
         label: 'FFmpeg',
         transient: true,
+        logName: 'ffmpeg',
+        command: file,
+        args,
+        cwd: options.cwd || undefined,
         spawn: () => spawnChild(file, args, { cwd: options.cwd, windowsHide: true }),
         onChild: attach,
       });
@@ -104,7 +116,10 @@ export function runFfmpeg(
 }
 
 /** Non-streaming probe used for -version and -encoders. */
-export function probeFfmpeg(file: string, args: string[]): Promise<RunResult> {
+export function probeFfmpeg(file: string, args: string[], supervisor?: ProcessSupervisor): Promise<RunResult> {
+  if (supervisor) {
+    return runFfmpeg(file, args, { cwd: path.dirname(file), onLine: () => undefined }, supervisor);
+  }
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { windowsHide: true });
     let stdout = '';
