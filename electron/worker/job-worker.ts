@@ -54,8 +54,16 @@ import { probeFfmpeg, runFfmpeg } from './ffmpeg-run';
 import type { Catalog } from '../../src/shared/providers';
 import type { MainToWorker, WorkerToMain } from '../../src/shared/worker-protocol';
 
+interface ParentPort {
+  postMessage(message: unknown): void;
+  on(event: 'message', listener: (event: { data: unknown }) => void): void;
+}
+
+const parentPort = (process as unknown as { parentPort?: ParentPort }).parentPort;
+
 function send(message: WorkerToMain): void {
-  if (process.send) process.send(message);
+  if (parentPort) parentPort.postMessage(message);
+  else if (process.send) process.send(message);
 }
 
 function text(err: unknown): string {
@@ -542,9 +550,15 @@ async function handle(message: MainToWorker): Promise<void> {
   }
 }
 
-process.on('message', (raw) => {
-  void handle(raw as MainToWorker);
-});
+if (parentPort) {
+  parentPort.on('message', (event) => {
+    void handle(event.data as MainToWorker);
+  });
+} else {
+  process.on('message', (raw) => {
+    void handle(raw as MainToWorker);
+  });
+}
 
 process.on('disconnect', () => {
   void shutdown();

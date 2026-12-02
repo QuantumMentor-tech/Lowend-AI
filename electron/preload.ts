@@ -87,6 +87,12 @@ const api: LowendApi = {
     chooseOutputDir: () =>
       ipcRenderer.invoke(CH.settingsChooseOutputDir) as Promise<{ canceled: boolean; outputDir?: string }>,
     openOutputDir: () => ipcRenderer.invoke(CH.settingsOpenOutputDir) as Promise<{ ok: boolean }>,
+    chooseWhisperFile: (kind: 'bin' | 'model') =>
+      ipcRenderer.invoke(kind === 'bin' ? CH.settingsChooseWhisperBin : CH.settingsChooseWhisperModel) as Promise<{
+        ok: boolean;
+        path?: string;
+        error?: string;
+      }>,
     onChange: (listener: (state: SettingsState) => void) => {
       const handler = (_event: IpcRendererEvent, state: SettingsState) => listener(state);
       ipcRenderer.on(CH.settingsChanged, handler);
@@ -133,6 +139,8 @@ const api: LowendApi = {
     setOllamaModelsPath: (folder) =>
       ipcRenderer.invoke(CH.modelsSetOllamaPath, folder) as ReturnType<ModelsApi['setOllamaModelsPath']>,
     setComfyUiPath: (folder) => ipcRenderer.invoke(CH.modelsSetComfyPath, folder) as ReturnType<ModelsApi['setComfyUiPath']>,
+    repairPython: (engine: string) =>
+      ipcRenderer.invoke(CH.modelsRepairPython, engine) as ReturnType<ModelsApi['repairPython']>,
     startOllama: () => ipcRenderer.invoke(CH.modelsStartOllama) as ReturnType<ModelsApi['startOllama']>,
     download: (id: string) => ipcRenderer.invoke(CH.modelsDownload, id) as ReturnType<ModelsApi['download']>,
     pause: (id: string) => ipcRenderer.invoke(CH.modelsPause, id) as ReturnType<ModelsApi['pause']>,

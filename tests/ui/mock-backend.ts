@@ -83,6 +83,14 @@ export function mockModelsSnapshot(): ModelsSnapshot {
     hfTokenConfigured: false,
     hardwareTier: 'cpu',
     issues: [],
+    python: {
+      version: '3.12.10',
+      installed: false,
+      runtimePath: 'C:/data/engines/python/runtime/3.12.10-x64',
+      wheelCachePath: 'C:/data/engines/python/wheel-cache',
+      gpu: { detected: false, supported: false, backend: 'cpu' },
+      environments: [],
+    },
   };
 }
 
@@ -305,6 +313,12 @@ export function createBackend(options: BackendOptions = {}): Backend {
         return { canceled: false, outputDir: 'D:/chosen' };
       },
       openOutputDir: async () => ({ ok: true }),
+      chooseWhisperFile: async (kind: 'bin' | 'model') => {
+        const path = kind === 'bin' ? 'C:/whisper/whisper-cli.exe' : 'C:/whisper/ggml-base.en.bin';
+        settings.whisper = { ...settings.whisper, [kind === 'bin' ? 'binPath' : 'modelPath']: path };
+        emitSettings();
+        return { ok: true, path };
+      },
       onChange: (listener) => {
         settingListeners.add(listener);
         return () => {
@@ -371,6 +385,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
       clearHfToken: async () => ({ ok: true }),
       configureComfyPaths: async () => ({ ok: true, warning: 'Restart ComfyUI.' }),
       reportBrokenLink: async () => ({ ok: true }),
+      repairPython: vi.fn(async () => ({ ok: true })),
       onProgress: () => () => undefined,
     } satisfies ModelsApi,
     ai: {

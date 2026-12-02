@@ -12,6 +12,10 @@ describe('model catalog', () => {
     expect(result.issues).toEqual([]);
     expect(result.catalog.items.length).toBeGreaterThan(10);
     expect(result.catalog.items.find((item) => item.id === 'ollama_qwen25vl_7b')?.tier).toBe('gpu8');
+    const chatterbox = result.catalog.items.find((item) => item.id === 'chatterbox_voice');
+    expect(chatterbox?.installType).toBe('files_plus_python_package');
+    expect(chatterbox?.python?.engine).toBe('chatterbox');
+    expect(chatterbox?.python?.requirements.cu124).toContain('requirements-cu124.txt');
     expect(normalizeTier('gpu8_or_16gb_ram')).toBe('gpu8');
     expect(normalizeTier('cpu')).toBe('cpu');
   });

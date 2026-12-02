@@ -408,28 +408,38 @@ export default function VoiceStudioPage({
           <CardTitle>{t('voice.captions')}</CardTitle>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('voice.captionsHint')}</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <label className={LABEL}>
+            <div className={LABEL}>
               {t('voice.whisperBin')}
-              <input
-                type="text"
-                data-testid="whisper-bin"
-                className={FIELD}
-                value={whisper.binPath}
-                placeholder="C:\\tools\\whisper\\whisper-cli.exe"
-                onChange={(e) => void controller.update({ whisper: { ...whisper, binPath: e.target.value } })}
-              />
-            </label>
-            <label className={LABEL}>
+              <div className="mt-1 flex gap-2">
+                <input
+                  type="text"
+                  data-testid="whisper-bin"
+                  className={FIELD}
+                  value={whisper.binPath}
+                  placeholder="C:\\tools\\whisper\\whisper-cli.exe"
+                  readOnly
+                />
+                <Button variant="ghost" onClick={() => void getApi().settings.chooseWhisperFile('bin')}>
+                  {t('voice.browse')}
+                </Button>
+              </div>
+            </div>
+            <div className={LABEL}>
               {t('voice.whisperModel')}
-              <input
-                type="text"
-                data-testid="whisper-model"
-                className={FIELD}
-                value={whisper.modelPath}
-                placeholder="C:\\tools\\whisper\\ggml-base.en.bin"
-                onChange={(e) => void controller.update({ whisper: { ...whisper, modelPath: e.target.value } })}
-              />
-            </label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  type="text"
+                  data-testid="whisper-model"
+                  className={FIELD}
+                  value={whisper.modelPath}
+                  placeholder="C:\\tools\\whisper\\ggml-base.en.bin"
+                  readOnly
+                />
+                <Button variant="ghost" onClick={() => void getApi().settings.chooseWhisperFile('model')}>
+                  {t('voice.browse')}
+                </Button>
+              </div>
+            </div>
           </div>
         </Card>
 

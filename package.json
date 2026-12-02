@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "description": "Script-to-video desktop app for users without a strong GPU",
+  "author": "Lowend AI",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "engines": {
@@ -24,14 +25,21 @@
     "test:e2e": "npm run build && playwright test",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build",
     "test:worker": "npm run build:electron && node scripts/worker-smoke.mjs",
-    "run": "electron ."
+    "run": "electron .",
+    "package": "node scripts/package.mjs",
+    "audit:prod": "npm audit --omit=dev --audit-level=high",
+    "licenses": "license-checker --production --summary",
+    "sbom": "cyclonedx-npm --output-file sbom.json"
   },
   "dependencies": {
     "msedge-tts": "^2.1.1",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cyclonedx/cyclonedx-npm": "^3.0.0",
+    "@electron/fuses": "^2.1.3",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
@@ -44,6 +52,7 @@
     "@types/react-test-renderer": "^18.3.1",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "^45.3.2",
+    "electron-builder": "^26.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
@@ -51,6 +60,7 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^17.14.0",
     "jsdom": "^26.1.0",
+    "license-checker": "^25.0.1",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",

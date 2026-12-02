@@ -264,7 +264,16 @@
         { "filename": "tokenizer.json", "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/tokenizer.json", "destSub": "chatterbox" }
       ],
       "notes": "Runs through a Python package (chatterbox-tts) that needs a Python + PyTorch runtime, so ship it as an optional add-on, not part of the core install. The repo is public (not gated).",
-      "source": "huggingface.co/ResembleAI/chatterbox"
+      "source": "huggingface.co/ResembleAI/chatterbox",
+      "python": {
+        "engine": "chatterbox",
+        "label": "Chatterbox voices",
+        "requirements": {
+          "cpu": "chatterbox/requirements-cpu.txt",
+          "cu124": "chatterbox/requirements-cu124.txt"
+        },
+        "packages": ["chatterbox-tts==0.1.7", "torch", "torchaudio"]
+      }
     }
   ]
 }

@@ -44,4 +44,44 @@ describe('model manager page', () => {
     render(<ModelsPage />);
     expect(await screen.findByText('catalog: bad item')).toBeTruthy();
   });
+
+  it('shows private Python environments and repairs them', async () => {
+    const backend = installBackend();
+    const snapshot = mockModelsSnapshot();
+    snapshot.catalog.items.push({
+      id: 'chatterbox_voice',
+      name: 'Voice: Chatterbox',
+      group: 'voice',
+      tier: 'cpu',
+      installType: 'files_plus_python_package',
+      files: [{ filename: 've.safetensors', url: 'https://example.test/ve.safetensors' }],
+      python: {
+        engine: 'chatterbox',
+        label: 'Chatterbox voices',
+        requirements: { cpu: 'chatterbox/requirements-cpu.txt', cu124: 'chatterbox/requirements-cu124.txt' },
+        packages: ['chatterbox-tts==0.1.7'],
+      },
+    });
+    snapshot.python.environments = [
+      {
+        engine: 'chatterbox',
+        label: 'Chatterbox voices',
+        state: 'ready',
+        path: 'C:/data/engines/python/envs/chatterbox',
+        pythonVersion: '3.12.10',
+        torchBackend: 'cpu',
+        packages: ['chatterbox-tts 0.1.7'],
+        log: ['ready'],
+      },
+    ];
+    backend.api.models.snapshot = async () => snapshot;
+    backend.api.models.repairPython = vi.fn(async () => ({ ok: true }));
+    render(<ModelsPage />);
+    const user = userEvent.setup();
+    expect(await screen.findByText('Voice: Chatterbox')).toBeTruthy();
+    expect(screen.getByText(/Python environment: ready/)).toBeTruthy();
+    const repair = screen.getAllByRole('button', { name: 'Repair environment' });
+    await user.click(repair[0]);
+    await waitFor(() => expect(backend.api.models.repairPython).toHaveBeenCalledWith('chatterbox'));
+  });
 });

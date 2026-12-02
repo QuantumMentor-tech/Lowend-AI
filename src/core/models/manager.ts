@@ -16,6 +16,7 @@ import { pullOllamaModel, startOllama, type OllamaDeps } from './ollama';
 import { ModelSettingsStore } from './settings';
 import { extractArchive } from './extract';
 import type { ProcessSupervisor } from '../process/supervisor';
+import type { PythonInstaller } from '../python/installer';
 
 export interface ModelManagerDeps {
   catalogPath: string;
@@ -27,6 +28,7 @@ export interface ModelManagerDeps {
   supervisor: ProcessSupervisor;
   spawnProcess: OllamaDeps['spawnProcess'];
   ollamaExecutable(): string | null;
+  pythonInstaller: PythonInstaller;
   logDir?: string;
   hardwareTier: HardwareTier;
   ramGb: number | null;
@@ -60,7 +62,14 @@ export class ModelManager {
       hfTokenConfigured: settings.hfTokenConfigured,
       hardwareTier: this.deps.hardwareTier,
       issues: [...this.issues],
+      python: this.deps.pythonInstaller.status(this.pythonSpecs()),
     };
+  }
+
+  private pythonSpecs() {
+    return this.catalog.items
+      .map((item) => item.python)
+      .filter((spec): spec is NonNullable<typeof spec> => Boolean(spec));
   }
 
   onProgress(listener: (progress: ModelProgress[]) => void): () => void {
@@ -205,7 +214,27 @@ export class ModelManager {
           if (!extracted.ok) throw new Error(extracted.error ?? 'Extraction failed.');
         }
       }
+      if (item.installType === 'files_plus_python_package') {
+        if (!item.python) throw new Error('This model needs a Python environment, but its catalog entry has no python spec.');
+        progress.status = 'verifying';
+        progress.stage = 'Preparing Python environment';
+        this.emit();
+        const result = await this.deps.pythonInstaller.install(item.python, controller.signal, (event) => {
+          if (event.stage) progress.stage = event.stage;
+          if (event.log) {
+            progress.log = [...(progress.log ?? []), event.log].slice(-240);
+          }
+          if (event.percent !== undefined) {
+            progress.percent = Math.round(event.percent);
+          }
+          if (event.error) progress.error = event.error;
+          mergeProgress(progress);
+          this.emit();
+        });
+        if (!result.ok) throw new Error(result.error ?? 'Python environment install failed.');
+      }
       progress.status = 'installed';
+      progress.stage = 'Ready';
       this.emit();
       return { ok: true };
     } catch (error) {
@@ -256,6 +285,49 @@ export class ModelManager {
     this.paused.delete(id);
     this.pauseWaiters.get(id)?.();
     return { ok: true };
+  }
+
+  async repairPython(engine: string): Promise<{ ok: boolean; error?: string }> {
+    const item = this.catalog.items.find((entry) => entry.python?.engine === engine);
+    if (!item?.python) return { ok: false, error: `Unknown Python engine: ${engine}` };
+    if (this.controllers.has(item.id)) return { ok: false, error: 'Already running.' };
+    const controller = new AbortController();
+    this.controllers.set(item.id, controller);
+    const progress = makeProgress(item.id, item.files);
+    progress.status = 'verifying';
+    progress.stage = 'Repairing Python environment';
+    this.progress.set(item.id, progress);
+    this.emit();
+    try {
+      const result = await this.deps.pythonInstaller.repair(item.python, controller.signal, (event) => {
+        if (event.stage) progress.stage = event.stage;
+        if (event.log) progress.log = [...(progress.log ?? []), event.log].slice(-240);
+        if (event.error) progress.error = event.error;
+        this.emit();
+      });
+      if (!result.ok) {
+        progress.status = controller.signal.aborted ? 'canceled' : 'failed';
+        progress.error = result.error;
+        this.emit();
+        return result;
+      }
+      progress.status = 'installed';
+      progress.stage = 'Ready';
+      progress.files.forEach((file) => {
+        file.status = 'installed';
+        file.percent = 100;
+      });
+      mergeProgress(progress);
+      this.emit();
+      return { ok: true };
+    } catch (error) {
+      progress.status = controller.signal.aborted ? 'canceled' : 'failed';
+      progress.error = error instanceof Error ? error.message : String(error);
+      this.emit();
+      return { ok: false, error: progress.error };
+    } finally {
+      this.controllers.delete(item.id);
+    }
   }
 
   async reportBrokenLink(url: string): Promise<void> {

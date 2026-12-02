@@ -1,9 +1,10 @@
-// Electron main process: window lifecycle, IPC, settings, secret storage and
+﻿// Electron main process: window lifecycle, IPC, settings, secret storage and
 // the supervisor for the job worker process. The renderer never touches the
 // database, the filesystem or an API key directly.
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeImage, safeStorage, session, shell } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { existsSync, promises as fsp } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -18,6 +19,7 @@ import { EntityStore } from '../src/core/characters/store';
 import { CharacterService } from '../src/core/characters/service';
 import { planVisuals } from '../src/core/visuals/pacing';
 import { RenderStore } from '../src/core/render/store';
+import { renderOutputDir } from '../src/core/render/build';
 import { createFfmpegToolchain } from '../src/core/render/ffmpeg';
 import { probeFfmpeg } from './worker/ffmpeg-run';
 import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
@@ -40,6 +42,9 @@ import { migrateLegacyLayout } from '../src/core/paths/layout';
 import type { DataFolderId } from '../src/shared/paths';
 import { ProcessSupervisor } from '../src/core/process/supervisor';
 import { createWindowsJobObject, type WindowsJobObject } from '../src/core/process/job-object';
+import { PythonInstaller } from '../src/core/python/installer';
+import { PathPolicy } from '../src/core/security/path-policy';
+import { configureIpcGuard, handleIpc } from './ipc-guard';
 import { ModelManager } from '../src/core/models/manager';
 import { ModelSettingsStore } from '../src/core/models/settings';
 import type { HardwareTier, ModelGroup } from '../src/shared/models';
@@ -48,6 +53,7 @@ import { SettingsStore } from './settings-store';
 import { JobWorkerHost, type WorkerStatus } from './worker-host';
 import { AiService } from './ai-service';
 import { ProviderAggregateError, ProviderError } from '../src/core/providers/errors';
+import { redactSecrets } from '../src/core/logging/redact';
 import type {
   AiAction,
   HookDoctorInput,
@@ -85,6 +91,49 @@ import { musicLibraryDeps, musicRoots } from './music-library';
 import { referenceDir, resolveLookFor } from './look-resolve';
 import { sampleFrameColor, thumbnailDataUrl } from './look-frames';
 
+const ALLOWED_EXTERNAL_HOSTS = [
+  'kilo.ai',
+  'github.com',
+  'huggingface.co',
+  'python.org',
+  'pypi.org',
+  'download.pytorch.org',
+  'openai.com',
+  'replicate.com',
+  'elevenlabs.io',
+  'deepseek.com',
+] as const;
+
+function isAllowedExternalUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') return false;
+    const host = url.hostname.toLowerCase();
+    return ALLOWED_EXTERNAL_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+  } catch {
+    return false;
+  }
+}
+
+function csp(dev: boolean): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    dev
+      ? "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"
+      : "connect-src 'self'",
+    "object-src 'none'",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+}
+
 // Tests point this at a throwaway folder so they never touch real user data.
 const userDataOverride = process.env.LOWEND_USER_DATA_DIR;
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride));
@@ -93,6 +142,7 @@ let paths: AppPaths;
 let logger: Logger;
 let settings: SettingsStore;
 let secrets: SecretStore;
+let pathPolicy: PathPolicy;
 let readDb: Db | null = null;
 let jobStore: JobStore;
 let sceneAudioStore: SceneAudioStore;
@@ -213,7 +263,25 @@ function broadcast(channel: string, payload: unknown): void {
   }
 }
 
+let sessionSecurityInstalled = false;
+
+function installSessionSecurity(): void {
+  if (sessionSecurityInstalled) return;
+  sessionSecurityInstalled = true;
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp(!app.isPackaged)],
+      },
+    });
+  });
+}
+
 function createWindow(): void {
+  installSessionSecurity();
   const win = new BrowserWindow({
     width: 1320,
     height: 860,
@@ -226,8 +294,15 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
       sandbox: true,
-      devTools: true,
+      webviewTag: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      experimentalFeatures: false,
+      safeDialogs: true,
+      devTools: !app.isPackaged,
     },
   });
   mainWindow = win;
@@ -237,8 +312,32 @@ function createWindow(): void {
     if (mainWindow === win) mainWindow = null;
   });
 
+  const appUrl = process.env.VITE_DEV_SERVER_URL;
+  const rendererFile = pathToFileURL(path.join(__dirname, '..', 'dist', 'renderer', 'index.html')).href;
+  const allowedNavigation = (url: string): boolean => {
+    try {
+      if (appUrl) return new URL(url).origin === new URL(appUrl).origin;
+      return url === rendererFile || url.startsWith(`${rendererFile}#`);
+    } catch {
+      return false;
+    }
+  };
+  const blockExternal = (url: string): void => {
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url);
+  };
+  win.webContents.on('will-navigate', (event, url) => {
+    if (allowedNavigation(url)) return;
+    event.preventDefault();
+    blockExternal(url);
+  });
+  win.webContents.on('will-redirect', (event, url) => {
+    if (allowedNavigation(url)) return;
+    event.preventDefault();
+    blockExternal(url);
+  });
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url)) void shell.openExternal(url);
+    blockExternal(url);
     return { action: 'deny' };
   });
 
@@ -251,10 +350,10 @@ function createWindow(): void {
 }
 
 function registerIpc(): void {
-  ipcMain.handle(CH.appInfo, () => buildSettingsState());
-  ipcMain.handle(CH.settingsGet, () => buildSettingsState());
+  handleIpc(CH.appInfo, () => buildSettingsState());
+  handleIpc(CH.settingsGet, () => buildSettingsState());
 
-  ipcMain.handle(CH.settingsUpdate, (_event, patch: Partial<AppSettings>) => {
+  handleIpc(CH.settingsUpdate, (_event, patch: Partial<AppSettings>) => {
     const next = settings.update(patch);
     logger.info('settings updated', { theme: next.theme, language: next.language });
     const state = buildSettingsState();
@@ -263,7 +362,7 @@ function registerIpc(): void {
     return state;
   });
 
-  ipcMain.handle(CH.settingsChooseOutputDir, async () => {
+  handleIpc(CH.settingsChooseOutputDir, async () => {
     if (!mainWindow) return { canceled: true };
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Choose output folder',
@@ -272,13 +371,14 @@ function registerIpc(): void {
     });
     if (result.canceled || !result.filePaths[0]) return { canceled: true };
     const outputDir = result.filePaths[0];
+    pathPolicy.addRoot(outputDir);
     settings.update({ outputDir });
     broadcast(CH.settingsChanged, buildSettingsState());
     return { canceled: false, outputDir };
   });
 
-  ipcMain.handle(CH.settingsOpenOutputDir, async () => {
-    const dir = settings.get().outputDir;
+  handleIpc(CH.settingsOpenOutputDir, async () => {
+    const dir = pathPolicy.assertAllowed(settings.get().outputDir, { label: 'output folder', kind: 'dir' });
     const error = await shell.openPath(dir);
     if (error) {
       logger.warn(`could not open output dir: ${error}`);
@@ -287,10 +387,39 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle(CH.keysProviders, () => PROVIDERS);
-  ipcMain.handle(CH.keysList, () => secrets.list(PROVIDERS));
+  for (const [channel, kind] of [
+    [CH.settingsChooseWhisperBin, 'bin'],
+    [CH.settingsChooseWhisperModel, 'model'],
+  ] as const) {
+    handleIpc(channel, async () => {
+      if (!mainWindow) return { ok: false, error: 'No window.' };
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: kind === 'bin' ? 'Choose whisper.cpp executable' : 'Choose whisper.cpp model',
+        properties: ['openFile'],
+        filters:
+          kind === 'bin'
+            ? [{ name: 'Executable', extensions: ['exe'] }]
+            : [{ name: 'Whisper model', extensions: ['bin', 'gguf'] }],
+      });
+      if (result.canceled || !result.filePaths[0]) return { ok: false, error: 'Canceled.' };
+      const file = pathPolicy.assertAllowed(result.filePaths[0], { label: 'Whisper file', kind: 'file' });
+      pathPolicy.addFile(file);
+      const whisper = settings.get().whisper;
+      settings.update(
+        kind === 'bin'
+          ? { whisper: { ...whisper, binPath: file } }
+          : { whisper: { ...whisper, modelPath: file } },
+      );
+      broadcast(CH.settingsChanged, buildSettingsState());
+      pushWorkerConfig();
+      return { ok: true, path: file };
+    });
+  }
 
-  ipcMain.handle(CH.keysSet, (_event, payload: { provider?: string; key?: string }) => {
+  handleIpc(CH.keysProviders, () => PROVIDERS);
+  handleIpc(CH.keysList, () => secrets.list(PROVIDERS));
+
+  handleIpc(CH.keysSet, (_event, payload: { provider?: string; key?: string }) => {
     const provider = String(payload?.provider ?? '');
     const key = String(payload?.key ?? '');
     if (!PROVIDERS.some((p) => p.id === provider)) return { ok: false, error: 'invalid-key' as const };
@@ -302,16 +431,16 @@ function registerIpc(): void {
     return result;
   });
 
-  ipcMain.handle(CH.keysClear, (_event, provider: string) => {
+  handleIpc(CH.keysClear, (_event, provider: string) => {
     secrets.remove(String(provider));
     logger.info(`api key cleared for ${String(provider)}`);
     pushWorkerKeys();
     return { ok: true };
   });
 
-  ipcMain.handle(CH.keysTest, (_event, provider: string) => secrets.test(String(provider)));
+  handleIpc(CH.keysTest, (_event, provider: string) => secrets.test(String(provider)));
 
-  ipcMain.handle(CH.jobsStart, (_event, input: JobStartInput) => {
+  handleIpc(CH.jobsStart, (_event, input: JobStartInput) => {
     const kind = String(input?.kind ?? '');
     if (!getDefinition(kind)) throw new Error(`unknown job kind: ${kind}`);
     const params = input?.params && typeof input.params === 'object' ? input.params : {};
@@ -321,29 +450,29 @@ function registerIpc(): void {
     return { jobId };
   });
 
-  ipcMain.handle(CH.jobsPause, (_event, jobId: string) => {
+  handleIpc(CH.jobsPause, (_event, jobId: string) => {
     workerHost?.send({ type: 'pause', jobId: String(jobId) });
     return { ok: true };
   });
 
-  ipcMain.handle(CH.jobsResume, (_event, jobId: string) => {
+  handleIpc(CH.jobsResume, (_event, jobId: string) => {
     workerHost?.send({ type: 'resume', jobId: String(jobId) });
     return { ok: true };
   });
 
-  ipcMain.handle(CH.jobsCancel, (_event, jobId: string) => {
+  handleIpc(CH.jobsCancel, (_event, jobId: string) => {
     workerHost?.send({ type: 'cancel', jobId: String(jobId) });
     return { ok: true };
   });
 
-  ipcMain.handle(CH.jobsList, (): JobsSnapshot => {
+  handleIpc(CH.jobsList, (): JobsSnapshot => {
     const status = workerHost?.status() ?? { running: false, ready: false, restarts: 0, lastHeartbeatAt: null };
     return { jobs: jobStore.list(100), worker: status, engines: processSupervisor.status() };
   });
 
-  ipcMain.handle(CH.processesStatus, () => processSupervisor.status());
+  handleIpc(CH.processesStatus, () => processSupervisor.status());
 
-  ipcMain.handle(CH.processesStop, async (_event, id: string) => {
+  handleIpc(CH.processesStop, async (_event, id: string) => {
     const engine = processSupervisor.get(String(id));
     if (!engine) return { ok: false, error: 'unknown-engine' as const };
     await engine.stop();
@@ -351,9 +480,9 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle(CH.modelsSnapshot, () => modelManager.snapshot());
-  ipcMain.handle(CH.modelsCheckUrl, async (_event, url: string) => modelManager.check(String(url)));
-  ipcMain.handle(CH.modelsChooseFolder, async (_event, group: ModelGroup | 'all') => {
+  handleIpc(CH.modelsSnapshot, () => modelManager.snapshot());
+  handleIpc(CH.modelsCheckUrl, async (_event, url: string) => modelManager.check(String(url)));
+  handleIpc(CH.modelsChooseFolder, async (_event, group: ModelGroup | 'all') => {
     if (!mainWindow) return { canceled: true };
     const settings = modelManager.snapshot();
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -362,23 +491,26 @@ function registerIpc(): void {
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+    pathPolicy.addRoot(result.filePaths[0]);
     modelManager.setFolder(group, result.filePaths[0]);
     return { canceled: false, path: result.filePaths[0] };
   });
-  ipcMain.handle(CH.modelsSetOllamaPath, (_event, folder: string) => {
-    modelManager.setOllamaModelsPath(String(folder));
+  handleIpc(CH.modelsSetOllamaPath, (_event, folder: string) => {
+    const safe = pathPolicy.assertAllowed(folder, { label: 'Ollama folder', kind: 'dir' });
+    modelManager.setOllamaModelsPath(safe);
     return { ok: true };
   });
-  ipcMain.handle(CH.modelsSetComfyPath, (_event, folder: string) => {
-    modelManager.setComfyUiPath(String(folder));
+  handleIpc(CH.modelsSetComfyPath, (_event, folder: string) => {
+    const safe = pathPolicy.assertAllowed(folder, { label: 'ComfyUI folder', kind: 'dir' });
+    modelManager.setComfyUiPath(safe);
     return { ok: true };
   });
-  ipcMain.handle(CH.modelsStartOllama, () => modelManager.startOllamaServer());
-  ipcMain.handle(CH.modelsDownload, async (_event, id: string) => modelManager.download(String(id)));
-  ipcMain.handle(CH.modelsPause, (_event, id: string) => modelManager.pause(String(id)));
-  ipcMain.handle(CH.modelsResume, (_event, id: string) => modelManager.resume(String(id)));
-  ipcMain.handle(CH.modelsCancel, (_event, id: string) => modelManager.cancel(String(id)));
-  ipcMain.handle(CH.modelsSetHfToken, (_event, token: string) => {
+  handleIpc(CH.modelsStartOllama, () => modelManager.startOllamaServer());
+  handleIpc(CH.modelsDownload, async (_event, id: string) => modelManager.download(String(id)));
+  handleIpc(CH.modelsPause, (_event, id: string) => modelManager.pause(String(id)));
+  handleIpc(CH.modelsResume, (_event, id: string) => modelManager.resume(String(id)));
+  handleIpc(CH.modelsCancel, (_event, id: string) => modelManager.cancel(String(id)));
+  handleIpc(CH.modelsSetHfToken, (_event, token: string) => {
     const value = String(token).trim();
     if (value.length < 8) return { ok: false, error: 'invalid-token' };
     const result = secrets.save('huggingface', value);
@@ -388,21 +520,22 @@ function registerIpc(): void {
     }
     return result;
   });
-  ipcMain.handle(CH.modelsClearHfToken, () => {
+  handleIpc(CH.modelsClearHfToken, () => {
     secrets.remove('huggingface');
     modelManager.setHfTokenConfigured(false);
     return { ok: true };
   });
-  ipcMain.handle(CH.modelsConfigurePaths, () => modelManager.configurePaths());
-  ipcMain.handle(CH.modelsReportBroken, async (_event, url: string) => {
+  handleIpc(CH.modelsConfigurePaths, () => modelManager.configurePaths());
+  handleIpc(CH.modelsRepairPython, (_event, engine: string) => modelManager.repairPython(String(engine)));
+  handleIpc(CH.modelsReportBroken, async (_event, url: string) => {
     await modelManager.reportBrokenLink(String(url));
     return { ok: true };
   });
 
   // ----- storage (data root, cache, usage) -----
-  ipcMain.handle(CH.storageSnapshot, () => storageService.snapshot());
+  handleIpc(CH.storageSnapshot, () => storageService.snapshot());
 
-  ipcMain.handle(CH.storageChooseRoot, async () => {
+  handleIpc(CH.storageChooseRoot, async () => {
     if (!mainWindow) return { canceled: true };
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Choose the data folder',
@@ -412,13 +545,19 @@ function registerIpc(): void {
     });
     if (result.canceled || !result.filePaths[0]) return { canceled: true };
     const check = checkDataRoot(result.filePaths[0]);
-    if (!check.ok) return { canceled: false, error: check.error };
+    if (!check.ok || !check.path) return { canceled: false, error: check.error };
+    pathPolicy.addRoot(check.path);
     return { canceled: false, path: check.path };
   });
 
-  ipcMain.handle(CH.storageMoveRoot, (_event, target: string) => storageService.moveRoot(String(target)));
+  handleIpc(CH.storageMoveRoot, async (_event, target: string) => {
+    const safe = pathPolicy.assertAllowed(target, { label: 'data folder', allowMissing: true });
+    const result = await storageService.moveRoot(safe);
+    if (result.ok) pathPolicy.addRoot(safe);
+    return result;
+  });
 
-  ipcMain.handle(CH.storageOpen, async (_event, folder: DataFolderId) => {
+  handleIpc(CH.storageOpen, async (_event, folder: DataFolderId) => {
     const dir = storageService.open(folder);
     if (!dir) return { ok: false };
     const error = await shell.openPath(dir);
@@ -429,30 +568,33 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle(CH.storageCleanCache, () => {
+  handleIpc(CH.storageCleanCache, () => {
     const result = storageService.cleanCache();
     return { ok: true, ...result };
   });
 
-  ipcMain.handle(CH.storageSetCacheCap, (_event, bytes: number) => storageService.setCacheCap(Number(bytes)));
+  handleIpc(CH.storageSetCacheCap, (_event, bytes: number) => storageService.setCacheCap(Number(bytes)));
 
-  ipcMain.handle(CH.storageReadUsage, () => storageService.readUsage());
+  handleIpc(CH.storageReadUsage, () => storageService.readUsage());
 
-  ipcMain.handle(CH.storageResetUsage, () => storageService.resetUsage());
+  handleIpc(CH.storageResetUsage, () => storageService.resetUsage());
 
-  ipcMain.handle(CH.storageCompleteFirstRun, (_event, root: string | null) =>
-    storageService.completeFirstRun(root === null ? null : String(root)),
-  );
+  handleIpc(CH.storageCompleteFirstRun, async (_event, root: string | null) => {
+    const safe = root === null ? null : pathPolicy.assertAllowed(root, { label: 'data folder', allowMissing: true });
+    const result = await storageService.completeFirstRun(safe);
+    if (result.ok && safe) pathPolicy.addRoot(safe);
+    return result;
+  });
 
-  ipcMain.handle(CH.jobsGet, (_event, jobId: string) => jobStore.get(String(jobId)));
+  handleIpc(CH.jobsGet, (_event, jobId: string) => jobStore.get(String(jobId)));
 
-  ipcMain.handle(CH.aiCatalog, () => ai.catalogView());
-  ipcMain.handle(CH.aiEstimate, (_event, payload: { action?: AiAction; input?: unknown }) =>
+  handleIpc(CH.aiCatalog, () => ai.catalogView());
+  handleIpc(CH.aiEstimate, (_event, payload: { action?: AiAction; input?: unknown }) =>
     ai.estimate(payload?.action ?? 'script-writer', payload?.input),
   );
-  ipcMain.handle(CH.costsLedger, (_event, limit?: number) => ai.ledgerSnapshot(Number(limit) || 50));
+  handleIpc(CH.costsLedger, (_event, limit?: number) => ai.ledgerSnapshot(Number(limit) || 50));
 
-  ipcMain.handle(CH.narrationAudition, async (_event, raw: unknown) => {
+  handleIpc(CH.narrationAudition, async (_event, raw: unknown) => {
     const value = (raw ?? {}) as Record<string, unknown>;
     const voice = typeof value.voice === 'string' ? value.voice : '';
     if (!voice) {
@@ -498,7 +640,7 @@ function registerIpc(): void {
     return { imageDataUrl: url, width: size.width, height: size.height };
   };
 
-  ipcMain.handle(CH.charactersSnapshot, async (_event, raw: unknown) => {
+  handleIpc(CH.charactersSnapshot, async (_event, raw: unknown) => {
     const input = (raw ?? {}) as {
       projectId?: string;
       cast?: { name: string; description: string }[];
@@ -539,12 +681,12 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.charactersGenerate, (_event, raw: unknown) => {
+  handleIpc(CH.charactersGenerate, (_event, raw: unknown) => {
     const input = (raw ?? {}) as { projectId?: string; entityId?: string; action?: string };
     const entity = input.entityId ? entityStore.getProfile(input.entityId) : null;
     if (!entity) return { ok: false, error: 'That character or place no longer exists.' };
     if (ai.usableOfferings('image').length === 0) {
-      return { ok: false, error: 'No image provider is configured. Add an image key in Settings → API keys.' };
+      return { ok: false, error: 'No image provider is configured. Add an image key in Settings â†’ API keys.' };
     }
     const action = input.action === 'sheet' ? 'sheet' : input.action === 'place-sheet' ? 'place-sheet' : 'portraits';
     const jobId = randomUUID();
@@ -559,18 +701,18 @@ function registerIpc(): void {
     return { ok: true, jobId };
   });
 
-  ipcMain.handle(CH.charactersRegenerate, (_event, assetId: string) =>
+  handleIpc(CH.charactersRegenerate, (_event, assetId: string) =>
     paid('regenerate sheet picture', () => characterService.regenerate(String(assetId))),
   );
 
-  ipcMain.handle(CH.charactersPick, (_event, raw: unknown) => {
+  handleIpc(CH.charactersPick, (_event, raw: unknown) => {
     const input = (raw ?? {}) as { entityId?: string; assetId?: string };
     if (!input.entityId || !input.assetId) return { ok: false };
     entityStore.pickPortrait(String(input.entityId), String(input.assetId));
     return { ok: true };
   });
 
-  ipcMain.handle(CH.charactersPromote, (_event, raw: unknown) => {
+  handleIpc(CH.charactersPromote, (_event, raw: unknown) => {
     const input = (raw ?? {}) as { profileId?: string; scope?: string; seasonId?: string | null };
     if (!input.profileId) return { ok: false, error: 'missing profile' };
     const scope = input.scope === 'season' ? 'season' : input.scope === 'library' ? 'library' : 'project';
@@ -582,7 +724,7 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.handle(CH.charactersSetPhoto, (_event, profileId: string) =>
+  handleIpc(CH.charactersSetPhoto, (_event, profileId: string) =>
     paid('set character photo', async () => {
       const win = mainWindow;
       const result = win
@@ -611,12 +753,13 @@ function registerIpc(): void {
     }),
   );
 
-  ipcMain.handle(CH.charactersOpenAsset, async (_event, rawPath: string) => {
-    const error = await shell.openPath(String(rawPath));
+  handleIpc(CH.charactersOpenAsset, async (_event, rawPath: string) => {
+    const safe = pathPolicy.assertAllowed(rawPath, { label: 'asset', kind: 'file' });
+    const error = await shell.openPath(safe);
     return { ok: !error };
   });
 
-  ipcMain.handle(CH.charactersContactSheet, async (_event, projectId: string) =>
+  handleIpc(CH.charactersContactSheet, async (_event, projectId: string) =>
     Promise.all(
       visualStore.list(String(projectId)).map(async (asset) => ({
         sceneIdx: asset.sceneIdx,
@@ -629,7 +772,7 @@ function registerIpc(): void {
     ),
   );
 
-  ipcMain.handle(CH.visualsPlan, (_event, raw: unknown) => {
+  handleIpc(CH.visualsPlan, (_event, raw: unknown) => {
     const input = raw as VisualControlsShape;
     const plan = planVisuals(input.scenes ?? [], input.settings);
     const available = { stock: visualDeps.available.stock, ai: visualDeps.available.ai };
@@ -643,9 +786,9 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.visualsAssets, (_event, projectId: string) => visualStore.list(String(projectId)));
+  handleIpc(CH.visualsAssets, (_event, projectId: string) => visualStore.list(String(projectId)));
 
-  ipcMain.handle(CH.visualsFill, (_event, raw: unknown) => {
+  handleIpc(CH.visualsFill, (_event, raw: unknown) => {
     const input = raw as VisualControlsShape;
     if (!input?.projectId || !Array.isArray(input.scenes) || input.scenes.length === 0) {
       return { ok: false, error: 'Build a storyboard with at least one scene first.' };
@@ -677,7 +820,7 @@ function registerIpc(): void {
     return characterService.referencesForScene(input.projectId, anchor.characterNames ?? [], anchor.placeName ?? null);
   };
 
-  ipcMain.handle(CH.visualsRegenerate, (_event, raw: unknown) => {
+  handleIpc(CH.visualsRegenerate, (_event, raw: unknown) => {
     const input = raw as VisualControlsShape & { groupIndex: number };
     const group = groupFor(input, input.groupIndex);
     if (!group) return { ok: false, error: 'That picture no longer exists.' };
@@ -692,7 +835,7 @@ function registerIpc(): void {
     );
   });
 
-  ipcMain.handle(CH.visualsSwap, (_event, raw: unknown) => {
+  handleIpc(CH.visualsSwap, (_event, raw: unknown) => {
     const input = raw as VisualControlsShape & { groupIndex: number; source: 'stock' | 'ai' };
     const group = groupFor(input, input.groupIndex);
     if (!group) return { ok: false, error: 'That picture no longer exists.' };
@@ -743,7 +886,7 @@ function registerIpc(): void {
     return { ok: true as const, value: asset };
   };
 
-  ipcMain.handle(CH.visualsUpload, (_event, raw: unknown) =>
+  handleIpc(CH.visualsUpload, (_event, raw: unknown) =>
     paid('upload picture', async () => {
       const result = await importFile(raw as VisualControlsShape & { groupIndex: number }, 'image');
       if (!result.ok) throw new Error(result.error.message);
@@ -751,7 +894,7 @@ function registerIpc(): void {
     }),
   );
 
-  ipcMain.handle(CH.visualsImportClip, (_event, raw: unknown) =>
+  handleIpc(CH.visualsImportClip, (_event, raw: unknown) =>
     paid('import clip', async () => {
       const result = await importFile(raw as VisualControlsShape & { groupIndex: number }, 'clip');
       if (!result.ok) throw new Error(result.error.message);
@@ -759,18 +902,19 @@ function registerIpc(): void {
     }),
   );
 
-  ipcMain.handle(CH.visualsOpenAsset, async (_event, rawPath: string) => {
-    const error = await shell.openPath(String(rawPath));
+  handleIpc(CH.visualsOpenAsset, async (_event, rawPath: string) => {
+    const safe = pathPolicy.assertAllowed(rawPath, { label: 'asset', kind: 'file' });
+    const error = await shell.openPath(safe);
     return { ok: !error };
   });
 
-  ipcMain.handle(CH.narrationScenes, (_event, projectId: string) => sceneAudioStore.list(String(projectId)));
-  ipcMain.handle(CH.narrationCaptions, (_event, projectId: string) => sceneAudioStore.getCaptions(String(projectId)));
+  handleIpc(CH.narrationScenes, (_event, projectId: string) => sceneAudioStore.list(String(projectId)));
+  handleIpc(CH.narrationCaptions, (_event, projectId: string) => sceneAudioStore.getCaptions(String(projectId)));
 
   // ----- render -----
-  ipcMain.handle(CH.renderProbe, () => probeRenderFfmpeg());
+  handleIpc(CH.renderProbe, () => probeRenderFfmpeg());
 
-  ipcMain.handle(CH.renderStart, async (_event, raw: unknown) => {
+  handleIpc(CH.renderStart, async (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = typeof input.projectId === 'string' ? input.projectId : '';
     const scenes = Array.isArray(input.scenes) ? input.scenes : [];
@@ -802,6 +946,13 @@ function registerIpc(): void {
       // Rendering again must not return a stale cached MP4; a resume still caches.
       nonce: jobId,
     };
+    delete params.ffmpegPath;
+    delete params.whisper;
+    delete params.outDir;
+    params.outputDir = pathPolicy.assertAllowed(
+      renderOutputDir(settings.get().outputDir, projectId, Boolean(input.preview)),
+      { label: 'render output', allowMissing: true },
+    );
     for (const warning of resolvedLook.warnings) logger.warn('look: ' + warning);
     if (!params.visual) {
       params.visual = {
@@ -822,10 +973,10 @@ function registerIpc(): void {
     return { ok: true, jobId };
   });
 
-  ipcMain.handle(CH.renderLast, (_event, projectId: string) => renderStore.latest(String(projectId)));
+  handleIpc(CH.renderLast, (_event, projectId: string) => renderStore.latest(String(projectId)));
 
   // ----- look -----
-  ipcMain.handle(CH.lookSnapshot, async (_event, projectId?: string) => {
+  handleIpc(CH.lookSnapshot, async (_event, projectId?: string) => {
     const current = settings.get().look;
     const resolved = await resolveLookFor(current, { exists: existsSync });
     const styles = styleStore.list();
@@ -844,7 +995,7 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.lookAddReferences, async (_event, styleId: string | null) => {
+  handleIpc(CH.lookAddReferences, async (_event, styleId: string | null) => {
     const win = mainWindow;
     const options = {
       title: 'Choose reference images',
@@ -869,7 +1020,7 @@ function registerIpc(): void {
     return { ok: true, paths };
   });
 
-  ipcMain.handle(CH.lookMatchFrame, async () => {
+  handleIpc(CH.lookMatchFrame, async () => {
     const win = mainWindow;
     const options = {
       title: 'Choose a reference frame',
@@ -883,7 +1034,7 @@ function registerIpc(): void {
     return { ok: true, swatch: sampled.swatch, path: result.filePaths[0] };
   });
 
-  ipcMain.handle(CH.lookSaveStyle, (_event, raw: unknown) => {
+  handleIpc(CH.lookSaveStyle, (_event, raw: unknown) => {
     const input = raw as MyStyleInput;
     if (!input?.name?.trim()) return { ok: false, error: 'Give the style a name.' };
     const style = styleStore.save(input);
@@ -891,12 +1042,12 @@ function registerIpc(): void {
     return { ok: true, style };
   });
 
-  ipcMain.handle(CH.lookRemoveStyle, (_event, id: string) => {
+  handleIpc(CH.lookRemoveStyle, (_event, id: string) => {
     styleStore.remove(String(id));
     return { ok: true };
   });
 
-  ipcMain.handle(CH.lookChooseLogo, async () => {
+  handleIpc(CH.lookChooseLogo, async () => {
     const win = mainWindow;
     const options = {
       title: 'Choose a logo',
@@ -905,12 +1056,13 @@ function registerIpc(): void {
     };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     if (result.canceled || !result.filePaths[0]) return { ok: false, error: 'No logo chosen.' };
+    pathPolicy.addFile(result.filePaths[0]);
     return { ok: true, path: result.filePaths[0] };
   });
 
   // The panel previews the real frame with the same resolver the worker uses, so
   // what the user sees is what the render will do.
-  ipcMain.handle(CH.lookPreview, async (_event, raw: unknown) => {
+  handleIpc(CH.lookPreview, async (_event, raw: unknown) => {
     const input = (raw ?? {}) as { projectId?: string; look?: LookSettings; myStyleId?: string | null };
     const projectId = String(input.projectId ?? '');
     if (!projectId) return { ok: false, error: 'No project.' };
@@ -928,8 +1080,9 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.renderOpen, async (_event, filePath?: string) => {
-    const target = typeof filePath === 'string' && filePath.trim() ? filePath : settings.get().outputDir;
+  handleIpc(CH.renderOpen, async (_event, filePath?: string) => {
+    const requested = typeof filePath === 'string' && filePath.trim() ? filePath : settings.get().outputDir;
+    const target = pathPolicy.assertAllowed(requested, { label: 'render output', allowMissing: true });
     if (/\.[a-z0-9]{2,5}$/i.test(target)) {
       // A file: reveal it in its folder instead of trying to "open" the folder.
       shell.showItemInFolder(target);
@@ -939,7 +1092,7 @@ function registerIpc(): void {
     return { ok: !error };
   });
 
-  ipcMain.handle(CH.narrationRender, (_event, raw: unknown) => {
+  handleIpc(CH.narrationRender, (_event, raw: unknown) => {
     const input = raw as NarrationRenderInput;
     if (!input?.projectId || !Array.isArray(input.scenes) || input.scenes.length === 0) {
       return { ok: false, error: 'Build a storyboard with at least one scene first.' };
@@ -956,7 +1109,7 @@ function registerIpc(): void {
     return { ok: true, jobId };
   });
 
-  ipcMain.handle(CH.narrationExportCaptions, (_event, raw: unknown) => {
+  handleIpc(CH.narrationExportCaptions, (_event, raw: unknown) => {
     const value = (raw ?? {}) as Record<string, unknown>;
     const projectId = typeof value.projectId === 'string' ? value.projectId : '';
     if (!projectId) return { ok: false, error: 'No project.' };
@@ -965,8 +1118,18 @@ function registerIpc(): void {
     if (!whisper.binPath.trim() || !whisper.modelPath.trim()) {
       return {
         ok: false,
-        error: 'Set the whisper.cpp binary and model paths in the Voice Studio first.',
+        error: 'Choose the whisper.cpp binary and model files with the Browse buttons in the Voice Studio.',
       };
+    }
+    let safeWhisper: typeof whisper;
+    try {
+      safeWhisper = {
+        ...whisper,
+        binPath: pathPolicy.assertAllowed(whisper.binPath, { label: 'Whisper executable', kind: 'file' }),
+        modelPath: pathPolicy.assertAllowed(whisper.modelPath, { label: 'Whisper model', kind: 'file' }),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
     const scenes = sceneAudioStore.list(projectId);
     if (!scenes.some((scene) => scene.scenePath)) {
@@ -977,14 +1140,14 @@ function registerIpc(): void {
       type: 'start',
       jobId,
       kind: 'captions.export',
-      params: { projectId, scenes, whisper, outDir: settings.get().outputDir },
+      params: { projectId, scenes, whisper: safeWhisper, outDir: settings.get().outputDir },
       title: 'Export captions',
     });
     logger.info('captions job queued', { jobId, scenes: scenes.length });
     return { ok: true, jobId };
   });
 
-  ipcMain.handle(CH.aiWriteScript, (_event, raw: unknown) => {
+  handleIpc(CH.aiWriteScript, (_event, raw: unknown) => {
     const input = scriptWriterInput(raw);
     if (!input.topic.trim()) {
       return { ok: false, error: { code: 'bad_request', message: 'Add a topic before generating a script.' } };
@@ -992,7 +1155,7 @@ function registerIpc(): void {
     return paid('script writer', () => ai.writeScript(input));
   });
 
-  ipcMain.handle(CH.aiHookDoctor, (_event, raw: unknown) => {
+  handleIpc(CH.aiHookDoctor, (_event, raw: unknown) => {
     const value = (raw ?? {}) as Record<string, unknown>;
     const script = typeof value.script === 'string' ? value.script : '';
     if (!script.trim()) {
@@ -1005,7 +1168,7 @@ function registerIpc(): void {
     return paid('hook doctor', () => ai.hookDoctor(input));
   });
 
-  ipcMain.handle(CH.aiImproveScript, (_event, raw: unknown) => {
+  handleIpc(CH.aiImproveScript, (_event, raw: unknown) => {
     const value = (raw ?? {}) as Record<string, unknown>;
     const script = typeof value.script === 'string' ? value.script : '';
     if (!script.trim()) {
@@ -1020,7 +1183,7 @@ function registerIpc(): void {
   });
 
   // ----- shots (Auto Director + Shot Builder) -----
-  ipcMain.handle(CH.shotsSnapshot, (_event, projectId: string) => {
+  handleIpc(CH.shotsSnapshot, (_event, projectId: string) => {
     const id = String(projectId ?? '');
     const shots = id ? shotStore.list(id) : [];
     return {
@@ -1032,7 +1195,7 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.shotsSet, (_event, raw: unknown) => {
+  handleIpc(CH.shotsSet, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? '');
     const sceneIdx = Number(input.sceneIdx);
@@ -1062,7 +1225,7 @@ function registerIpc(): void {
     return { ok: true, shots: shotStore.list(projectId), shot };
   });
 
-  ipcMain.handle(CH.shotsApplyPreset, (_event, raw: unknown) => {
+  handleIpc(CH.shotsApplyPreset, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? '');
     const sceneIdx = Number(input.sceneIdx);
@@ -1079,7 +1242,7 @@ function registerIpc(): void {
     return { ok: true, shots: shotStore.list(projectId) };
   });
 
-  ipcMain.handle(CH.shotsClear, (_event, raw: unknown) => {
+  handleIpc(CH.shotsClear, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? '');
     if (!projectId) return { ok: false, shots: [] };
@@ -1089,7 +1252,7 @@ function registerIpc(): void {
     return { ok: true, shots: shotStore.list(projectId) };
   });
 
-  ipcMain.handle(CH.shotsDirect, async (_event, raw: unknown) => {
+  handleIpc(CH.shotsDirect, async (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? '');
     const scenes = Array.isArray(input.scenes) ? input.scenes : [];
@@ -1134,7 +1297,7 @@ function registerIpc(): void {
   // ----- scene edits (overrides + the build lock) -----
   const lockFor = (projectId: string) => projectLock(jobStore.list(200), projectId);
 
-  ipcMain.handle(CH.sceneEditState, (_event, projectId: string) => {
+  handleIpc(CH.sceneEditState, (_event, projectId: string) => {
     const id = String(projectId ?? '');
     return { projectId: id, overrides: id ? overrideStore.list(id) : {}, lock: lockFor(id) };
   });
@@ -1143,7 +1306,7 @@ function registerIpc(): void {
     overrideStore.put(projectId, sceneIdx, (override ?? {}) as never, Date.now());
   };
 
-  ipcMain.handle(CH.sceneEditSet, (_event, raw: unknown) => {
+  handleIpc(CH.sceneEditSet, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? '');
     const sceneIdx = Number(input.sceneIdx);
@@ -1171,7 +1334,7 @@ function registerIpc(): void {
     return { ok: true, queued: false, snapshot: { projectId, overrides: overrideStore.list(projectId), lock } };
   });
 
-  ipcMain.handle(CH.sceneEditClear, (_event, raw: unknown) => {
+  handleIpc(CH.sceneEditClear, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? '');
     const sceneIdx = Number(input.sceneIdx);
@@ -1191,7 +1354,7 @@ function registerIpc(): void {
     return { ok: true, queued: false, snapshot: { projectId, overrides: overrideStore.list(projectId), lock } };
   });
 
-  ipcMain.handle(CH.sceneEditQueued, (_event, projectId: string) => {
+  handleIpc(CH.sceneEditQueued, (_event, projectId: string) => {
     const id = String(projectId ?? '');
     return {
       projectId: id,
@@ -1207,7 +1370,7 @@ function registerIpc(): void {
     else applyOverride(edit.projectId, edit.sceneIdx, edit.override);
   };
 
-  ipcMain.handle(CH.sceneEditFlush, (_event, projectId: string) => {
+  handleIpc(CH.sceneEditFlush, (_event, projectId: string) => {
     const id = String(projectId ?? '');
     if (!id) return { ok: false, applied: 0 };
     if (lockFor(id).locked) return { ok: false, applied: 0 };
@@ -1216,12 +1379,12 @@ function registerIpc(): void {
   });
 
   // ----- seasons -----
-  ipcMain.handle(CH.seasonsList, () => seasonStore.list());
-  ipcMain.handle(CH.seasonsCreate, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsList, () => seasonStore.list());
+  handleIpc(CH.seasonsCreate, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return seasonStore.create({ title: String(input.title ?? ''), description: String(input.description ?? '') });
   });
-  ipcMain.handle(CH.seasonsUpdate, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsUpdate, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return seasonStore.update({
       id: String(input.id ?? ''),
@@ -1229,12 +1392,12 @@ function registerIpc(): void {
       description: typeof input.description === 'string' ? input.description : undefined,
     });
   });
-  ipcMain.handle(CH.seasonsRemove, (_event, id: string) => {
+  handleIpc(CH.seasonsRemove, (_event, id: string) => {
     seasonStore.remove(String(id));
     return { ok: true };
   });
-  ipcMain.handle(CH.seasonsGet, (_event, id: string) => seasonStore.get(String(id)));
-  ipcMain.handle(CH.seasonsAddCast, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsGet, (_event, id: string) => seasonStore.get(String(id)));
+  handleIpc(CH.seasonsAddCast, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return seasonStore.addCast({
       seasonId: String(input.seasonId ?? ''),
@@ -1242,7 +1405,7 @@ function registerIpc(): void {
       description: String(input.description ?? ''),
     });
   });
-  ipcMain.handle(CH.seasonsUpdateCast, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsUpdateCast, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return seasonStore.updateCast({
       id: String(input.id ?? ''),
@@ -1251,16 +1414,16 @@ function registerIpc(): void {
       voice: input.voice as never,
     });
   });
-  ipcMain.handle(CH.seasonsRemoveCast, (_event, id: string) => {
+  handleIpc(CH.seasonsRemoveCast, (_event, id: string) => {
     seasonStore.removeCast(String(id));
     return { ok: true };
   });
-  ipcMain.handle(CH.seasonsDetect, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsDetect, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const seasonId = typeof input.seasonId === 'string' && input.seasonId ? input.seasonId : null;
     return seasonService.detect(seasonId, String(input.script ?? ''));
   });
-  ipcMain.handle(CH.seasonsNextEpisode, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsNextEpisode, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const seasonId = String(input.seasonId ?? '');
     if (!seasonId) throw new Error('Choose a season first.');
@@ -1271,8 +1434,8 @@ function registerIpc(): void {
       newCharacters: Array.isArray(input.newCharacters) ? (input.newCharacters as never) : undefined,
     });
   });
-  ipcMain.handle(CH.seasonsEpisode, (_event, id: string) => seasonStore.getEpisode(String(id)));
-  ipcMain.handle(CH.seasonsSaveEpisode, (_event, raw: unknown) => {
+  handleIpc(CH.seasonsEpisode, (_event, id: string) => seasonStore.getEpisode(String(id)));
+  handleIpc(CH.seasonsSaveEpisode, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return seasonStore.saveEpisode({
       id: String(input.id ?? ''),
@@ -1282,7 +1445,7 @@ function registerIpc(): void {
   });
 
   // ----- formats (rhyme, doodle, trailer) -----
-  ipcMain.handle(CH.formatsPlanRhyme, (_event, raw: unknown) => {
+  handleIpc(CH.formatsPlanRhyme, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const plan = planRhyme({
       lyrics: String(input.lyrics ?? ''),
@@ -1293,7 +1456,7 @@ function registerIpc(): void {
     return plan;
   });
 
-  ipcMain.handle(CH.formatsPlanDoodle, (_event, raw: unknown) => {
+  handleIpc(CH.formatsPlanDoodle, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const plan = planDoodle({
       scenes: (Array.isArray(input.scenes) ? input.scenes : []) as never,
@@ -1303,7 +1466,7 @@ function registerIpc(): void {
     return plan;
   });
 
-  ipcMain.handle(CH.formatsPlanTrailer, (_event, raw: unknown) => {
+  handleIpc(CH.formatsPlanTrailer, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const plan = planTrailer({
       title: String(input.title ?? ''),
@@ -1315,7 +1478,7 @@ function registerIpc(): void {
     return plan;
   });
 
-  ipcMain.handle(CH.formatsWriteRhyme, (_event, raw: unknown) => {
+  handleIpc(CH.formatsWriteRhyme, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? 'default');
     if (!String(input.topic ?? '').trim()) {
@@ -1333,7 +1496,7 @@ function registerIpc(): void {
     );
   });
 
-  ipcMain.handle(CH.formatsWriteExplainer, (_event, raw: unknown) => {
+  handleIpc(CH.formatsWriteExplainer, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = String(input.projectId ?? 'default');
     if (!String(input.topic ?? '').trim()) {
@@ -1357,7 +1520,7 @@ function registerIpc(): void {
   void doodleScenes;
   void trailerScenes;
 
-  ipcMain.handle(CH.hooksAnalyze, (_event, raw: unknown) => {
+  handleIpc(CH.hooksAnalyze, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return analyzeHook({
       script: String(input.script ?? ''),
@@ -1371,12 +1534,12 @@ function registerIpc(): void {
     return { roots, deps: musicLibraryDeps(roots) };
   };
 
-  ipcMain.handle(CH.musicLibrary, async () => {
+  handleIpc(CH.musicLibrary, async () => {
     const { deps } = musicDeps();
     return loadLibrary(deps);
   });
 
-  ipcMain.handle(CH.musicPlan, async (_event, raw: unknown) => {
+  handleIpc(CH.musicPlan, async (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const { deps } = musicDeps();
     const scenes = (Array.isArray(input.scenes) ? input.scenes : []) as never;
@@ -1408,7 +1571,7 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.musicState, async (_event, projectId: string) => {
+  handleIpc(CH.musicState, async (_event, projectId: string) => {
     const plan = musicStore.get(String(projectId));
     if (!plan) return null;
     const { deps } = musicDeps();
@@ -1422,20 +1585,20 @@ function registerIpc(): void {
     };
   });
 
-  ipcMain.handle(CH.musicSave, (_event, raw: unknown) => {
+  handleIpc(CH.musicSave, (_event, raw: unknown) => {
     const plan = raw as { projectId?: string; version?: number } | null;
     if (!plan?.projectId || plan.version !== 1) return { ok: false, error: 'That music plan could not be saved.' };
     musicStore.save(plan as never);
     return { ok: true };
   });
 
-  ipcMain.handle(CH.musicClear, (_event, projectId: string) => {
+  handleIpc(CH.musicClear, (_event, projectId: string) => {
     musicStore.remove(String(projectId));
     return { ok: true };
   });
 
   // ----- batch -----
-  ipcMain.handle(CH.batchParse, (_event, raw: unknown) => {
+  handleIpc(CH.batchParse, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     return parseBatchImport({
       format: input.format === 'csv' || input.format === 'json' ? input.format : 'txt',
@@ -1443,7 +1606,7 @@ function registerIpc(): void {
     });
   });
 
-  ipcMain.handle(CH.batchImport, (_event, raw: unknown) => {
+  handleIpc(CH.batchImport, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const parsed = parseBatchImport({
       format: input.format === 'csv' || input.format === 'json' ? input.format : 'txt',
@@ -1456,14 +1619,14 @@ function registerIpc(): void {
     return { ok: true, state: batchStore.state() };
   });
 
-  ipcMain.handle(CH.batchState, () => batchStore.state());
+  handleIpc(CH.batchState, () => batchStore.state());
 
-  ipcMain.handle(CH.batchSettings, (_event, patch: unknown) => {
+  handleIpc(CH.batchSettings, (_event, patch: unknown) => {
     batchStore.saveSettings((patch ?? {}) as never);
     return batchStore.state();
   });
 
-  ipcMain.handle(CH.batchPlan, () => {
+  handleIpc(CH.batchPlan, () => {
     const settings = batchStore.settings();
     return planBatch(batchStore.list(), settings, {
       estimate: (item) =>
@@ -1474,7 +1637,7 @@ function registerIpc(): void {
     });
   });
 
-  ipcMain.handle(CH.batchStart, () => {
+  handleIpc(CH.batchStart, () => {
     const items = batchStore.list();
     if (items.length === 0) return { ok: false, started: 0, error: 'Import some ideas first.' };
     const settings = batchStore.settings();
@@ -1501,7 +1664,7 @@ function registerIpc(): void {
     return { ok: true, started: plan.runCount, jobId };
   });
 
-  ipcMain.handle(CH.batchStop, () => {
+  handleIpc(CH.batchStop, () => {
     // The queue is one job, so stopping it is cancelling that job.
     const job = jobStore.list(50).find((entry) => entry.kind === BATCH_JOB_ID && entry.status === 'running');
     if (job) workerHost?.send({ type: 'cancel', jobId: job.id });
@@ -1509,12 +1672,12 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  ipcMain.handle(CH.batchRemove, (_event, itemId: string) => {
+  handleIpc(CH.batchRemove, (_event, itemId: string) => {
     batchStore.remove(String(itemId));
     return batchStore.state();
   });
 
-  ipcMain.handle(CH.batchClear, () => {
+  handleIpc(CH.batchClear, () => {
     batchStore.clear();
     return batchStore.state();
   });
@@ -1535,11 +1698,24 @@ function onWorkerStatus(status: WorkerStatus): void {
 
 /** Output folder + catalog the worker needs to render narration. */
 function pushWorkerConfig(): void {
+  let outDir = paths.defaultOutputDir;
+  let ffmpegPath = '';
+  try {
+    outDir = pathPolicy.assertAllowed(settings.get().outputDir, { label: 'output folder', kind: 'dir' });
+    if (settings.get().render?.ffmpegPath) {
+      ffmpegPath = pathPolicy.assertAllowed(settings.get().render.ffmpegPath, {
+        label: 'FFmpeg executable',
+        kind: 'file',
+      });
+    }
+  } catch (error) {
+    logger.warn(`worker config path rejected: ${error instanceof Error ? error.message : String(error)}`);
+  }
   workerHost?.send({
     type: 'config',
-    outDir: settings.get().outputDir,
+    outDir,
     catalog: ai.catalog,
-    ffmpegPath: settings.get().render?.ffmpegPath ?? '',
+    ffmpegPath,
   });
 }
 
@@ -1735,6 +1911,23 @@ async function bootstrap(): Promise<void> {
   const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(String(process.env.LOWEND_GPU_TIER ?? ''))
     ? String(process.env.LOWEND_GPU_TIER)
     : 'cpu') as HardwareTier;
+  const pythonInstaller = new PythonInstaller({
+    rootDir: path.join(paths.enginesDir, 'python'),
+    resourcesDir: path.join(app.getAppPath(), 'resources', 'python'),
+    supervisor: processSupervisor,
+    logDir: path.join(paths.logsDir, 'engines'),
+    fetch: (url, init) => fetch(url, init),
+    now: Date.now,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    diskFree: async (dir) => {
+      try {
+        const stat = await fsp.statfs(dir);
+        return Number(stat.bavail) * Number(stat.bsize);
+      } catch {
+        return Number.MAX_SAFE_INTEGER;
+      }
+    },
+  });
   modelManager = new ModelManager({
     catalogPath: path.join(app.getAppPath(), 'resources', 'model_catalog.json'),
     settings: new ModelSettingsStore(path.join(paths.configDir, 'models.json')),
@@ -1745,6 +1938,7 @@ async function bootstrap(): Promise<void> {
     supervisor: processSupervisor,
     spawnProcess: (file, args, opts) => spawn(file, [...args], opts as import('node:child_process').SpawnOptions),
     ollamaExecutable: resolveOllamaExecutable,
+    pythonInstaller,
     logDir: path.join(paths.logsDir, 'engines'),
     hardwareTier,
     ramGb: Math.round(os.totalmem() / (1024 ** 3)),
@@ -1768,6 +1962,45 @@ async function bootstrap(): Promise<void> {
       },
     },
   });
+  pathPolicy = new PathPolicy([
+    app.getPath('userData'),
+    paths.appRoot,
+    paths.dataRoot,
+    paths.defaultOutputDir,
+    paths.modelsDir,
+    paths.enginesDir,
+    paths.toolsDir,
+    settings.get().outputDir,
+  ]);
+  const currentSettings = settings.get();
+  for (const value of [
+    currentSettings.whisper.binPath,
+    currentSettings.whisper.modelPath,
+    currentSettings.render.ffmpegPath,
+    currentSettings.look.grade.referencePath,
+    currentSettings.look.watermark.logoPath,
+  ]) {
+    if (value) pathPolicy.addFile(value);
+  }
+  const configuredModels = modelManager.snapshot();
+  for (const folder of Object.values(configuredModels.folders)) {
+    if (folder) pathPolicy.addRoot(folder);
+  }
+  if (configuredModels.comfyUiPath) pathPolicy.addRoot(configuredModels.comfyUiPath);
+  if (configuredModels.ollamaModelsPath) pathPolicy.addRoot(configuredModels.ollamaModelsPath);
+
+  configureIpcGuard({
+    paths: pathPolicy,
+    isTrustedSender: (event) => {
+      if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+      const frame = event.senderFrame;
+      if (!frame || frame !== event.sender.mainFrame) return false;
+      const url = frame.url || event.sender.getURL();
+      const devUrl = process.env.VITE_DEV_SERVER_URL;
+      return devUrl ? url.startsWith(devUrl) : url.startsWith('file://');
+    },
+  });
+
   workerHost = new JobWorkerHost({
     workerPath: path.join(__dirname, 'worker.cjs'),
     dbPath: paths.dbPath,
@@ -1837,7 +2070,7 @@ app
   .whenReady()
   .then(bootstrap)
   .catch((err: unknown) => {
-    const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    const message = redactSecrets(err instanceof Error ? (err.stack ?? err.message) : String(err));
     console.error(message);
     dialog.showErrorBox('Lowend AI Video could not start', message);
     app.quit();

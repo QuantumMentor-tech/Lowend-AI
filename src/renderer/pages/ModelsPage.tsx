@@ -113,10 +113,55 @@ export default function ModelsPage() {
         </p>
       ) : null}
 
+      {snapshot?.python && (
+        <Card className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>{t('models.pythonRuntime')}</CardTitle>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {snapshot.python.installed
+                ? `${t('models.pythonInstalled')} · Python ${snapshot.python.version}`
+                : t('models.pythonNotInstalled')}
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {snapshot.python.gpu.supported
+              ? `${t('models.pythonGpu')}: ${snapshot.python.gpu.name ?? 'NVIDIA'} · CUDA 12.4 / PyTorch`
+              : t('models.pythonCpu')}
+          </p>
+          <p className="mt-1 break-all font-mono text-[11px] text-slate-400">{snapshot.python.runtimePath}</p>
+          {snapshot.python.environments.map((env) => (
+            <div
+              key={env.engine}
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 text-xs dark:border-slate-800"
+            >
+              <span>
+                {env.label} · {env.state} · {env.pythonVersion ?? snapshot.python.version}
+                {env.torchBackend ? ` · ${env.torchBackend}` : ''}
+              </span>
+              {env.packages.length > 0 && (
+                <span className="font-mono text-[10px] text-slate-400">{env.packages.join(' · ')}</span>
+              )}
+              {(env.state === 'ready' || env.state === 'failed') && (
+                <Button
+                  variant="ghost"
+                  onClick={() => void run(`repair-${env.engine}`, () => api.models.repairPython(env.engine))}
+                  disabled={busy === `repair-${env.engine}`}
+                >
+                  {t('models.repairPython')}
+                </Button>
+              )}
+            </div>
+          ))}
+        </Card>
+      )}
+
       <div className="space-y-3">
         {items.map((item) => {
           const state = active.get(item.id);
           const reason = tierReason(item.tier, effectiveTier, ramGb);
+          const env = item.python
+            ? snapshot?.python.environments.find((entry) => entry.engine === item.python?.engine)
+            : undefined;
           const disabled = Boolean(reason) || busy === item.id;
           return (
             <div key={item.id} data-testid={`model-${item.id}`}>
@@ -128,6 +173,13 @@ export default function ModelsPage() {
                   </p>
                   {item.license && <p className="text-xs text-slate-400">{item.license}</p>}
                   {item.notes && <p className="mt-1 text-xs text-slate-400">{item.notes}</p>}
+                  {item.python && (
+                    <p className="mt-1 text-xs text-slate-400">
+                      {t('models.pythonEnv')}: {env?.state ?? 'absent'}
+                      {env?.pythonVersion ? ` · Python ${env.pythonVersion}` : ''}
+                      {env?.torchBackend ? ` · ${env.torchBackend}` : ''}
+                    </p>
+                  )}
                   {reason && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{reason}</p>}
                   {state?.error && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{state.error}</p>}
                   {state?.warning && <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{state.warning}</p>}
@@ -141,6 +193,15 @@ export default function ModelsPage() {
                   {item.files[0]?.url && (
                     <Button variant="ghost" onClick={() => void api.models.reportBrokenLink(item.files[0].url)}>
                       {t('models.reportBroken')}
+                    </Button>
+                  )}
+                  {item.python && (env?.state === 'ready' || env?.state === 'failed') && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => void run(item.id, () => api.models.repairPython(item.python!.engine))}
+                      disabled={disabled || Boolean(state && ['downloading', 'verifying'].includes(state.status))}
+                    >
+                      {t('models.repairPython')}
                     </Button>
                   )}
                   {state?.status === 'downloading' ? (
@@ -174,6 +235,16 @@ export default function ModelsPage() {
                   <p className="mt-1 text-[11px] text-slate-400">
                     {state.percent}% · {state.speedBps ? `${Math.round(state.speedBps / 1024)} KB/s` : '—'}
                   </p>
+                </div>
+              )}
+              {state?.stage && (
+                <div className="mt-3 rounded-lg bg-slate-950 p-2" data-testid={`python-log-${item.id}`}>
+                  <p className="text-[11px] font-medium text-slate-300">{state.stage}</p>
+                  {state.log && state.log.length > 0 && (
+                    <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all text-[10px] leading-4 text-slate-400">
+                      {state.log.slice(-14).join('\n')}
+                    </pre>
+                  )}
                 </div>
               )}
             </div>

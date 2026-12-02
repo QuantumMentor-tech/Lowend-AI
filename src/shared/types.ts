@@ -365,6 +365,7 @@ export interface LowendApi {
     update(patch: Partial<AppSettings>): Promise<SettingsState>;
     chooseOutputDir(): Promise<{ canceled: boolean; outputDir?: string }>;
     openOutputDir(): Promise<{ ok: boolean }>;
+    chooseWhisperFile(kind: 'bin' | 'model'): Promise<{ ok: boolean; path?: string; error?: string }>;
     onChange(listener: (state: SettingsState) => void): () => void;
   };
   keys: {

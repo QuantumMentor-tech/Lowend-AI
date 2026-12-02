@@ -2,8 +2,12 @@
 // API keys must never reach a log file, so text passes through here first.
 const KEY_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{8,}\b/g, // OpenAI / Anthropic / Stability style
+  /\bsk-ant-[A-Za-z0-9_-]{8,}\b/g, // Anthropic
   /\br8_[A-Za-z0-9]{8,}\b/g, // Replicate
   /\bsk_[A-Za-z0-9]{8,}\b/g, // ElevenLabs
+  /\bhf_[A-Za-z0-9]{8,}\b/g, // Hugging Face
+  /\bxai-[A-Za-z0-9]{8,}\b/g, // xAI
+  /\bgsk_[A-Za-z0-9]{8,}\b/g, // Groq
   /\bAIza[0-9A-Za-z_-]{20,}\b/g, // Google
   /\bBearer\s+[A-Za-z0-9._-]{8,}\b/gi,
 ];

@@ -111,10 +111,10 @@ describe('Voice Studio', () => {
     expect(await screen.findByTestId('voice-message')).toHaveTextContent('Queued 1 scene');
   });
 
-  it('saves whisper paths immediately and blocks caption export until audio exists', async () => {
+  it('chooses whisper files with the native picker and blocks caption export until audio exists', async () => {
     await openVoiceStudio();
-    fireEvent.change(screen.getByTestId('whisper-bin'), { target: { value: 'C:/tools/whisper-cli.exe' } });
-    await waitFor(() => expect(backend.settings.whisper.binPath).toBe('C:/tools/whisper-cli.exe'));
+    fireEvent.click(screen.getAllByText('Browse…')[0]);
+    await waitFor(() => expect(backend.settings.whisper.binPath).toBe('C:/whisper/whisper-cli.exe'));
     expect(screen.getByTestId('export-captions')).toBeDisabled();
   });
 });

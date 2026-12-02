@@ -19,7 +19,7 @@ export type InstallType =
   | 'ollama_pull'
   | 'files_plus_python_package';
 
-export type ShaTrust = 'huggingface_lfs_page' | 'third_party';
+export type ShaTrust = 'huggingface_lfs_page' | 'third_party' | 'official';
 
 export interface CatalogFile {
   filename: string;
@@ -31,6 +31,21 @@ export interface CatalogFile {
   sizeApprox?: string;
   shared?: boolean;
   verify?: string;
+}
+
+export type PythonTorchBackend = 'cpu' | 'cu124';
+
+export interface PythonRequirementSpec {
+  cpu: string;
+  cu124?: string;
+}
+
+export interface ModelPythonSpec {
+  /** Stable environment id; one private venv is created per engine. */
+  engine: string;
+  label?: string;
+  requirements: PythonRequirementSpec;
+  packages: string[];
 }
 
 export interface ModelItem {
@@ -49,6 +64,7 @@ export interface ModelItem {
   ollamaTag?: string;
   hfTokenMayBeNeeded?: string;
   verify?: string;
+  python?: ModelPythonSpec;
 }
 
 export interface ModelCatalog {
@@ -99,6 +115,43 @@ export interface ModelProgress {
   etaSec: number | null;
   error?: string;
   warning?: string;
+  /** Human-readable installer sub-stage, e.g. "Creating private Python environment". */
+  stage?: string;
+  /** Recent installer log lines shown in the app. Capped by the installer. */
+  log?: string[];
+}
+
+export type PythonEnvState = 'absent' | 'installing' | 'ready' | 'failed' | 'repairing' | 'canceled';
+
+export interface PythonEnvironmentStatus {
+  engine: string;
+  label: string;
+  state: PythonEnvState;
+  path: string;
+  pythonVersion: string | null;
+  torchBackend: PythonTorchBackend | null;
+  packages: string[];
+  error?: string;
+  log: string[];
+}
+
+export interface PythonGpuStatus {
+  detected: boolean;
+  supported: boolean;
+  name?: string;
+  driver?: string;
+  memoryMb?: number;
+  computeCapability?: number;
+  backend: PythonTorchBackend;
+}
+
+export interface PythonRuntimeStatus {
+  version: string;
+  installed: boolean;
+  runtimePath: string;
+  wheelCachePath: string;
+  gpu: PythonGpuStatus;
+  environments: PythonEnvironmentStatus[];
 }
 
 export type HeadFailureCode = 'moved' | 'token' | 'offline' | 'http' | 'missing';
@@ -137,6 +190,7 @@ export interface ModelsSnapshot {
   hfTokenConfigured: boolean;
   hardwareTier: HardwareTier;
   issues: string[];
+  python: PythonRuntimeStatus;
 }
 
 export interface OllamaPullLine {
@@ -162,5 +216,6 @@ export interface ModelsApi {
   configureComfyPaths(): Promise<{ ok: boolean; error?: string; warning?: string }>;
   reportBrokenLink(url: string): Promise<{ ok: boolean }>;
   setComfyUiPath(path: string): Promise<{ ok: boolean }>;
+  repairPython(engine: string): Promise<{ ok: boolean; error?: string }>;
   onProgress(listener: (progress: ModelProgress[]) => void): () => void;
 }

@@ -1,4 +1,5 @@
-import { fork, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { createRequire } from 'node:module';
 import type { JobEvent } from '../src/shared/types';
 import type { EngineStatus as SharedEngineStatus } from '../src/shared/types';
 import type { MainToWorker, WorkerToMain } from '../src/shared/worker-protocol';
@@ -29,6 +30,16 @@ export interface WorkerHostOptions {
 }
 
 const MAX_PENDING = 50;
+
+type UtilityProcessModule = typeof import('electron').utilityProcess;
+let utilityProcessModule: UtilityProcessModule | null = null;
+
+function loadUtilityProcess(): UtilityProcessModule {
+  if (utilityProcessModule) return utilityProcessModule;
+  const requireFromApp = createRequire(process.execPath);
+  utilityProcessModule = (requireFromApp('electron') as typeof import('electron')).utilityProcess;
+  return utilityProcessModule;
+}
 
 export class JobWorkerHost {
   private engine: EngineHandle | null = null;
@@ -62,17 +73,33 @@ export class JobWorkerHost {
       kind: 'worker',
       label: 'Job worker',
       spawn: () => {
-        const spawn = this.opts.forkChild ?? fork;
-        return spawn(this.opts.workerPath, [], {
-          execPath: process.execPath,
+        if (this.opts.forkChild) {
+          return this.opts.forkChild(this.opts.workerPath, [], {
+            execPath: process.execPath,
+            env: {
+              ...process.env,
+              ...this.opts.env,
+              LOWEND_DB_PATH: this.opts.dbPath,
+            } as Record<string, unknown>,
+            stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+          });
+        }
+        const proc = loadUtilityProcess().fork(this.opts.workerPath, [], {
           env: {
             ...process.env,
             ...this.opts.env,
-            ELECTRON_RUN_AS_NODE: '1',
             LOWEND_DB_PATH: this.opts.dbPath,
-          } as Record<string, unknown>,
-          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-        }) as ChildProcess;
+          } as NodeJS.ProcessEnv,
+          stdio: 'pipe',
+          serviceName: 'Lowend AI job worker',
+        });
+        const child = proc as unknown as ChildProcess;
+        Object.defineProperty(child, 'connected', { configurable: true, get: () => true });
+        (child as unknown as { send(message: unknown): boolean }).send = (message: unknown) => {
+          proc.postMessage(message);
+          return true;
+        };
+        return child;
       },
       send: (child, message) => {
         if (child.connected) child.send(message as MainToWorker);

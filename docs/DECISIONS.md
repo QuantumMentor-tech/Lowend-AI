@@ -450,6 +450,59 @@ child PID, and exits when the parent app process exits, so a crash or force-quit
 kills ComfyUI/Ollama/FFmpeg/worker children. If `csc.exe` is unavailable the app still runs; the
 helper is skipped and the supervisor falls back to normal per-child stop.
 
+## D73. Optional Python engines use a private, per-engine runtime
+
+**Why:** Chatterbox and other optional engines must not require a system Python. The app downloads
+the official **Python 3.12.10 embeddable** build from python.org, verifies the SHA-256 from the
+official Windows release manifest, and keeps it under `engines/python/runtime`. Because the embeddable
+build has no pip or venv, the installer enables `site`, boots a checked-in SHA-256-pinned `get-pip.py`,
+installs a checked-in hash-pinned virtualenv bootstrap, and creates one venv per engine under
+`engines/python/envs/<engine>`. Nothing is installed into the system Python, no PATH lookup is used,
+and pip always runs as the current user. The installer refuses to run if the app itself is elevated,
+so pip never inherits administrator/root rights.
+
+Engine packages come from checked-in `--require-hashes` lock files. The Chatterbox locks pin
+`chatterbox-tts==0.1.7` with `torch/torchaudio==2.6.0+cpu` or `2.6.0+cu124`. The installer tries the
+offline wheel cache first, then downloads the same pinned wheels into it and installs offline.
+NVIDIA detection uses absolute `nvidia-smi.exe` paths and compute capability; CUDA is selected only
+for a supported GPU, otherwise the CPU build is used.
+
+`files_plus_python_package` runs the Python installer after the model files, streams stage/log lines
+to the Model Manager, supports "Repair environment" by deleting only that engine's venv, and exposes
+the venv interpreter to `ProcessSupervisor.startEngine()`. Bundled support files are copied out of
+`app.asar` into the writable data root before execution.
+
+## D74. Renderer is untrusted; IPC is schema- and path-gated
+
+**Why:** the renderer handles model metadata, pasted text and provider payloads. `contextIsolation`,
+`sandbox`, no Node integration and a named preload keep it away from the main process. Every invoke
+channel is registered through `handleIpc`, which checks the sender is the app's main frame/origin,
+validates a per-channel zod schema, and then runs `assertPayloadPaths`. Paths are canonicalized
+(realpath where possible), relative/UNC/device paths are rejected, and only trusted roots or files
+approved by a native dialog are allowed. Settings storage remains usable because existing configured
+paths are approved at startup, while new output/model/logo/Whisper paths must come from a dialog.
+CSP is strict and navigation/external links are allowlisted; all permission requests are denied.
+
+## D75. Utility process replaces `fork` so RunAsNode can be disabled
+
+**Why:** `process.fork` depends on `ELECTRON_RUN_AS_NODE`, which the security baseline disables. The
+job worker now runs in Electron's `utilityProcess`, using `process.parentPort` in the worker with a
+plain-Node fallback for the smoke test. The supervisor still owns the worker, heartbeats and job
+object cleanup; recovery, crash and orphan tests remain green.
+
+## D76. Packaging, fuses, signing and update policy
+
+**Why:** a renderer-only security model is incomplete if the packaged binary can load arbitrary Node
+code. electron-builder emits an ASAR and flips the current fuse names verified against
+`@electron/fuses`: `RunAsNode` off, `EnableNodeOptionsEnvironmentVariable` off,
+`EnableNodeCliInspectArguments` off, `EnableEmbeddedAsarIntegrityValidation` on,
+`OnlyLoadAppFromAsar` on, and cookie encryption on. `scripts/check-fuses.mjs` verifies the packaged
+executable. Releases must be SHA-256 signed with a Windows certificate; `scripts/package.mjs` refuses
+unsigned output unless explicitly overridden for local testing, and CI has a signed-release workflow.
+No auto-updater ships. Any future updater must use the pinned-HTTPS-origin, no-downgrade,
+checksum-verified `release-policy.ts`. CI runs a production-dependency audit, license scan and
+CycloneDX SBOM; `SECURITY.md` documents the model.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

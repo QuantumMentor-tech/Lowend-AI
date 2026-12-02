@@ -6,6 +6,7 @@ import type {
   ModelGroup,
   ModelItem,
   CatalogParseResult,
+  ModelPythonSpec,
 } from '../../shared/models';
 
 const TIERS: HardwareTier[] = ['cpu', 'gpu4', 'gpu8', 'gpu16'];
@@ -59,7 +60,12 @@ function parseFile(raw: unknown, issues: string[], id: string): CatalogFile | nu
     issues.push(`model "${id}": file "${filename}" has an invalid URL`);
     return null;
   }
-  const trust = raw.sha256Trust === 'huggingface_lfs_page' || raw.sha256Trust === 'third_party' ? raw.sha256Trust : undefined;
+  const trust =
+    raw.sha256Trust === 'huggingface_lfs_page' ||
+    raw.sha256Trust === 'third_party' ||
+    raw.sha256Trust === 'official'
+      ? raw.sha256Trust
+      : undefined;
   const sha = str(raw.sha256);
   if (sha && !/^[a-f0-9]{64}$/i.test(sha)) {
     issues.push(`model "${id}": file "${filename}" has an invalid sha256`);
@@ -75,6 +81,27 @@ function parseFile(raw: unknown, issues: string[], id: string): CatalogFile | nu
     shared: raw.shared === true,
     verify: str(raw.verify),
   };
+}
+
+function parsePythonSpec(raw: unknown, issues: string[], id: string): ModelPythonSpec | null {
+  if (!isObject(raw)) {
+    issues.push(`model "${id}": python package needs an object`);
+    return null;
+  }
+  const engine = str(raw.engine);
+  const label = str(raw.label);
+  const requirements = isObject(raw.requirements) ? raw.requirements : null;
+  const cpu = requirements ? str(requirements.cpu) : undefined;
+  const cu124 = requirements ? str(requirements.cu124) : undefined;
+  const packages = Array.isArray(raw.packages)
+    ? raw.packages.filter((pkg): pkg is string => typeof pkg === 'string' && pkg.trim().length > 0)
+    : [];
+  if (!engine || !cpu) {
+    issues.push(`model "${id}": python package needs engine and requirements.cpu`);
+    return null;
+  }
+  if (packages.length === 0) issues.push(`model "${id}": python package has no packages`);
+  return { engine, label, requirements: { cpu, cu124 }, packages };
 }
 
 function parseItem(raw: unknown, issues: string[], seen: Set<string>): ModelItem | null {
@@ -114,6 +141,11 @@ function parseItem(raw: unknown, issues: string[], seen: Set<string>): ModelItem
     issues.push(`model "${id}": ollama_pull needs ollamaTag`);
     return null;
   }
+  const python = raw.python === undefined ? null : parsePythonSpec(raw.python, issues, id);
+  if (installType === 'files_plus_python_package' && !python) {
+    issues.push(`model "${id}": files_plus_python_package needs a python spec`);
+    return null;
+  }
   return {
     id,
     name,
@@ -130,6 +162,7 @@ function parseItem(raw: unknown, issues: string[], seen: Set<string>): ModelItem
     ollamaTag,
     hfTokenMayBeNeeded: str(raw.hfTokenMayBeNeeded),
     verify: str(raw.verify),
+    python: python ?? undefined,
   };
 }
 
