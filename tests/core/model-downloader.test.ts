@@ -117,6 +117,134 @@ describe('model downloader', () => {
     }
   });
 
+  it('discards a file whose official checksum is wrong', async () => {
+    const dir = tempDir();
+    try {
+      const file: CatalogFile = {
+        filename: 'model.bin',
+        url: 'https://example.test/model.bin',
+        sha256: createHash('sha256').update('good').digest('hex'),
+      };
+      const progress = makeProgress('m', [file]);
+      const fetch = vi.fn(async () => response('bad', 200, { 'content-length': '3' }));
+      await expect(
+        downloadFile(file, {
+          id: 'm',
+          files: [file],
+          targetDir: () => dir,
+          signal: new AbortController().signal,
+          hooks: hooks(fetch),
+        }, progress),
+      ).rejects.toThrow(/Checksum mismatch/);
+      expect(fs.existsSync(path.join(dir, 'model.bin'))).toBe(false);
+      expect(fs.existsSync(path.join(dir, 'model.bin.part'))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps a third-party checksum mismatch with a warning', async () => {
+    const dir = tempDir();
+    try {
+      const file: CatalogFile = {
+        filename: 'model.bin',
+        url: 'https://example.test/model.bin',
+        sha256: createHash('sha256').update('good').digest('hex'),
+        sha256Trust: 'third_party',
+      };
+      const progress = makeProgress('m', [file]);
+      const fetch = vi.fn(async () => response('bad', 200, { 'content-length': '3' }));
+      await downloadFile(file, {
+        id: 'm',
+        files: [file],
+        targetDir: () => dir,
+        signal: new AbortController().signal,
+        hooks: hooks(fetch),
+      }, progress);
+      expect(fs.readFileSync(path.join(dir, 'model.bin'), 'utf8')).toBe('bad');
+      expect(progress.files[0].warning).toContain('third-party');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports an exact 404 message before downloading', async () => {
+    const dir = tempDir();
+    try {
+      const file: CatalogFile = { filename: 'model.bin', url: 'https://example.test/model.bin' };
+      const progress = makeProgress('m', [file]);
+      await expect(
+        downloadFile(file, {
+          id: 'm',
+          files: [file],
+          targetDir: () => dir,
+          signal: new AbortController().signal,
+          hooks: hooks(async () => response('', 404)),
+        }, progress),
+      ).rejects.toThrow(/no longer available/);
+      expect(progress.files[0].status).toBe('failed');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('restarts from zero when the server ignores Range', async () => {
+    const dir = tempDir();
+    try {
+      const file: CatalogFile = { filename: 'model.bin', url: 'https://example.test/model.bin' };
+      fs.writeFileSync(path.join(dir, 'model.bin.part'), 'hello ');
+      const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'HEAD') return response('', 200, { 'content-length': '11' });
+        expect(init?.headers).toMatchObject({ Range: 'bytes=6-' });
+        return response('hello model', 200, { 'content-length': '11' });
+      });
+      const progress = makeProgress('m', [file]);
+      await downloadFile(file, {
+        id: 'm',
+        files: [file],
+        targetDir: () => dir,
+        signal: new AbortController().signal,
+        hooks: hooks(fetch),
+      }, progress);
+      expect(fs.readFileSync(path.join(dir, 'model.bin'), 'utf8')).toBe('hello model');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('never fetches the same shared file twice for two items', async () => {
+    const dir = tempDir();
+    try {
+      const file: CatalogFile = {
+        filename: 'shared.bin',
+        url: 'https://example.test/shared.bin',
+        shared: true,
+      };
+      const fetch = vi.fn(async () => response('shared', 200, { 'content-length': '6' }));
+      await downloadFile(file, {
+        id: 'item-a',
+        files: [file],
+        targetDir: () => dir,
+        signal: new AbortController().signal,
+        hooks: hooks(fetch),
+      }, makeProgress('item-a', [file]));
+      const calls = fetch.mock.calls.length;
+
+      const second = makeProgress('item-b', [file]);
+      await downloadFile(file, {
+        id: 'item-b',
+        files: [file],
+        targetDir: () => dir,
+        signal: new AbortController().signal,
+        hooks: hooks(fetch),
+      }, second);
+      expect(fetch.mock.calls.length).toBe(calls);
+      expect(second.files[0].status).toBe('installed');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('refuses to start when there is not enough free disk space', async () => {
     const dir = tempDir();
     try {

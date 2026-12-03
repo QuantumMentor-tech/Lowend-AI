@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BRIDGE_NAME } from '../src/shared/api-name';
 import { CH } from '../src/shared/channels';
 import type { ModelsApi } from '../src/shared/models';
+import type { InstallMode, SetupApi } from '../src/shared/setup';
 import type { DataFolderId, StorageApi } from '../src/shared/paths';
 import type {
   AiResult,
@@ -150,8 +151,20 @@ const api: LowendApi = {
     clearHfToken: () => ipcRenderer.invoke(CH.modelsClearHfToken) as ReturnType<ModelsApi['clearHfToken']>,
     configureComfyPaths: () =>
       ipcRenderer.invoke(CH.modelsConfigurePaths) as ReturnType<ModelsApi['configureComfyPaths']>,
-    reportBrokenLink: (url: string) =>
-      ipcRenderer.invoke(CH.modelsReportBroken, url) as ReturnType<ModelsApi['reportBrokenLink']>,
+    openFolder: (id: string) => ipcRenderer.invoke(CH.modelsOpenFolder, id) as ReturnType<ModelsApi['openFolder']>,
+    remove: (id: string) => ipcRenderer.invoke(CH.modelsRemove, id) as ReturnType<ModelsApi['remove']>,
+    downloadRecommended: () =>
+      ipcRenderer.invoke(CH.modelsDownloadRecommended) as ReturnType<ModelsApi['downloadRecommended']>,
+    checkModels: () => ipcRenderer.invoke(CH.modelsCheckModels) as ReturnType<ModelsApi['checkModels']>,
+    doctor: () => ipcRenderer.invoke(CH.modelsDoctor) as ReturnType<ModelsApi['doctor']>,
+    reportBrokenLink: (itemId: string, url: string) =>
+      ipcRenderer.invoke(CH.modelsReportBroken, itemId, url) as ReturnType<ModelsApi['reportBrokenLink']>,
+    onCatalogChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, payload: Parameters<Parameters<ModelsApi['onCatalogChanged']>[0]>[0]) =>
+        listener(payload);
+      ipcRenderer.on(CH.modelsCatalogChanged, handler);
+      return () => ipcRenderer.removeListener(CH.modelsCatalogChanged, handler);
+    },
     onProgress: (listener) => {
       const handler = (_event: IpcRendererEvent, payload: Parameters<Parameters<ModelsApi['onProgress']>[0]>[0]) =>
         listener(payload);
@@ -375,6 +388,14 @@ const api: LowendApi = {
     remove: (itemId: string) => ipcRenderer.invoke(CH.batchRemove, itemId) as Promise<BatchState>,
     clear: () => ipcRenderer.invoke(CH.batchClear) as Promise<BatchState>,
   } satisfies BatchApi,
+  setup: {
+    snapshot: () => ipcRenderer.invoke(CH.setupSnapshot) as ReturnType<SetupApi['snapshot']>,
+    detect: () => ipcRenderer.invoke(CH.setupDetect) as ReturnType<SetupApi['detect']>,
+    setMode: (mode: InstallMode) => ipcRenderer.invoke(CH.setupSetMode, mode) as ReturnType<SetupApi['setMode']>,
+    autoSetup: () => ipcRenderer.invoke(CH.setupAutoSetup) as ReturnType<SetupApi['autoSetup']>,
+    repair: () => ipcRenderer.invoke(CH.setupRepair) as ReturnType<SetupApi['repair']>,
+    createReport: () => ipcRenderer.invoke(CH.setupCreateReport) as ReturnType<SetupApi['createReport']>,
+  } satisfies SetupApi,
 };
 
 contextBridge.exposeInMainWorld(BRIDGE_NAME, api);

@@ -56,6 +56,7 @@ export function defaultSettings(outputDir: string): AppSettings {
     language: 'en',
     outputDir,
     lastPage: 'new-video',
+    installMode: 'cloud',
     narration: { ...DEFAULT_NARRATION, characters: {} },
     whisper: { ...DEFAULT_WHISPER },
     render: { ...DEFAULT_RENDER },
@@ -240,6 +241,7 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
   const language: Language = LANGUAGES.some((l) => l.id === raw.language) ? (raw.language as Language) : base.language;
   const dir = typeof raw.outputDir === 'string' && raw.outputDir.trim() ? raw.outputDir : base.outputDir;
   const lastPage = typeof raw.lastPage === 'string' && PAGE_IDS.has(raw.lastPage) ? raw.lastPage : base.lastPage;
+  const installMode = raw.installMode === 'local' ? 'local' : 'cloud';
   return {
     version: 1,
     schemaVersion: SETTINGS_VERSION,
@@ -247,6 +249,7 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
     language,
     outputDir: dir,
     lastPage,
+    installMode,
     narration: normalizeNarration(raw.narration),
     whisper: normalizeWhisper(raw.whisper),
     render: normalizeRender(raw.render),

@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const allowUnsigned = process.env.LOWEND_ALLOW_UNSIGNED === '1';
 const hasCertificate = Boolean(process.env.CSC_LINK || process.env.WIN_CSC_LINK);
@@ -29,4 +31,43 @@ const check = spawnSync(node, ['scripts/check-fuses.mjs', 'release/win-unpacked/
   stdio: 'inherit',
   shell: false,
 });
-process.exit(check.status ?? 1);
+if (check.status !== 0) process.exit(check.status ?? 1);
+
+if (!allowUnsigned) {
+  const powershell = path.join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  );
+  const installerDir = 'release';
+  const candidates = [
+    path.join('release', 'win-unpacked', 'Lowend AI Video.exe'),
+    ...fs
+      .readdirSync(installerDir)
+      .filter((name) => name.toLowerCase().endsWith('.exe'))
+      .map((name) => path.join(installerDir, name)),
+  ];
+  for (const exe of candidates) {
+    const verify = spawnSync(
+      powershell,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '$s = Get-AuthenticodeSignature -LiteralPath $env:LOWEND_SIGNED_EXE; if ($s.Status -ne "Valid") { Write-Error ("Signature status: " + $s.Status); exit 1 }',
+      ],
+      {
+        stdio: 'inherit',
+        shell: false,
+        env: { ...process.env, LOWEND_SIGNED_EXE: path.resolve(exe) },
+      },
+    );
+    if (verify.status !== 0) {
+      console.error(`Refusing to release an unsigned or invalidly signed file: ${exe}`);
+      process.exit(verify.status ?? 1);
+    }
+  }
+}
+process.exit(0);

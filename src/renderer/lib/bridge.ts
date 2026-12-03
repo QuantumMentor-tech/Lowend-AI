@@ -23,6 +23,7 @@ const fallbackSettings = {
   language: 'en' as const,
   outputDir: 'Preview mode: no output folder',
   lastPage: 'new-video',
+  installMode: 'cloud' as const,
   narration: {
     mode: 'one' as const,
     storyteller: { provider: 'edge', voice: 'en-US-AriaNeural', speed: 1 },
@@ -110,6 +111,8 @@ const fallbackApi: LowendApi = {
       hfTokenConfigured: false,
       hardwareTier: 'cpu' as const,
       issues: ['Running outside Electron.'],
+      installed: [],
+      pythonPending: [],
       python: {
         version: '3.12.10',
         installed: false,
@@ -131,9 +134,15 @@ const fallbackApi: LowendApi = {
     setHfToken: async () => ({ ok: false, error: 'Running outside Electron.' }),
     clearHfToken: async () => ({ ok: true }),
     configureComfyPaths: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    openFolder: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    remove: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    downloadRecommended: async () => ({ ok: false, queued: [], error: 'Running outside Electron.' }),
+    checkModels: async () => ({ ok: false, checked: 0, missing: [], error: 'Running outside Electron.' }),
+    doctor: async () => ({ ok: false, checked: 0, issues: [], error: 'Running outside Electron.' }),
     reportBrokenLink: async () => ({ ok: false }),
     repairPython: async () => ({ ok: false, error: 'Running outside Electron.' }),
     onProgress: () => () => undefined,
+    onCatalogChanged: () => () => undefined,
   },
   storage: fallbackStorage,
   ai: {
@@ -399,7 +408,46 @@ const fallbackApi: LowendApi = {
       updatedAt: 0,
     }),
   },
+  setup: {
+    snapshot: async () => fallbackSetup(),
+    detect: async () => fallbackSetup(),
+    setMode: async (mode) => ({ ...fallbackSetup(), installMode: mode }),
+    autoSetup: async () => ({ ok: false, queued: [], error: 'Running outside Electron.' }),
+    repair: async () => ({ ok: false, checked: 0, missing: 0, quarantined: 0, restarted: false }),
+    createReport: async () => ({ ok: false, error: 'Running outside Electron.' }),
+  },
 };
+
+function fallbackSetup() {
+  const hardware = {
+    class: 'cloud' as const,
+    tier: 'cpu' as const,
+    message: 'Hardware detection is unavailable outside Electron.',
+    recommendation: 'Run the desktop app to detect this PC.',
+    limited: true,
+    limitedWorks: ['Cloud APIs with API keys'],
+    gpu: {
+      vendor: 'none' as const,
+      name: null,
+      vramGb: null,
+      driver: null,
+      cudaAvailable: false,
+      computeCapability: null,
+      usable: false,
+    },
+    cpu: { model: 'Unknown', physicalCores: 0, logicalThreads: 0 },
+    ramGb: 0,
+    freeDiskGb: null,
+    os: 'Preview mode',
+    detectedAt: 0,
+  };
+  return {
+    hardware,
+    installMode: 'cloud' as const,
+    components: { installed: 0, total: 0 },
+    plan: { items: [], totalBytes: 0, minutes: 0 },
+  };
+}
 
 function fallbackState() {
   const preview = 'preview';

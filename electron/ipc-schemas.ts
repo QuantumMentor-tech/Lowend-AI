@@ -10,13 +10,13 @@ const stringOrNull = z.tuple([z.string().max(8192).nullable()]);
 const numberArg = z.tuple([z.number().finite()]);
 const jsonObject = z.tuple([z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())])]);
 const optionalJsonObject = z.union([z.tuple([]), z.tuple([z.unknown().optional()])]);
-const idArg = z.tuple([z.string().min(1).max(200)]);
-const urlArg = z.tuple([
-  z
-    .string()
-    .max(2048)
-    .refine((value) => /^https?:\/\//i.test(value), 'Only http(s) URLs are accepted'),
-]);
+const idValue = z.string().min(1).max(200);
+const idArg = z.tuple([idValue]);
+const urlValue = z
+  .string()
+  .max(2048)
+  .refine((value) => /^https?:\/\//i.test(value), 'Only http(s) URLs are accepted');
+const urlArg = z.tuple([urlValue]);
 const modelGroup = z.enum([
   'core',
   'captions',
@@ -175,8 +175,13 @@ export const IPC_SCHEMAS = {
   [CH.modelsSetHfToken]: z.tuple([z.string().min(1).max(16_384)]),
   [CH.modelsClearHfToken]: noArgs,
   [CH.modelsConfigurePaths]: noArgs,
-  [CH.modelsReportBroken]: urlArg,
+  [CH.modelsOpenFolder]: idArg,
+  [CH.modelsRemove]: idArg,
+  [CH.modelsDownloadRecommended]: noArgs,
+  [CH.modelsCheckModels]: noArgs,
+  [CH.modelsReportBroken]: z.tuple([idValue, urlValue]),
   [CH.modelsProgress]: noArgs,
+  [CH.modelsCatalogChanged]: noArgs,
   [CH.storageSnapshot]: noArgs,
   [CH.storageChooseRoot]: noArgs,
   [CH.storageMoveRoot]: stringArg,
@@ -186,6 +191,13 @@ export const IPC_SCHEMAS = {
   [CH.storageReadUsage]: noArgs,
   [CH.storageResetUsage]: noArgs,
   [CH.storageCompleteFirstRun]: stringOrNull,
+  [CH.setupSnapshot]: noArgs,
+  [CH.setupDetect]: noArgs,
+  [CH.setupSetMode]: z.tuple([z.enum(['local', 'cloud'])]),
+  [CH.setupAutoSetup]: noArgs,
+  [CH.setupRepair]: noArgs,
+  [CH.setupCreateReport]: noArgs,
+  [CH.modelsDoctor]: noArgs,
 } satisfies Record<Channel, z.ZodTypeAny>;
 
 export type IpcSchemas = typeof IPC_SCHEMAS;

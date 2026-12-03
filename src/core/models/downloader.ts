@@ -133,6 +133,15 @@ export async function downloadFile(file: CatalogFile, options: DownloadOptions, 
   const finalPath = path.join(dir, file.filename);
   const partPath = finalPath + '.part';
 
+  if (file.shared && fs.existsSync(finalPath)) {
+    entry.status = 'installed';
+    entry.bytes = fs.statSync(finalPath).size;
+    entry.total = entry.bytes;
+    entry.percent = 100;
+    options.hooks.onProgress(mergeProgress(progress));
+    return;
+  }
+
   if (fs.existsSync(finalPath)) {
     if (file.sha256) {
       const valid = await verifyChecksum(finalPath, file.sha256);
@@ -144,18 +153,31 @@ export async function downloadFile(file: CatalogFile, options: DownloadOptions, 
         options.hooks.onProgress(mergeProgress(progress));
         return;
       }
-      entry.warning =
-        file.sha256Trust === 'third_party'
-          ? 'Checksum mismatch (third-party hash). Keeping the file; please verify it yourself.'
-          : 'Checksum mismatch. Keeping the file; please redownload it.';
+      if (file.sha256Trust === 'third_party') {
+        entry.warning =
+          'Checksum mismatch (third-party hash). Keeping the file; please verify it yourself.';
+        entry.status = 'installed';
+        entry.bytes = fs.statSync(finalPath).size;
+        entry.total = entry.bytes;
+        entry.percent = 100;
+        options.hooks.onProgress(mergeProgress(progress));
+        return;
+      }
+      fs.rmSync(finalPath, { force: true });
+    } else {
+      const head = await checkUrl(file.url, options.hooks.fetch, options.token);
+      const size = fs.statSync(finalPath).size;
+      if (head.contentLength && head.contentLength !== size) {
+        fs.rmSync(finalPath, { force: true });
+      } else {
+        entry.total = head.contentLength ?? size;
+        entry.bytes = size;
+        entry.percent = 100;
+        entry.status = 'installed';
+        options.hooks.onProgress(mergeProgress(progress));
+        return;
+      }
     }
-    const head = await checkUrl(file.url, options.hooks.fetch, options.token);
-    entry.total = head.contentLength ?? fs.statSync(finalPath).size;
-    entry.bytes = fs.statSync(finalPath).size;
-    entry.percent = 100;
-    entry.status = 'installed';
-    options.hooks.onProgress(mergeProgress(progress));
-    return;
   }
 
   const head = await checkUrl(file.url, options.hooks.fetch, options.token);
@@ -199,7 +221,8 @@ export async function downloadFile(file: CatalogFile, options: DownloadOptions, 
       }
       if (response.status === 404 || response.status === 410) {
         entry.status = 'failed';
-        entry.error = 'HTTP 404: this link is broken or the file moved. Use “Report broken link”.';
+        entry.error =
+          head.message ?? 'HTTP 404: this link is broken or the file moved. Use “Report broken link”.';
         options.hooks.onProgress(mergeProgress(progress));
         throw new Error(entry.error);
       }
@@ -253,7 +276,11 @@ export async function downloadFile(file: CatalogFile, options: DownloadOptions, 
             fs.rmSync(partPath, { force: true });
             throw new Error('Checksum mismatch. The partial file was discarded.');
           }
+        } else {
+          entry.warning = undefined;
         }
+      } else {
+        entry.warning = undefined;
       }
       fs.renameSync(partPath, finalPath);
       entry.status = 'installed';

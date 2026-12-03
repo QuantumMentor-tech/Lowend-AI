@@ -2,6 +2,8 @@ appId: ai.lowend.video
 productName: Lowend AI Video
 copyright: Copyright © 2026 Lowend AI
 asar: true
+asarUnpack:
+  - resources/tools/7zip/**
 directories:
   output: release
 files:
@@ -9,6 +11,8 @@ files:
   - dist-electron/**/*
   - resources/**/*
   - package.json
+  - '!**/*.pdb'
+  - '!**/*.map'
 win:
   target:
     - target: nsis

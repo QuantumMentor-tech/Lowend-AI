@@ -1,9 +1,8 @@
 ﻿// Electron main process: window lifecycle, IPC, settings, secret storage and
 // the supervisor for the job worker process. The renderer never touches the
 // database, the filesystem or an API key directly.
-import { app, BrowserWindow, dialog, nativeImage, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, nativeImage, safeStorage, session, shell } from 'electron';
 import path from 'node:path';
-import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { existsSync, promises as fsp } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -43,6 +42,8 @@ import type { DataFolderId } from '../src/shared/paths';
 import { ProcessSupervisor } from '../src/core/process/supervisor';
 import { createWindowsJobObject, type WindowsJobObject } from '../src/core/process/job-object';
 import { PythonInstaller } from '../src/core/python/installer';
+import { HardwareProfiler } from '../src/core/system/profiler';
+import type { HardwareReport, InstallMode, SetupSnapshot } from '../src/shared/setup';
 import { PathPolicy } from '../src/core/security/path-policy';
 import { configureIpcGuard, handleIpc } from './ipc-guard';
 import { ModelManager } from '../src/core/models/manager';
@@ -143,6 +144,8 @@ let logger: Logger;
 let settings: SettingsStore;
 let secrets: SecretStore;
 let pathPolicy: PathPolicy;
+let hardwareProfiler: HardwareProfiler;
+let hardwareReport: HardwareReport;
 let readDb: Db | null = null;
 let jobStore: JobStore;
 let sceneAudioStore: SceneAudioStore;
@@ -349,6 +352,161 @@ function createWindow(): void {
   }
 }
 
+function setupSnapshot(): SetupSnapshot {
+  const models = modelManager.snapshot();
+  const total = models.catalog.items.filter(
+    (item) => item.installType === 'ollama_pull' || item.files.length > 0,
+  ).length;
+  const plan =
+    hardwareReport.class === 'cloud'
+      ? { items: [], totalBytes: 0, minutes: 0 }
+      : modelManager.planForTier(hardwareReport.tier, hardwareReport.ramGb);
+  return {
+    hardware: hardwareReport,
+    installMode: settings.get().installMode,
+    components: { installed: models.installed.length, total },
+    plan,
+  };
+}
+
+function runTool(
+  command: string,
+  args: string[],
+  options: { cwd?: string; env?: NodeJS.ProcessEnv; logName: string } = { logName: 'setup' },
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (code: number) => {
+      if (settled) return;
+      settled = true;
+      resolve({ code, stdout, stderr });
+    };
+    try {
+      const handle = processSupervisor.start({
+        id: `${options.logName}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'other',
+        label: options.logName,
+        transient: true,
+        command,
+        args,
+        cwd: options.cwd,
+        env: options.env,
+        logName: options.logName,
+        logDir: path.join(paths.logsDir, 'engines'),
+        restart: { enabled: false },
+        onChild: (child) => {
+          child.stdout?.setEncoding('utf8');
+          child.stderr?.setEncoding('utf8');
+          child.stdout?.on('data', (chunk: string) => {
+            stdout = (stdout + chunk).slice(-256 * 1024);
+          });
+          child.stderr?.on('data', (chunk: string) => {
+            stderr = (stderr + chunk).slice(-128 * 1024);
+          });
+          child.once('error', () => finish(1));
+          child.once('close', (code) => finish(code ?? 1));
+        },
+      });
+      if (!handle.status().running) finish(1);
+    } catch {
+      finish(1);
+    }
+  });
+}
+
+async function createErrorReport(): Promise<{ ok: boolean; path?: string; error?: string }> {
+  try {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const reportRoot = path.join(paths.cacheDir, 'reports', stamp);
+    await fsp.mkdir(reportRoot, { recursive: true });
+    const models = modelManager.snapshot();
+    const engines = processSupervisor.status();
+    const info = {
+      createdAt: new Date().toISOString(),
+      app: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      versions: process.versions,
+      hardware: hardwareReport,
+      installMode: settings.get().installMode,
+      paths: { dataRoot: paths.dataRoot, appRoot: paths.appRoot, logsDir: paths.logsDir },
+      components: { installed: models.installed, progress: models.progress.map((entry) => ({ id: entry.id, status: entry.status, error: entry.error })) },
+      engines,
+    };
+    await fsp.writeFile(path.join(reportRoot, 'system-info.json'), redactSecrets(JSON.stringify(info, null, 2)), 'utf8');
+    if (existsSync(paths.logsDir)) {
+      await fsp.cp(paths.logsDir, path.join(reportRoot, 'logs'), { recursive: true, force: true });
+      const redactDir = async (dir: string): Promise<void> => {
+        for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await redactDir(full);
+            continue;
+          }
+          if (!/\.(log|txt|json|jsonl|yaml|yml)$/i.test(entry.name)) continue;
+          const stat = await fsp.stat(full);
+          if (stat.size > 2 * 1024 * 1024) {
+            const handle = await fsp.open(full, 'r');
+            try {
+              const buffer = Buffer.alloc(2 * 1024 * 1024);
+              const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+              await fsp.writeFile(
+                full,
+                `${redactSecrets(buffer.subarray(0, bytesRead).toString('utf8'))}\n[truncated]`,
+                'utf8',
+              );
+            } finally {
+              await handle.close();
+            }
+            continue;
+          }
+          const content = await fsp.readFile(full, 'utf8');
+          await fsp.writeFile(full, redactSecrets(content), 'utf8');
+        }
+      };
+      await redactDir(path.join(reportRoot, 'logs'));
+    }
+    const zipPath = path.join(paths.cacheDir, 'reports', `lowend-report-${stamp}.zip`);
+    const sevenZip = bundledResourcePath('tools', '7zip', '7za.exe');
+    let zipped = false;
+    if (process.platform === 'win32' && existsSync(sevenZip)) {
+      const result = await runTool(sevenZip, ['a', '-tzip', zipPath, reportRoot], { logName: 'report' });
+      zipped = result.code === 0;
+    }
+    if (!zipped) {
+      const powershell = path.join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      const result = await runTool(
+        powershell,
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          'Compress-Archive -Path $env:LOWEND_REPORT_DIR -DestinationPath $env:LOWEND_REPORT_ZIP -Force',
+        ],
+        {
+          logName: 'report',
+          env: { ...process.env, LOWEND_REPORT_DIR: reportRoot, LOWEND_REPORT_ZIP: zipPath },
+        },
+      );
+      zipped = result.code === 0;
+    }
+    if (!zipped) return { ok: false, error: 'Could not create the report archive.' };
+    await fsp.rm(reportRoot, { recursive: true, force: true }).catch(() => undefined);
+    shell.showItemInFolder(zipPath);
+    return { ok: true, path: zipPath };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 function registerIpc(): void {
   handleIpc(CH.appInfo, () => buildSettingsState());
   handleIpc(CH.settingsGet, () => buildSettingsState());
@@ -506,10 +664,39 @@ function registerIpc(): void {
     return { ok: true };
   });
   handleIpc(CH.modelsStartOllama, () => modelManager.startOllamaServer());
-  handleIpc(CH.modelsDownload, async (_event, id: string) => modelManager.download(String(id)));
+  handleIpc(CH.modelsDownload, async (_event, id: string) => {
+    const item = modelManager.item(String(id));
+    if (!item) return { ok: false, error: 'Unknown model.' };
+    const settings = modelManager.snapshot();
+    const chosen = settings.folders[item.group] ?? settings.folders.all;
+    if (!chosen) {
+      if (!mainWindow) return { ok: false, error: 'No window.' };
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: `Choose a folder for ${item.name}`,
+        defaultPath: settings.folders.all ?? paths.modelsDir,
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (picked.canceled || !picked.filePaths[0]) return { ok: false, error: 'Canceled.' };
+      const folder = pathPolicy.assertAllowed(picked.filePaths[0], { label: 'model folder', kind: 'dir' });
+      pathPolicy.addRoot(folder);
+      modelManager.setFolder(item.group, folder);
+    }
+    return modelManager.download(item.id);
+  });
   handleIpc(CH.modelsPause, (_event, id: string) => modelManager.pause(String(id)));
   handleIpc(CH.modelsResume, (_event, id: string) => modelManager.resume(String(id)));
   handleIpc(CH.modelsCancel, (_event, id: string) => modelManager.cancel(String(id)));
+  handleIpc(CH.modelsOpenFolder, async (_event, id: string) => {
+    const folder = modelManager.folderFor(String(id));
+    if (!folder) return { ok: false, error: 'Unknown model folder.' };
+    const safe = pathPolicy.assertAllowed(folder, { label: 'model folder', kind: 'dir', allowMissing: true });
+    const error = await shell.openPath(safe);
+    return { ok: !error, error: error || undefined };
+  });
+  handleIpc(CH.modelsRemove, (_event, id: string) => modelManager.remove(String(id)));
+  handleIpc(CH.modelsDownloadRecommended, () => modelManager.downloadRecommended());
+  handleIpc(CH.modelsCheckModels, () => modelManager.checkModels());
+  handleIpc(CH.modelsDoctor, () => modelManager.doctorAll());
   handleIpc(CH.modelsSetHfToken, (_event, token: string) => {
     const value = String(token).trim();
     if (value.length < 8) return { ok: false, error: 'invalid-token' };
@@ -527,8 +714,9 @@ function registerIpc(): void {
   });
   handleIpc(CH.modelsConfigurePaths, () => modelManager.configurePaths());
   handleIpc(CH.modelsRepairPython, (_event, engine: string) => modelManager.repairPython(String(engine)));
-  handleIpc(CH.modelsReportBroken, async (_event, url: string) => {
-    await modelManager.reportBrokenLink(String(url));
+  handleIpc(CH.modelsReportBroken, async (_event, itemId: string, url: string) => {
+    await modelManager.reportBrokenLink(String(itemId), String(url));
+    clipboard.writeText(`${itemId}\n${url}`);
     return { ok: true };
   });
 
@@ -585,6 +773,46 @@ function registerIpc(): void {
     if (result.ok && safe) pathPolicy.addRoot(safe);
     return result;
   });
+
+  handleIpc(CH.setupSnapshot, () => setupSnapshot());
+  handleIpc(CH.setupDetect, async () => {
+    hardwareReport = await hardwareProfiler.detect(paths.dataRoot);
+    modelManager.setHardwareTier(hardwareReport.tier, hardwareReport.ramGb);
+    return setupSnapshot();
+  });
+  handleIpc(CH.setupSetMode, (_event, mode: InstallMode) => {
+    settings.update({ installMode: mode === 'local' ? 'local' : 'cloud' });
+    broadcast(CH.settingsChanged, buildSettingsState());
+    return setupSnapshot();
+  });
+  handleIpc(CH.setupAutoSetup, async () => {
+    if (hardwareReport.class === 'cloud') {
+      return { ok: false, queued: [], error: 'This PC is Cloud-only; local model downloads are not available.' };
+    }
+    const plan = modelManager.planForTier(hardwareReport.tier, hardwareReport.ramGb);
+    const queued: string[] = [];
+    for (const item of plan.items) {
+      const result = await modelManager.download(item.id);
+      if (result.ok) queued.push(item.id);
+    }
+    return { ok: true, queued };
+  });
+  handleIpc(CH.setupRepair, async () => {
+    const doctor = await modelManager.doctorAll();
+    const ollamaWasRunning = Boolean(processSupervisor.get('ollama')?.status().running);
+    await workerHost?.stop();
+    await processSupervisor.stopAll();
+    workerHost?.start();
+    if (ollamaWasRunning) modelManager.startOllamaServer();
+    return {
+      ok: doctor.ok,
+      checked: doctor.checked,
+      missing: doctor.issues.length,
+      quarantined: doctor.issues.reduce((sum, issue) => sum + issue.files.length, 0),
+      restarted: true,
+    };
+  });
+  handleIpc(CH.setupCreateReport, () => createErrorReport());
 
   handleIpc(CH.jobsGet, (_event, jobId: string) => jobStore.get(String(jobId)));
 
@@ -1763,6 +1991,13 @@ async function probeRenderFfmpeg(): Promise<RenderProbe> {
   }
 }
 
+/** Path to a file bundled under resources, unpacked out of ASAR when needed. */
+function bundledResourcePath(...parts: string[]): string {
+  const appPath = app.getAppPath();
+  const root = appPath.endsWith('app.asar') ? `${appPath}.unpacked` : appPath;
+  return path.join(root, 'resources', ...parts);
+}
+
 /** Resolve Ollama without ever executing a bare PATH lookup. */
 function resolveOllamaExecutable(): string | null {
   const win = process.platform === 'win32';
@@ -1908,9 +2143,24 @@ async function bootstrap(): Promise<void> {
     log: (message) => logger.info(message),
   });
   if (jobObject) processSupervisor.attachJobObject(jobObject);
-  const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(String(process.env.LOWEND_GPU_TIER ?? ''))
-    ? String(process.env.LOWEND_GPU_TIER)
-    : 'cpu') as HardwareTier;
+  hardwareProfiler = new HardwareProfiler({
+    supervisor: processSupervisor,
+    logDir: path.join(paths.logsDir, 'engines'),
+    freeDiskGb: async (dir) => {
+      try {
+        const stat = await fsp.statfs(dir);
+        return Math.round((Number(stat.bavail) * Number(stat.bsize)) / 1024 ** 3);
+      } catch {
+        return null;
+      }
+    },
+  });
+  hardwareReport = await hardwareProfiler.detect(paths.dataRoot);
+  const envTier = String(process.env.LOWEND_GPU_TIER ?? '');
+  const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(envTier)
+    ? envTier
+    : hardwareReport.tier) as HardwareTier;
+  logger.info(`hardware: ${hardwareReport.class} — ${hardwareReport.message}`);
   const pythonInstaller = new PythonInstaller({
     rootDir: path.join(paths.enginesDir, 'python'),
     resourcesDir: path.join(app.getAppPath(), 'resources', 'python'),
@@ -1929,7 +2179,11 @@ async function bootstrap(): Promise<void> {
     },
   });
   modelManager = new ModelManager({
+    db: readDb as NonNullable<typeof readDb>,
     catalogPath: path.join(app.getAppPath(), 'resources', 'model_catalog.json'),
+    catalogCachePath: path.join(paths.configDir, 'model_catalog.remote.json'),
+    catalogUrl: process.env.LOWEND_MODEL_CATALOG_URL ?? null,
+    sevenZipPath: process.platform === 'win32' ? bundledResourcePath('tools', '7zip', '7za.exe') : undefined,
     settings: new ModelSettingsStore(path.join(paths.configDir, 'models.json')),
     modelsDir: paths.modelsDir,
     hfToken: () => secrets.getKey('huggingface') ?? undefined,
@@ -1941,7 +2195,7 @@ async function bootstrap(): Promise<void> {
     pythonInstaller,
     logDir: path.join(paths.logsDir, 'engines'),
     hardwareTier,
-    ramGb: Math.round(os.totalmem() / (1024 ** 3)),
+    ramGb: hardwareReport.ramGb,
     hooks: {
       now: Date.now,
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -1953,14 +2207,23 @@ async function bootstrap(): Promise<void> {
           return Number.MAX_SAFE_INTEGER;
         }
       },
-      onProgress: (progress) => {
-        broadcast(CH.modelsProgress, progress);
-        if (progress.status === 'installed' && !countedDownloads.has(progress.id)) {
-          countedDownloads.add(progress.id);
-          storageService.bumpUsage({ downloads: 1 });
-        }
-      },
+      onProgress: () => undefined,
     },
+  });
+  modelManager.onCatalogChanged((snapshot) => broadcast(CH.modelsCatalogChanged, snapshot));
+  modelManager.onProgress((entries) => {
+    broadcast(CH.modelsProgress, entries);
+    for (const entry of entries) {
+      if (entry.status === 'installed' && !countedDownloads.has(entry.id)) {
+        countedDownloads.add(entry.id);
+        storageService.bumpUsage({ downloads: 1 });
+      }
+    }
+  });
+  modelManager.start();
+  void modelManager.refreshRemoteCatalog().then((result) => {
+    if (result.error) logger.warn(`remote model catalog: ${result.error}`);
+    else if (result.updated) logger.info('remote model catalog updated');
   });
   pathPolicy = new PathPolicy([
     app.getPath('userData'),

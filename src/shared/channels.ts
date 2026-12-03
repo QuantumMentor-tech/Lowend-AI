@@ -116,8 +116,13 @@ export const CH = {
   modelsSetHfToken: 'models:set-hf-token',
   modelsClearHfToken: 'models:clear-hf-token',
   modelsConfigurePaths: 'models:configure-paths',
+  modelsOpenFolder: 'models:open-folder',
+  modelsRemove: 'models:remove',
+  modelsDownloadRecommended: 'models:download-recommended',
+  modelsCheckModels: 'models:check-models',
   modelsReportBroken: 'models:report-broken',
   modelsProgress: 'models:progress',
+  modelsCatalogChanged: 'models:catalog-changed',
   storageSnapshot: 'storage:snapshot',
   storageChooseRoot: 'storage:choose-root',
   storageMoveRoot: 'storage:move-root',
@@ -127,6 +132,13 @@ export const CH = {
   storageReadUsage: 'storage:read-usage',
   storageResetUsage: 'storage:reset-usage',
   storageCompleteFirstRun: 'storage:complete-first-run',
+  setupSnapshot: 'setup:snapshot',
+  setupDetect: 'setup:detect',
+  setupSetMode: 'setup:set-mode',
+  setupAutoSetup: 'setup:auto-setup',
+  setupRepair: 'setup:repair',
+  setupCreateReport: 'setup:create-report',
+  modelsDoctor: 'models:doctor',
 } as const;
 
 export type Channel = (typeof CH)[keyof typeof CH];

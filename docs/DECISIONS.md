@@ -467,10 +467,11 @@ offline wheel cache first, then downloads the same pinned wheels into it and ins
 NVIDIA detection uses absolute `nvidia-smi.exe` paths and compute capability; CUDA is selected only
 for a supported GPU, otherwise the CPU build is used.
 
-`files_plus_python_package` runs the Python installer after the model files, streams stage/log lines
-to the Model Manager, supports "Repair environment" by deleting only that engine's venv, and exposes
-the venv interpreter to `ProcessSupervisor.startEngine()`. Bundled support files are copied out of
-`app.asar` into the writable data root before execution.
+`files_plus_python_package` downloads the model files and records the engine in `pythonPending` for
+the later runtime step; it does not auto-install Python in the Model Manager. The installer remains
+available, "Repair environment" deletes only that engine's venv, and the venv interpreter is exposed
+to `ProcessSupervisor.startEngine()`. Bundled support files are copied out of `app.asar` into the
+writable data root before execution.
 
 ## D74. Renderer is untrusted; IPC is schema- and path-gated
 
@@ -498,10 +499,40 @@ code. electron-builder emits an ASAR and flips the current fuse names verified a
 `EnableNodeCliInspectArguments` off, `EnableEmbeddedAsarIntegrityValidation` on,
 `OnlyLoadAppFromAsar` on, and cookie encryption on. `scripts/check-fuses.mjs` verifies the packaged
 executable. Releases must be SHA-256 signed with a Windows certificate; `scripts/package.mjs` refuses
-unsigned output unless explicitly overridden for local testing, and CI has a signed-release workflow.
+unsigned output unless explicitly overridden for local testing, verifies Authenticode on the app and
+installer, excludes PDB/source-map files, and CI has a signed-release workflow.
 No auto-updater ships. Any future updater must use the pinned-HTTPS-origin, no-downgrade,
 checksum-verified `release-policy.ts`. CI runs a production-dependency audit, license scan and
 CycloneDX SBOM; `SECURITY.md` documents the model.
+
+## D77. Model downloads use a persisted single-lane queue and catalog-driven links
+
+**Why:** downloads can be multi-GB and must survive app crashes. `model_queue` (migration 013) persists
+item order, target folder and state in SQLite. One pump drains one item at a time, so shared files are
+only fetched once, and `pause` aborts the active transfer into a resumable `.part`. The downloader
+keeps Range resume, retries/backoff, free-disk checks and checksums; official mismatches are discarded,
+while `third_party` mismatches are preserved with a warning.
+
+All download URLs stay in `resources/model_catalog.json`; code never hard-codes model links. A newer
+catalog can be supplied at `LOWEND_MODEL_CATALOG_URL` (HTTPS), validated, cached, and used without an
+app release, so moved links are an operational catalog edit. Archives use the bundled `7za.exe` with
+its official 7-Zip licence; `exe_installer` runs the official installer as the current user (no silent
+elevation). Python-backed add-ons record `pythonPending` without installing Python in this step.
+“Download all recommended” orders supported items by `requires` dependencies and group order.
+
+## D78. Setup Center owns hardware classification and setup actions
+
+**Why:** installation choices must match the machine and failures must be fixable without hunting
+through pages. `HardwareProfiler` uses absolute `nvidia-smi.exe` and PowerShell paths to collect GPU,
+VRAM, driver, CUDA/compute, CPU, RAM, disk and OS, then classifies Cloud-only / CPU / GPU 4/8/16.
+The result drives the Setup Center banner, Local/Cloud cards and the Model Manager tier.
+
+Automatic setup uses the catalog tier filter and dependency order, showing total size and estimated
+minutes before queuing through the persisted Model Manager queue. Model Doctor hash-verifies files,
+renames damaged files with a `.quarantine-<timestamp>` suffix and queues re-downloads. Repair
+re-verifies and restarts the worker/Ollama. Error reports zip redacted logs plus system info.
+Top-bar pills read the same setup snapshot and engines; each pill has the exact state as a tooltip
+and opens the matching Setup Center section.
 
 ## Open
 

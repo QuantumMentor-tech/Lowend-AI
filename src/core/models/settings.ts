@@ -3,7 +3,14 @@ import path from 'node:path';
 import type { ModelSettings } from '../../shared/models';
 
 export function defaultModelSettings(): ModelSettings {
-  return { folders: {}, comfyUiPath: '', ollamaModelsPath: '', hfTokenConfigured: false };
+  return {
+    folders: {},
+    comfyUiPath: '',
+    ollamaModelsPath: '',
+    hfTokenConfigured: false,
+    catalogUrl: '',
+    pythonPending: [],
+  };
 }
 
 /** Model manager preferences live under userData/data, never beside the app. */
@@ -22,6 +29,10 @@ export class ModelSettingsStore {
         comfyUiPath: typeof raw.comfyUiPath === 'string' ? raw.comfyUiPath : '',
         ollamaModelsPath: typeof raw.ollamaModelsPath === 'string' ? raw.ollamaModelsPath : '',
         hfTokenConfigured: raw.hfTokenConfigured === true,
+        catalogUrl: typeof raw.catalogUrl === 'string' ? raw.catalogUrl : '',
+        pythonPending: Array.isArray(raw.pythonPending)
+          ? raw.pythonPending.filter((entry): entry is string => typeof entry === 'string')
+          : [],
       };
     } catch {
       return defaultModelSettings();

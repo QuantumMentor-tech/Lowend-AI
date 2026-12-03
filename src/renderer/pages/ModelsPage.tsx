@@ -17,7 +17,7 @@ const GROUPS: ModelGroup[] = [
   'music',
 ];
 
-export default function ModelsPage() {
+export default function ModelsPage({ embedded = false }: { embedded?: boolean }) {
   const api = getApi();
   const [snapshot, setSnapshot] = useState<ModelsSnapshot | null>(null);
   const [progress, setProgress] = useState<ModelProgress[]>([]);
@@ -29,7 +29,9 @@ export default function ModelsPage() {
 
   const refresh = useCallback(async () => {
     try {
-      setSnapshot(await api.models.snapshot());
+      const next = await api.models.snapshot();
+      setSnapshot(next);
+      setProgress(next.progress);
     } catch {
       /* keep previous */
     }
@@ -37,8 +39,15 @@ export default function ModelsPage() {
 
   useEffect(() => {
     void refresh();
-    const unsubscribe = api.models.onProgress((next) => setProgress(next));
-    return unsubscribe;
+    const offProgress = api.models.onProgress((next) => setProgress(next));
+    const offCatalog = api.models.onCatalogChanged((next) => {
+      setSnapshot(next);
+      setProgress(next.progress);
+    });
+    return () => {
+      offProgress();
+      offCatalog();
+    };
   }, [api, refresh]);
 
   const effectiveTier = tier === 'auto' ? (snapshot?.hardwareTier ?? 'cpu') : tier;
@@ -65,7 +74,7 @@ export default function ModelsPage() {
 
   return (
     <div>
-      <PageHeader title={t('models.title')} lede={t('models.lede')} />
+      {!embedded && <PageHeader title={t('models.title')} lede={t('models.lede')} />}
 
       {message && (
         <p role="status" className="mb-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
@@ -105,6 +114,29 @@ export default function ModelsPage() {
             <option value="gpu16">16 GB GPU</option>
           </select>
         </label>
+        <Button
+          variant="default"
+          onClick={() => void (async () => {
+            const result = await api.models.downloadRecommended();
+            setMessage(result.ok ? `${result.queued.length} downloads queued.` : result.error ?? t('models.failed'));
+            await refresh();
+          })()}
+        >
+          Download all recommended for my PC
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => void (async () => {
+            const result = await api.models.checkModels();
+            setMessage(
+              result.ok
+                ? `All ${result.checked} installed model sets are present.`
+                : `Missing files: ${result.missing.map((entry) => `${entry.itemName} (${entry.files.join(', ')})`).join('; ')}`,
+            );
+          })()}
+        >
+          Check models
+        </Button>
       </div>
 
       {snapshot?.issues.length ? (
@@ -162,6 +194,20 @@ export default function ModelsPage() {
           const env = item.python
             ? snapshot?.python.environments.find((entry) => entry.engine === item.python?.engine)
             : undefined;
+          const installed = Boolean(snapshot?.installed.includes(item.id)) || state?.status === 'installed';
+          const needsAttention = state?.status === 'failed' || Boolean(state?.warning);
+          const stateLabel =
+            state?.status === 'downloading'
+              ? `Downloading ${state.percent}%`
+              : state?.status === 'queued'
+                ? 'Queued'
+                : state?.status === 'paused'
+                  ? 'Paused'
+                  : needsAttention
+                    ? 'Needs attention'
+                    : installed
+                      ? 'Installed'
+                      : 'Not installed';
           const disabled = Boolean(reason) || busy === item.id;
           return (
             <div key={item.id} data-testid={`model-${item.id}`}>
@@ -169,8 +215,14 @@ export default function ModelsPage() {
                 <div className="min-w-0">
                   <CardTitle>{item.name}</CardTitle>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    {t(`models.groups.${item.group}`)} · {item.tier.toUpperCase()} · {item.sizeApprox ?? t('common.unknown')}
+                    {t(`models.groups.${item.group}`)} · {item.tier.toUpperCase()} · {item.sizeApprox ?? t('common.unknown')} ·{' '}
+                    <span data-testid={`model-state-${item.id}`}>{stateLabel}</span>
                   </p>
+                  {item.python && snapshot?.pythonPending.includes(item.python.engine) && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      Python add-on recorded; install the Python runtime later.
+                    </p>
+                  )}
                   {item.license && <p className="text-xs text-slate-400">{item.license}</p>}
                   {item.notes && <p className="mt-1 text-xs text-slate-400">{item.notes}</p>}
                   {item.python && (
@@ -191,9 +243,28 @@ export default function ModelsPage() {
                     </Button>
                   )}
                   {item.files[0]?.url && (
-                    <Button variant="ghost" onClick={() => void api.models.reportBrokenLink(item.files[0].url)}>
+                    <Button
+                      variant="ghost"
+                      onClick={() => void api.models.reportBrokenLink(item.id, item.files[0].url).then(() => {
+                        setMessage('Broken link copied to the clipboard.');
+                      })}
+                    >
                       {t('models.reportBroken')}
                     </Button>
+                  )}
+                  {installed && (
+                    <>
+                      <Button variant="ghost" onClick={() => void api.models.openFolder(item.id)}>
+                        Open folder
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => void run(item.id, () => api.models.remove(item.id))}
+                        disabled={disabled}
+                      >
+                        Remove
+                      </Button>
+                    </>
                   )}
                   {item.python && (env?.state === 'ready' || env?.state === 'failed') && (
                     <Button
@@ -217,12 +288,23 @@ export default function ModelsPage() {
                     <Button variant="ghost" onClick={() => void api.models.resume(item.id)}>
                       {t('models.resume')}
                     </Button>
+                  ) : state?.status === 'queued' ? (
+                    <Button variant="ghost" onClick={() => void api.models.cancel(item.id)}>
+                      {t('models.cancel')}
+                    </Button>
                   ) : (
                     <Button
-                      onClick={() => void run(item.id, () => api.models.download(item.id))}
+                      onClick={() => void (async () => {
+                        setBusy(item.id);
+                        setMessage('');
+                        const result = await api.models.download(item.id);
+                        setMessage(result.ok ? 'Download queued.' : result.error ?? t('models.failed'));
+                        setBusy('');
+                        await refresh();
+                      })()}
                       disabled={disabled}
                     >
-                      {state?.status === 'installed' ? t('models.redownload') : t('models.download')}
+                      {installed ? t('models.redownload') : t('models.download')}
                     </Button>
                   )}
                 </div>

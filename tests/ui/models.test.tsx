@@ -45,6 +45,22 @@ describe('model manager page', () => {
     expect(await screen.findByText('catalog: bad item')).toBeTruthy();
   });
 
+  it('shows installed state with open-folder and remove actions', async () => {
+    const backend = installBackend();
+    const snapshot = mockModelsSnapshot();
+    snapshot.installed = ['whisper_tiny'];
+    backend.api.models.snapshot = async () => snapshot;
+    backend.api.models.openFolder = vi.fn(async () => ({ ok: true }));
+    backend.api.models.remove = vi.fn(async () => ({ ok: true }));
+    render(<ModelsPage />);
+    const user = userEvent.setup();
+    expect((await screen.findByTestId('model-state-whisper_tiny')).textContent).toContain('Installed');
+    await user.click(screen.getAllByRole('button', { name: 'Open folder' })[0]);
+    await waitFor(() => expect(backend.api.models.openFolder).toHaveBeenCalledWith('whisper_tiny'));
+    await user.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    await waitFor(() => expect(backend.api.models.remove).toHaveBeenCalledWith('whisper_tiny'));
+  });
+
   it('shows private Python environments and repairs them', async () => {
     const backend = installBackend();
     const snapshot = mockModelsSnapshot();

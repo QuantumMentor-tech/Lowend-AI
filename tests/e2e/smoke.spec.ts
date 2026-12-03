@@ -35,7 +35,7 @@ test.describe('app shell', () => {
         ['projects', 'Projects'],
         ['seasons', 'Seasons'],
         ['cast', 'Characters & Places'],
-        ['models', 'Model manager'],
+        ['models', 'Components and models'],
         ['how-to-use', 'How to use'],
         ['settings', 'Settings'],
         ['setup', 'Setup'],

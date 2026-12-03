@@ -179,6 +179,10 @@ export interface ModelSettings {
   ollamaModelsPath: string;
   /** True after the user accepted the HF token storage prompt. */
   hfTokenConfigured: boolean;
+  /** Optional HTTPS catalog override; empty means the bundled/cached catalog only. */
+  catalogUrl: string;
+  /** Python-backed add-ons whose files are installed but runtime is deferred. */
+  pythonPending: string[];
 }
 
 export interface ModelsSnapshot {
@@ -191,6 +195,34 @@ export interface ModelsSnapshot {
   hardwareTier: HardwareTier;
   issues: string[];
   python: PythonRuntimeStatus;
+  installed: string[];
+  pythonPending: string[];
+}
+
+export interface MissingModelFile {
+  itemId: string;
+  itemName: string;
+  files: string[];
+}
+
+export interface ModelCheckResult {
+  ok: boolean;
+  checked: number;
+  missing: MissingModelFile[];
+  error?: string;
+}
+
+export interface ModelDoctorIssue {
+  itemId: string;
+  itemName: string;
+  files: string[];
+}
+
+export interface ModelDoctorResult {
+  ok: boolean;
+  checked: number;
+  issues: ModelDoctorIssue[];
+  error?: string;
 }
 
 export interface OllamaPullLine {
@@ -214,8 +246,14 @@ export interface ModelsApi {
   setHfToken(token: string): Promise<{ ok: boolean; error?: string }>;
   clearHfToken(): Promise<{ ok: boolean }>;
   configureComfyPaths(): Promise<{ ok: boolean; error?: string; warning?: string }>;
-  reportBrokenLink(url: string): Promise<{ ok: boolean }>;
+  reportBrokenLink(itemId: string, url: string): Promise<{ ok: boolean }>;
   setComfyUiPath(path: string): Promise<{ ok: boolean }>;
   repairPython(engine: string): Promise<{ ok: boolean; error?: string }>;
+  openFolder(id: string): Promise<{ ok: boolean; error?: string }>;
+  remove(id: string): Promise<{ ok: boolean; error?: string }>;
+  downloadRecommended(): Promise<{ ok: boolean; queued: string[]; error?: string }>;
+  checkModels(): Promise<ModelCheckResult>;
+  doctor(): Promise<ModelDoctorResult>;
   onProgress(listener: (progress: ModelProgress[]) => void): () => void;
+  onCatalogChanged(listener: (snapshot: ModelsSnapshot) => void): () => void;
 }

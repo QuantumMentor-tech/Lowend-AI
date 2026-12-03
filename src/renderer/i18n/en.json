@@ -587,7 +587,7 @@
 
   "nav.batch": "Batch",
   "nav.models": "Models",
-  "models.title": "Model manager",
+  "models.title": "Components and models",
   "models.lede": "Download local models and tools. Every file is verified; links are checked before downloading.",
   "models.group": "Group",
   "models.allGroups": "All",

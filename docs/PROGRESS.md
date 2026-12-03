@@ -564,7 +564,7 @@ format.
       copy-verify-switch root move with SHA-256 verification for files up to 64 MiB; the old root is kept
 - [x] First run asks once where large files should live; a saved pointer, portable flag or env override
       skips the question, and legacy `userData` state is moved once into the new layout
-- [x] Typecheck, ESLint, 741 unit/DOM tests, build, worker smoke and Playwright e2e are green
+- [x] Typecheck, ESLint, 763 unit/DOM tests, build, worker smoke and Playwright e2e are green
 
 ## Step 12B v2: Process supervisor hardening â€” **DONE, VERIFIED**
 
@@ -587,7 +587,7 @@ format.
       only with a passing health check, busy/unhealthy port refusal, engine crash mid-job retry,
       job-object kill-on-close, plus the existing restart/stop/worker tests
 - [x] Playwright kills the real Electron main with a running worker and confirms the worker PID is gone
-- [x] Typecheck, ESLint, 741 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
+- [x] Typecheck, ESLint, 763 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
 
 ## Private Python runtime for optional engines â€” **DONE, VERIFIED**
 
@@ -609,15 +609,69 @@ format.
       pinned wheels into the cache and install offline; interrupted downloads and installs resume
 - [x] "Repair environment" deletes only that engine's venv and rebuilds it; versions of Python,
       PyTorch backend and pinned packages are shown in the Model Manager
-- [x] `files_plus_python_package` now downloads model files and then runs the Python installer;
-      progress stage + live log lines appear in the app; failed/interrupted installs are marked
-      repairable; the venv interpreter is available to `ProcessSupervisor.startEngine()`
+- [x] `files_plus_python_package` downloads the model files and records the engine in
+      `pythonPending`; the Model Manager does not auto-install Python in this step. The private
+      installer and `ProcessSupervisor.startEngine()` remain available for the later runtime step.
 - [x] Bundled support files are materialized out of `app.asar` into the writable data root before
       Python or pip executes them
 - [x] Opt-in integration test performs a real Python 3.12.10 download, bootstrap, venv creation and
       hash-pinned package install; full Chatterbox CPU/CUDA packages were not run end-to-end because
       the wheels are multi-GB, but both locks were resolved for Windows CPython 3.12
-- [x] Typecheck, ESLint, 741 unit/DOM tests (+1 opt-in integration), build, worker smoke and
+- [x] Typecheck, ESLint, 763 unit/DOM tests (+1 opt-in integration), build, worker smoke and
+      11 Playwright e2e are green
+
+## Setup Center — **DONE, VERIFIED**
+
+- [x] Hardware detection reports NVIDIA/AMD/Intel/no GPU, VRAM, driver, CUDA/compute capability,
+      CPU model/cores/threads, RAM, free disk and OS using absolute `nvidia-smi.exe`/PowerShell
+      commands; the Models page consumes the detected catalog tier
+- [x] Classification is Cloud-only / CPU / GPU 4 GB / GPU 8 GB / GPU 16 GB+, with precise messages
+      for no GPU, AMD/Intel, too-weak NVIDIA and supported NVIDIA, plus a recommendation
+- [x] Limited-mode banner lists exactly what still works (script/storyboards/editing, FFmpeg exports,
+      cloud providers, CPU captions where configured)
+- [x] Local/Cloud install-mode cards; Local is disabled unless a supported NVIDIA GPU is present;
+      the choice persists in settings
+- [x] Automatic setup lists the tier-supported catalog components, total size and estimated minutes,
+      and queues them through the Model Manager (Cloud-only queues none)
+- [x] Setup Center embeds the Components and models list and adds Model Doctor (hash verification,
+      quarantine-by-rename, re-download), Repair (re-verify + restart worker/Ollama), Create error
+      report (redacted logs + system info zipped), output-folder chooser and Detect again
+- [x] Top-bar status pills now come from the Setup Center summary: hardware class, installed
+      components, worker and failing engines; every pill has the exact state in its tooltip and opens
+      the matching Setup Center section
+- [x] Tests for hardware classification, Setup Center modes/limited banner/detect-again, status-pill
+      navigation, and the existing model/UI suites; full suite is 763 unit/DOM (+1 opt-in) and
+      11 Playwright e2e
+
+## Model Manager v2 — **DONE, VERIFIED**
+
+- [x] Catalog loading stays schema-validated and bundled; an optional newer remote catalog is fetched
+      on startup from `LOWEND_MODEL_CATALOG_URL` (HTTPS only), parsed before use, cached in
+      `config/model_catalog.remote.json`, and falls back to the bundled/cached copy on any failure.
+      Moving a link requires only a catalog update, not an app release
+- [x] SQLite migration 013 adds `model_queue`; the queue survives restarts, drains in position order
+      with one item/file at a time, recovers active rows to `queued`, and resumes `.part` files
+- [x] Pause aborts the active transfer and keeps the partial file; resume re-queues it; cancel keeps
+      the partial file for a later retry. Existing files are skipped by checksum or size, shared files
+      are never fetched twice, and official checksum mismatch discards the file while `third_party`
+      mismatch keeps it with a warning
+- [x] Download engine runs in Electron main, with Range resume, retries/backoff, exact HEAD failure
+      messages, free-disk checks, progress percent/speed/ETA, and per-file state
+- [x] Install types: files, `archive_zip`, `archive_7z` (bundled `7za.exe` with its official licence),
+      `exe_installer` (runs the official installer as the current user, never silently elevated),
+      `ollama_pull`, and `files_plus_python_package` (record-only Python add-on)
+- [x] Components UI groups core/captions/voice/AI text/image-video-engine/images/video/music; cards
+      show name, size, licence, tier, state (Not installed, Queued, Downloading x%, Installed, Needs
+      attention), Download, Open folder and Remove. Download prompts for a folder when the group has
+      no remembered choice; “Download all recommended for my PC” queues supported items in dependency
+      order; “Check models” verifies required files
+- [x] HEAD-check runs before every transfer; failures show the exact reason and “Report broken link”
+      copies `item id + URL`. Hugging Face token storage remains safeStorage-backed
+- [x] Existing ComfyUI folder selection and `extra_model_paths.yaml` writer are retained
+- [x] Tests: resume after restart, official/third-party checksum mismatch, exact 404, low disk,
+      Range-not-supported fallback, shared-file skip, queue order/recovery, remote catalog update and
+      fallback, installed/open-folder/remove UI
+- [x] Typecheck, ESLint, 763 unit/DOM tests (+1 opt-in integration), build, worker smoke and
       11 Playwright e2e are green
 
 ## Electron security hardening (Step 12D) — **DONE, VERIFIED**
@@ -644,7 +698,9 @@ format.
       `OnlyLoadAppFromAsar`, no Node options/inspect, and cookie encryption; `check-fuses.mjs`
       verified every fuse on the packaged executable
 - [x] Signed Windows release path: SHA-256 signtool options, `verifyUpdateCodeSignature`,
-      `scripts/package.mjs` refuses unsigned releases, and a signed-release GitHub workflow is added
+      `scripts/package.mjs` refuses unsigned releases and verifies Authenticode with
+      `Get-AuthenticodeSignature`; PDB/source-map files are excluded and a signed-release GitHub
+      workflow is added
 - [x] No auto-updater ships; `src/core/security/release-policy.ts` is the pinned-HTTPS-origin,
       no-downgrade, SHA-256-checked policy for any future updater
 - [x] Dependency hygiene: lockfile, `audit:prod` (0 vulnerabilities), license summary, CycloneDX
@@ -652,12 +708,13 @@ format.
 - [x] `SECURITY.md` documents the model and reporting process
 - [x] Tests: schema coverage/rejection, traversal/UNC/relative path rejection, nested payload paths,
       secret redaction, release downgrade/checksum/origin rules
-- [x] Typecheck, ESLint, 741 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green;
+- [x] Typecheck, ESLint, 763 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green;
       the packaged `win-unpacked` fuses were verified (local unsigned NSIS build is blocked by the
       Windows symlink privilege, so the signed CI workflow is the release path)
 
 ## Next
 
 - Provide the Windows signing certificate/secrets and run the signed-release workflow
+- Provide `LOWEND_MODEL_CATALOG_URL` and validate the live catalog links with a real download run
 - Opt-in FFmpeg downloader/verifier so a fresh install can render without a manual static build
 - Durable per-project look settings once projects are persisted

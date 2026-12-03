@@ -60,6 +60,7 @@ export interface AppSettings {
   language: Language;
   outputDir: string;
   lastPage: string;
+  installMode: 'local' | 'cloud';
   narration: NarrationSettings;
   whisper: WhisperSettings;
   render: RenderSettings;
@@ -390,6 +391,7 @@ export interface LowendApi {
     onStatus(listener: (engines: EngineStatus[]) => void): () => void;
   };
   models: import('./models').ModelsApi;
+  setup: import('./setup').SetupApi;
   ai: AiApi;
   costs: CostsApi;
   narration: NarrationApi;

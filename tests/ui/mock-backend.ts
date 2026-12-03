@@ -13,6 +13,7 @@ import type {
   EngineStatus,
 } from '../../src/shared/types';
 import type { ModelsApi, ModelsSnapshot } from '../../src/shared/models';
+import type { InstallMode, SetupSnapshot } from '../../src/shared/setup';
 import type { StorageSnapshot } from '../../src/shared/paths';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
 import type { CharacterStudioSnapshot } from '../../src/shared/characters';
@@ -38,6 +39,7 @@ export const BASE_SETTINGS: AppSettings = {
   language: 'en',
   outputDir: 'C:/out',
   lastPage: 'new-video',
+  installMode: 'cloud',
   narration: {
     mode: 'one',
     storyteller: { provider: 'edge', voice: 'en-US-AriaNeural', speed: 1 },
@@ -83,6 +85,8 @@ export function mockModelsSnapshot(): ModelsSnapshot {
     hfTokenConfigured: false,
     hardwareTier: 'cpu',
     issues: [],
+    installed: [],
+    pythonPending: [],
     python: {
       version: '3.12.10',
       installed: false,
@@ -384,9 +388,15 @@ export function createBackend(options: BackendOptions = {}): Backend {
       setHfToken: async () => ({ ok: true }),
       clearHfToken: async () => ({ ok: true }),
       configureComfyPaths: async () => ({ ok: true, warning: 'Restart ComfyUI.' }),
+      openFolder: async () => ({ ok: true }),
+      remove: async () => ({ ok: true }),
+      downloadRecommended: async () => ({ ok: true, queued: [] }),
+      checkModels: async () => ({ ok: true, checked: 0, missing: [] }),
+      doctor: async () => ({ ok: true, checked: 0, issues: [] }),
       reportBrokenLink: async () => ({ ok: true }),
       repairPython: vi.fn(async () => ({ ok: true })),
       onProgress: () => () => undefined,
+      onCatalogChanged: () => () => undefined,
     } satisfies ModelsApi,
     ai: {
       estimate: vi.fn(
@@ -808,6 +818,18 @@ export function createBackend(options: BackendOptions = {}): Backend {
       resetUsage: vi.fn(async () => ({ builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 })),
       completeFirstRun: vi.fn(async () => ({ ok: true, dataRoot: 'C:/data' })),
     },
+    setup: {
+      snapshot: vi.fn(async () => mockSetupState(settings.installMode)),
+      detect: vi.fn(async () => mockSetupState(settings.installMode)),
+      setMode: vi.fn(async (mode) => {
+        settings.installMode = mode;
+        emitSettings();
+        return mockSetupState(mode);
+      }),
+      autoSetup: vi.fn(async () => ({ ok: true, queued: [] })),
+      repair: vi.fn(async () => ({ ok: true, checked: 1, missing: 0, quarantined: 0, restarted: true })),
+      createReport: vi.fn(async () => ({ ok: true, path: 'C:/data/logs/report.zip' })),
+    },
   };
 
   return {
@@ -820,6 +842,49 @@ export function createBackend(options: BackendOptions = {}): Backend {
     getJobs: () => jobs,
     emitJob(event: JobEvent) {
       jobListeners.forEach((listener) => listener(event));
+    },
+  };
+}
+
+export function mockSetupState(mode: InstallMode): SetupSnapshot {
+  return {
+    hardware: {
+      class: 'gpu8',
+      tier: 'gpu8',
+      message: 'NVIDIA RTX 4060 detected with 8 GB VRAM and driver 555.99. CUDA is available (compute 8.9).',
+      recommendation: 'Use Local mode with the 8 GB model set.',
+      limited: false,
+      limitedWorks: [],
+      gpu: {
+        vendor: 'nvidia',
+        name: 'NVIDIA GeForce RTX 4060',
+        vramGb: 8,
+        driver: '555.99',
+        cudaAvailable: true,
+        computeCapability: 8.9,
+        usable: true,
+      },
+      cpu: { model: 'AMD Ryzen 5 5600', physicalCores: 6, logicalThreads: 12 },
+      ramGb: 32,
+      freeDiskGb: 512,
+      os: 'Windows 11 (win32 10.0.22631)',
+      detectedAt: 1700000000000,
+    },
+    installMode: mode,
+    components: { installed: 1, total: 4 },
+    plan: {
+      items: [
+        {
+          id: 'whisper_tiny',
+          name: 'Caption model: Tiny',
+          group: 'captions',
+          tier: 'cpu',
+          sizeApprox: '75 MB',
+          bytes: 78_643_200,
+        },
+      ],
+      totalBytes: 78_643_200,
+      minutes: 1,
     },
   };
 }

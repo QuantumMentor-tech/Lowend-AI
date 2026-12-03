@@ -6,6 +6,8 @@ import { isAbsoluteExecutable, type ProcessSupervisor } from '../process/supervi
 interface ExtractOptions {
   supervisor?: ProcessSupervisor;
   logDir?: string;
+  /** Bundled 7za.exe; avoids requiring a system 7-Zip install. */
+  sevenZipPath?: string;
 }
 
 function windowsPowerShell(): string | null {
@@ -14,8 +16,9 @@ function windowsPowerShell(): string | null {
   return fs.existsSync(candidate) ? candidate : null;
 }
 
-function sevenZip(): string | null {
+function sevenZip(bundled?: string): string | null {
   const candidates = [
+    bundled,
     process.env.LOWEND_7Z,
     process.env.ProgramFiles ? path.join(process.env.ProgramFiles, '7-Zip', '7z.exe') : null,
     process.env['ProgramFiles(x86)'] ? path.join(process.env['ProgramFiles(x86)'], '7-Zip', '7z.exe') : null,
@@ -118,7 +121,7 @@ export async function extractArchive(
   }
 
   if (/\.7z$/i.test(archive)) {
-    const sz = sevenZip();
+    const sz = sevenZip(options.sevenZipPath);
     if (!sz) {
       return { ok: false, error: '7-Zip was not found. Install 7-Zip or set LOWEND_7Z to the full path of 7z.exe.' };
     }

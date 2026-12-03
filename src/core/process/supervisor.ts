@@ -692,7 +692,13 @@ export class ProcessSupervisor {
 
   start(options: EngineStartOptions): EngineHandle {
     const existing = this.engines.get(options.id);
-    if (existing) return existing;
+    if (existing) {
+      const status = existing.status();
+      if (!status.running && status.state !== 'starting' && status.state !== 'restarting' && status.state !== 'stopping') {
+        void existing.start();
+      }
+      return existing;
+    }
     const userOnChild = options.onChild;
     const userOnStatus = options.onStatus;
     const wrapped: EngineStartOptions = {
