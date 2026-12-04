@@ -4,6 +4,7 @@
 // user ticks names, nothing joins the cast on its own.
 import { useCallback, useEffect, useState } from 'react';
 import type { DetectedCharacter, SeasonDetail, SeasonSummary } from '../../shared/seasons';
+import { parseScript } from '../../core/script';
 import type { ScriptWorkspace } from '../features/script/useScriptWorkspace';
 import { getApi } from '../lib/bridge';
 import { t } from '../i18n';
@@ -27,6 +28,10 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
   const [detail, setDetail] = useState<SeasonDetail | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [firstTitle, setFirstTitle] = useState('');
+  const [firstScript, setFirstScript] = useState('');
+  const [firstDetected, setFirstDetected] = useState<DetectedCharacter[] | null>(null);
+  const [firstSelected, setFirstSelected] = useState<string[]>([]);
   const [castName, setCastName] = useState('');
   const [castDescription, setCastDescription] = useState('');
   const [episodeTitle, setEpisodeTitle] = useState('');
@@ -70,10 +75,52 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
     setMessage(null);
     try {
       const season = await api.seasons.create({ title, description });
+      let characters = (firstDetected ?? [])
+        .filter((entry) => firstSelected.includes(entry.name))
+        .map((entry) => ({ name: entry.name, description: entry.description }));
+      if (firstScript.trim() && firstDetected === null) {
+        const found = await api.seasons.detect({ script: firstScript });
+        characters = found
+          .filter((entry) => !entry.known && entry.source !== 'inferred')
+          .map((entry) => ({ name: entry.name, description: entry.description }));
+      }
+      if (firstScript.trim()) {
+        await api.seasons.nextEpisode({
+          seasonId: season.id,
+          title: firstTitle.trim() || 'Episode 1',
+          script: firstScript,
+          newCharacters: characters,
+        });
+      }
       setTitle('');
       setDescription('');
+      setFirstTitle('');
+      setFirstScript('');
+      setFirstDetected(null);
+      setFirstSelected([]);
       await loadList();
       setSelectedId(season.id);
+      setMessage({ tone: 'ok', text: firstScript.trim() ? 'Season and first episode created.' : 'Season created.' });
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('season.failed') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const detectFirst = async () => {
+    if (!firstScript.trim()) {
+      setMessage({ tone: 'error', text: t('season.emptyScript') });
+      return;
+    }
+    setBusy('detect-first');
+    setMessage(null);
+    try {
+      const found = await api.seasons.detect({ script: firstScript });
+      setFirstDetected(found);
+      setFirstSelected(
+        found.filter((entry) => !entry.known && entry.source !== 'inferred').map((entry) => entry.name),
+      );
     } catch (err) {
       setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('season.failed') });
     } finally {
@@ -167,7 +214,19 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
 
   return (
     <div>
-      <PageHeader title={t('page.seasons.title')} lede={t('page.seasons.lede')} />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <PageHeader title={t('page.seasons.title')} lede={t('page.seasons.lede')} />
+        <Button
+          variant="primary"
+          data-testid="season-new-button"
+          onClick={() => {
+            document.getElementById('season-new')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById('season-new-title')?.focus();
+          }}
+        >
+          {t('season.new')}
+        </Button>
+      </div>
 
       {message && (
         <p
@@ -185,7 +244,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
 
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <div className="grid gap-4">
-          <Card>
+          <Card id="season-new">
             <CardTitle>{t('season.new')}</CardTitle>
             <label className={LABEL}>
               {t('season.title')}
@@ -209,6 +268,80 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
+            <div className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+              <p className="text-[11px] uppercase tracking-wide text-slate-400">{t('season.firstEpisode')}</p>
+              <label className={LABEL + ' mt-2'}>
+                {t('season.episodeTitle')}
+                <input
+                  type="text"
+                  data-testid="season-first-title"
+                  className={FIELD}
+                  value={firstTitle}
+                  placeholder="Episode 1"
+                  onChange={(e) => setFirstTitle(e.target.value)}
+                />
+              </label>
+              <label className={LABEL + ' mt-2'}>
+                {t('season.script')}
+                <textarea
+                  rows={7}
+                  spellCheck={false}
+                  data-testid="season-first-script"
+                  className={FIELD + ' font-mono text-[13px] leading-relaxed'}
+                  value={firstScript}
+                  placeholder={t('season.scriptPlaceholder')}
+                  onChange={(e) => {
+                    setFirstScript(e.target.value);
+                    setFirstDetected(null);
+                  }}
+                />
+              </label>
+              <div className="mt-2 flex justify-end">
+                <Button
+                  variant="ghost"
+                  data-testid="season-first-detect"
+                  disabled={busy !== null || !firstScript.trim()}
+                  onClick={() => void detectFirst()}
+                >
+                  {t('season.findFirstCharacters')}
+                </Button>
+              </div>
+              {firstDetected && (
+                <div data-testid="season-first-detected" className="mt-2 grid gap-1 text-xs">
+                  <p className="text-[11px] text-slate-400">{t('season.suggestionsHint')}</p>
+                  {firstDetected.map((entry) => (
+                    <div key={entry.name} className="flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          data-testid={`season-first-character-${entry.name}`}
+                          checked={firstSelected.includes(entry.name)}
+                          onChange={() =>
+                            setFirstSelected((prev) =>
+                              prev.includes(entry.name)
+                                ? prev.filter((name) => name !== entry.name)
+                                : [...prev, entry.name],
+                            )
+                          }
+                        />
+                        <span className="font-medium">{entry.name}</span>
+                      </label>
+                      <input
+                        className={FIELD + ' min-w-40 flex-1'}
+                        value={entry.description}
+                        onChange={(e) =>
+                          setFirstDetected((prev) =>
+                            prev?.map((item) =>
+                              item.name === entry.name ? { ...item, description: e.target.value } : item,
+                            ) ?? null,
+                          )
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="mt-3 flex justify-end">
               <Button
                 variant="primary"
@@ -276,6 +409,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
 
               <div className="mt-4">
                 <CardTitle>{t('season.cast')}</CardTitle>
+                <p className="mt-1 text-[11px] text-slate-400">{t('season.referenceHint')}</p>
                 {detail.cast.length === 0 ? (
                   <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('season.castEmpty')}</p>
                 ) : (
@@ -436,7 +570,9 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                 <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('season.episodesEmpty')}</p>
               ) : (
                 <ol className="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800">
-                  {detail.episodes.map((episode) => (
+                  {detail.episodes.map((episode) => {
+                    const sceneCount = parseScript(episode.script).scenes.length;
+                    return (
                     <li
                       key={episode.id}
                       data-testid={`season-episode-${episode.id}`}
@@ -445,6 +581,16 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                       <span className="text-slate-400 dark:text-slate-500">{episode.number}.</span>
                       <span className="min-w-0 flex-1 truncate font-medium text-slate-700 dark:text-slate-200">
                         {episode.title || t('season.episodeTitle')}
+                      </span>
+                      <span
+                        data-testid={`season-episode-status-${episode.id}`}
+                        data-status={sceneCount > 0 ? 'ready' : 'draft'}
+                        className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                      >
+                        {sceneCount > 0 ? t('season.scriptReady') : t('season.empty')}
+                      </span>
+                      <span className="text-[11px] text-slate-400">
+                        {t('season.scenes', { count: sceneCount })}
                       </span>
                       <button
                         type="button"
@@ -455,7 +601,8 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         {t('season.open')}
                       </button>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ol>
               )}
             </Card>

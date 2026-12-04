@@ -595,6 +595,18 @@ Kokoro remains the local CPU TTS with catalog voices/speed, whisper.cpp remains 
 runtime, and Ollama adapters/offerings cover local LLM and vision models. A missing engine disables
 only its feature and returns an install/fix message.
 
+## D82. Seasons owns cast once; formats and batch remain shared engines
+
+**Why:** a season is the unit that reuses characters across episodes. The New season form collects the
+season name, first episode and script, auto-detects characters, and lets the user edit descriptions and
+choose who joins before creating the cast and first episode. Later episodes only add new characters.
+Episode rows show script status and scene count; opening one reuses the existing storyboard/formats.
+
+Kids Rhyme, Doodle explainer, trailers and the hook detector stay shared create-page tools instead of
+duplicating pipelines in Seasons. Batch stays the overnight queue with its 200-item cap and spending
+limit. Character reference sheets are generated once in Character Studio and reused through season
+cast profiles.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

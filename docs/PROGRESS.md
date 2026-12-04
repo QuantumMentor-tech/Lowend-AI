@@ -7,13 +7,13 @@
 ## Step 1: Script format, parser, Script Doctor
 
 - [x] `src/core/script/` parser (never throws), Doctor with fixes, scene operations, serializer,
-      presets, AI prompt builder â€” still present and covered by tests
+      presets, AI prompt builder Ã¢â‚¬â€ still present and covered by tests
 - [x] Tests: golden scene splitting, 47 malformed inputs, Doctor, scene ops, AI prompt
 - [~] The Step-1 Create/Storyboard React pages were replaced by the milestone-2 shell (their logic
   lived entirely in `src/core/script` and is unchanged). Rebuilding those screens on top of the
   job engine is the next product step.
 
-## Step 2: Scaffold, storage, settings, job engine â€” **DONE, VERIFIED**
+## Step 2: Scaffold, storage, settings, job engine Ã¢â‚¬â€ **DONE, VERIFIED**
 
 ### Tooling
 
@@ -26,7 +26,7 @@
 
 ### SQLite
 
-- [x] Built-in `node:sqlite` (Node >= 22.5, Electron 45 ships Node 24) â€” no native compilation
+- [x] Built-in `node:sqlite` (Node >= 22.5, Electron 45 ships Node 24) Ã¢â‚¬â€ no native compilation
 - [x] Migration runner with `schema_migrations`, transactional, idempotent
 - [x] Migrations: 001 projects/app_meta, 002 job engine (jobs, job_steps, step_cache, job_events)
 
@@ -38,7 +38,7 @@
 - [x] Pause / resume / cancel via cooperative AbortSignal
 - [x] Heartbeats (DB column + events)
 - [x] Progress events pushed to the UI over IPC
-- [x] Per-step result cache keyed by sha256 content hash â€” finished work is never repeated
+- [x] Per-step result cache keyed by sha256 content hash Ã¢â‚¬â€ finished work is never repeated
 - [x] Kill recovery: orphaned `running` jobs requeue at boot and resume at the first unfinished step
 
 ### Settings + secrets
@@ -56,24 +56,24 @@
 
 ### Verification (all green: Node 26.8.1 / Electron 45.3.2 / Chromium 156 / SQLite 3.53.4)
 
-- [x] `npm run typecheck` â€” 0 errors
-- [x] `npm run lint` â€” 0 errors, 0 warnings
-- [x] `npm test` â€” **127 tests in 11 files passing** (migrations rollback, queue claim, retry/backoff,
+- [x] `npm run typecheck` Ã¢â‚¬â€ 0 errors
+- [x] `npm run lint` Ã¢â‚¬â€ 0 errors, 0 warnings
+- [x] `npm test` Ã¢â‚¬â€ **127 tests in 11 files passing** (migrations rollback, queue claim, retry/backoff,
       pause/resume/cancel, cache reuse, kill recovery, ciphertext-only secrets, settings schema,
       i18n fallback, React shell)
-- [x] `npm run test:worker` â€” the bundled worker process runs a real 10-step job to `done`; a second
+- [x] `npm run test:worker` Ã¢â‚¬â€ the bundled worker process runs a real 10-step job to `done`; a second
       identical run reuses **10/10** cached steps
-- [x] `npm run build` â€” `dist-electron/{main,preload,worker}.cjs` + `dist/renderer`
-- [x] `npm run test:e2e` â€” **6 Playwright tests passing** against the real Electron binary: shell +
-      six destinations, page navigation, darkâ†’light theme persistence, API key save + stub connection
-      test, demo job progress/pause/resume/done, and **hard-kill â†’ relaunch â†’ recovered job finishes**
+- [x] `npm run build` Ã¢â‚¬â€ `dist-electron/{main,preload,worker}.cjs` + `dist/renderer`
+- [x] `npm run test:e2e` Ã¢â‚¬â€ **6 Playwright tests passing** against the real Electron binary: shell +
+      six destinations, page navigation, darkÃ¢â€ ’light theme persistence, API key save + stub connection
+      test, demo job progress/pause/resume/done, and **hard-kill Ã¢â€ ’ relaunch Ã¢â€ ’ recovered job finishes**
 - [x] Screenshots captured from the running app in `docs/screenshots/`
 
 **Environment note:** this machine's shell exported `ELECTRON_RUN_AS_NODE=1`, which makes the Electron
 binary run as plain Node. `tests/e2e/helpers.ts` strips that variable before launching. If the app
 opens as a blank window from a terminal that has it set, unset it first.
 
-## Step 3: Script DSL UI on the new shell â€” **DONE, VERIFIED**
+## Step 3: Script DSL UI on the new shell Ã¢â‚¬â€ **DONE, VERIFIED**
 
 The parser, Doctor, scene operations and AI-prompt builder already existed from Step 1 and stayed in
 `src/core/script` unchanged; this step rebuilt the screens on the sidebar shell and re-proved the whole
@@ -87,30 +87,30 @@ format.
 - [x] Storyboard tab: one card per scene with narration, image prompt, dialogue, character/place tags
       and duration; reorder, split at cursor, merge with next, delete, inline edit
 - [x] Send storyboard back to the script box; workspace state survives navigation to other pages
-- [x] Tests: **158 unit/DOM tests** (12 files) â€” 58 malformed inputs that must never crash the
+- [x] Tests: **158 unit/DOM tests** (12 files) Ã¢â‚¬â€ 58 malformed inputs that must never crash the
       parser, golden scene-splitting and full-format tests, Doctor fixes, scene operations, i18n
       fallbacks
-- [x] Playwright: **8 e2e tests** â€” script â†’ doctor â†’ storyboard â†’ merge â†’ send back, one-click fix +
+- [x] Playwright: **8 e2e tests** Ã¢â‚¬â€ script Ã¢â€ ’ doctor Ã¢â€ ’ storyboard Ã¢â€ ’ merge Ã¢â€ ’ send back, one-click fix +
       AI-prompt copy, plus the earlier shell, demo-job and kill-recovery specs
 
-## Step 4: Providers, Script Writer, hooks/improve, cost ledger â€” **DONE, VERIFIED**
+## Step 4: Providers, Script Writer, hooks/improve, cost ledger Ã¢â‚¬â€ **DONE, VERIFIED**
 
 ### Provider layer (`src/core/providers`)
 
 - [x] One interface per capability: `llm | image | video | tts | music | sfx | stock` (request types +
-      `ProviderAdapter`), with id, capabilities, `estimateCost`, `run` â†’ asset + actual cost
+      `ProviderAdapter`), with id, capabilities, `estimateCost`, `run` Ã¢â€ ’ asset + actual cost
 - [x] Normalised errors (`ProviderError`), retry policy with exponential backoff, failover to the next
       enabled provider, aggregate error carrying the whole attempt log
 - [x] Editable catalog `resources/catalog.json` (user override in userData): providers, models, prices,
-      capabilities, API protocol and auth style â€” nothing hard-coded
+      capabilities, API protocol and auth style Ã¢â‚¬â€ nothing hard-coded
 - [x] **Real adapters**: OpenRouter Responses API and Google Gemini generateContent (docs read Nov 2026,
       prices captured from both providers' current pricing pages)
 
 ### AI features (`src/core/ai`)
 
-- [x] Script Writer: topic / minutes / tone / real-facts-or-fiction â†’ DSL script, strict system prompt,
+- [x] Script Writer: topic / minutes / tone / real-facts-or-fiction Ã¢â€ ’ DSL script, strict system prompt,
       Script Doctor validation, **one automatic repair pass**, both calls billed
-- [x] Hook Doctor: 0â€“100 score, verdict, issues and 2â€“3 alternative hooks from strict JSON
+- [x] Hook Doctor: 0Ã¢â‚¬â€œ100 score, verdict, issues and 2Ã¢â‚¬â€œ3 alternative hooks from strict JSON
 - [x] Improve Script: rewrite with line **diff preview**, applied only on user confirmation
 
 ### Costs (`src/core/costs`)
@@ -128,14 +128,14 @@ format.
       disabled, ledger starts at zero
 - [x] typecheck, lint, prettier, build all clean
 
-## Step 5: Narration, Voice Studio, captions â€” **DONE (see limitations), VERIFIED**
+## Step 5: Narration, Voice Studio, captions Ã¢â‚¬â€ **DONE (see limitations), VERIFIED**
 
 ### Engines (all behind the TTS provider interface)
 
 - [x] **Free online**: Microsoft Edge Read Aloud via **msedge-tts 2.1.1 (MIT, maintained Oct 2026)**,
       keyless, MP3 at 24 kHz. Terms recorded in LICENSES.md (unofficial endpoint, no SLA).
 - [x] **Local CPU**: **Kokoro 82M via kokoro-js / onnxruntime (Apache-2.0)**, loaded lazily so the app
-      builds without it. _Not installed or benchmarked here_ â€” the model download was not possible.
+      builds without it. _Not installed or benchmarked here_ Ã¢â‚¬â€ the model download was not possible.
 - [x] **Cloud**: **ElevenLabs** (xi-api-key), **OpenAI** (/audio/speech, WAV), **Gemini TTS**
       (generateContent AUDIO modality, PCM wrapped to WAV). Adapters tested against documented
       request/response shapes with a fake transport; no live paid call was made.
@@ -143,12 +143,12 @@ format.
 ### Voice Studio page
 
 - [x] Audition any voice (sample returned as base64 audio and played in the window)
-- [x] Speed slider per voice (clamped 0.5â€“2.0)
+- [x] Speed slider per voice (clamped 0.5Ã¢â‚¬â€œ2.0)
 - [x] Templates: Bedtime Storyteller (0.85x), Documentary Narrator (0.95x), Energetic Shorts (1.15x)
 - [x] "One storyteller" vs "Each character own voice", with **three suggested voices per character,
       best match first**, ranked by gender/age/tag cues and explaining why
 - [x] Fallback voice used when a provider or voice fails mid-render
-- [x] **Autosave**: every control writes through to settings.json â€” there is no Save button
+- [x] **Autosave**: every control writes through to settings.json Ã¢â‚¬â€ there is no Save button
 
 ### Rendering + captions
 
@@ -166,7 +166,7 @@ format.
 - [x] **267 unit/DOM tests in 25 files** (WAV/MP3 durations, SRT grouping, whisper JSON + runner,
       TTS adapters incl. keyless Edge, voice ranking, narration service + fallback, per-scene cache
       resumability, caption job offsets, Voice Studio autosave/suggestions/audition)
-- [x] **10 Playwright tests** â€” adds Voice Studio: template autosave survives navigation, mode switch,
+- [x] **10 Playwright tests** Ã¢â‚¬â€ adds Voice Studio: template autosave survives navigation, mode switch,
       render gated on a storyboard, captions gated on audio
 - [x] typecheck, lint, prettier, build clean
 
@@ -178,7 +178,7 @@ format.
 - whisper.cpp is not bundled; the user supplies binary and model.
 - The Edge endpoint is unofficial: expect rate limits, hence the fallback voice setting.
 
-## Step 6: Visuals in Budget mode â€” **DONE (see limitations), VERIFIED**
+## Step 6: Visuals in Budget mode Ã¢â‚¬â€ **DONE (see limitations), VERIFIED**
 
 ### Providers
 
@@ -193,8 +193,8 @@ format.
 - [x] Fill-scenes plan: stock vs AI per project setting, `auto` prefers free stock
 - [x] Pacing Fast/Normal/Calm = 1/2/3 scenes per picture, close-up and pan variants
 - [x] A scene with its own `[IMG:]` always anchors its own picture
-- [x] **Guarantee test**: no scene may be left without a picture (property check over pacing Ã—
-      source Ã— 0-7 scenes, plus an explicit `assertComplete` test)
+- [x] **Guarantee test**: no scene may be left without a picture (property check over pacing ×
+      source × 0-7 scenes, plus an explicit `assertComplete` test)
 - [x] Live picture count + total estimated cost before running (AI stills priced from the catalog,
       stock free)
 
@@ -224,13 +224,13 @@ format.
 - Downloads land in `<output>/visuals/<project>/`; clip import stores the file but no timeline
   trimming yet.
 
-## Step 7: Character Studio, Places and reference-based scenes â€” **DONE, VERIFIED**
+## Step 7: Character Studio, Places and reference-based scenes Ã¢â‚¬â€ **DONE, VERIFIED**
 
 ### Character Studio
 
 - [x] Profiles synced from `[CAST:]` / `[PLACE:]` (description updates keep existing assets)
 - [x] Optional photo upload per character (stored with the project assets)
-- [x] 4 portrait candidates â†’ the user picks one (other candidates dropped)
+- [x] 4 portrait candidates Ã¢â€ ’ the user picks one (other candidates dropped)
 - [x] Character sheet: faces neutral/happy/sad/intense + views front/side/back, one asset each
 - [x] Places: indoor/outdoor inferred and tagged, 3-angle scene sheet
 - [x] Promote to season or copy to the user library (profile + assets, original untouched)
@@ -274,13 +274,13 @@ format.
 - fal.ai's model pages are client-rendered, so the reference capability is a **catalog flag** the
   user can correct without a rebuild.
 
-## Step 8: Timeline compiler and MP4 rendering â€” **DONE (see limitations), VERIFIED**
+## Step 8: Timeline compiler and MP4 rendering Ã¢â‚¬â€ **DONE (see limitations), VERIFIED**
 
 ### Pipeline
 
 - [x] `render.build` job: one step per scene (`voice-<idx>`), one per planned picture
       (`picture-<group>`), a `timeline` step (reads measured durations, saved pictures, caption words
-      and music from the DB) and a `render` step â€” resumable, retried and cached like every other job
+      and music from the DB) and a `render` step Ã¢â‚¬â€ resumable, retried and cached like every other job
 - [x] "Preview first" is the same pipeline with the scene list limited to the first three, written to
       its own `preview/` folder with half-resolution output
 - [x] A fresh enqueue re-runs the render (per-enqueue `nonce` in the step cache key) while a
@@ -289,22 +289,22 @@ format.
 
 ### FFmpeg and encoders
 
-- [x] Resolution order: Settings path or `LOWEND_FFMPEG` â†’ `resourcesPath/ffmpeg` â†’ repo
-      `resources/ffmpeg` â†’ `PATH` (quoted PATH entries handled, `ffmpeg.exe` on Windows)
+- [x] Resolution order: Settings path or `LOWEND_FFMPEG` Ã¢â€ ’ `resourcesPath/ffmpeg` Ã¢â€ ’ repo
+      `resources/ffmpeg` Ã¢â€ ’ `PATH` (quoted PATH entries handled, `ffmpeg.exe` on Windows)
 - [x] Missing binary produces `FfmpegUnavailableError` listing every path tried, and the UI shows it
       with the build buttons disabled
-- [x] Encoder probe is cached once per worker; `h264_nvenc` â†’ `h264_qsv` â†’ `h264_amf` â†’
-      `h264_videotoolbox` â†’ `libx264`, with `libx264` as the fallback when probing fails
+- [x] Encoder probe is cached once per worker; `h264_nvenc` Ã¢â€ ’ `h264_qsv` Ã¢â€ ’ `h264_amf` Ã¢â€ ’
+      `h264_videotoolbox` Ã¢â€ ’ `libx264`, with `libx264` as the fallback when probing fails
 - [x] A failed `-version` or `-encoders` call downgrades to CPU instead of blocking the render
 
 ### Timeline and compiler
 
 - [x] The timeline is declarative JSON (`src/shared/timeline.ts`); no FFmpeg concept reaches the UI
-- [x] Group-based picture placement (one picture can cover 1â€“3 scenes), a fallback picture for scenes
+- [x] Group-based picture placement (one picture can cover 1Ã¢â‚¬â€œ3 scenes), a fallback picture for scenes
       the plan did not cover, measured scene durations with a 0.6 s floor
 - [x] Per-clip crossfade clamped to `min(wanted, own/2, previous/2)`, with `xfade` offsets accumulated
       from real clip lengths so they cannot drift; `concat` when the crossfade is 0
-- [x] 16:9 = 1920Ã—1080 and 9:16 = 1080Ã—1920 (even dimensions), `scale`+`crop` fit per input,
+- [x] 16:9 = 1920×1080 and 9:16 = 1080×1920 (even dimensions), `scale`+`crop` fit per input,
       `zoompan` motion on stills only, `setpts`/`trim` on imported clips
 - [x] Audio buses: 48 kHz stereo resample, `adelay` to the scene offset, `volume` gain, music bed
       looped and trimmed, `amix` without normalisation, voice-ducked music via `sidechaincompress`,
@@ -325,10 +325,10 @@ format.
 
 ### UI
 
-- [x] Storyboard â†’ **Build the video** card: encoder line (hardware/CPU + version), 16:9 / 9:16
+- [x] Storyboard Ã¢â€ ’ **Build the video** card: encoder line (hardware/CPU + version), 16:9 / 9:16
       toggle, crossfade, burn captions, **Preview first 3 scenes** and **Build everything**
 - [x] Live job view: progress bar, per-step list with cache hits, pause / resume / cancel, failure text
-- [x] Settings â†’ **Rendering**: shape, frame rate (24/25/30/60), crossfade, captions, FFmpeg path and
+- [x] Settings Ã¢â€ ’ **Rendering**: shape, frame rate (24/25/30/60), crossfade, captions, FFmpeg path and
       the probe result with a recheck button
 
 ### Verification
@@ -345,11 +345,11 @@ format.
 
 - No FFmpeg binary was available on the build machine, so **no real MP4 was encoded** and the
   hardware-encoder probe was never observed against a GPU. Every path is covered with a fake runner;
-  the first real run needs a static build (Settings â†’ Rendering, `LOWEND_FFMPEG` or PATH).
+  the first real run needs a static build (Settings Ã¢â€ ’ Rendering, `LOWEND_FFMPEG` or PATH).
 - Only H.264 presets were verified in unit form; HEVC/AV1 and multi-pass encoding are not offered.
 - Music and SFX are placed from the timeline but there is no UI yet to pick a bed or add sound effects.
 
-## Step 9: Music and sound effects â€” **FOUNDATIONS ONLY, UNVERIFIED**
+## Step 9: Music and sound effects Ã¢â‚¬â€ **FOUNDATIONS ONLY, UNVERIFIED**
 
 ### What exists
 
@@ -366,7 +366,7 @@ format.
 - No migration for a saved music plan, no provider adapters for cloud music, no IPC, no UI, no tests.
   These modules are unverified: they have never been exercised by the test suite.
 
-## Step 10: Look (style, grade, captions, watermark) â€” **DONE (see limitations), VERIFIED**
+## Step 10: Look (style, grade, captions, watermark) Ã¢â‚¬â€ **DONE (see limitations), VERIFIED**
 
 ### Style presets
 
@@ -379,7 +379,7 @@ format.
 
 ### My styles
 
-- [x] Name, description, optional prompt language and **1â€“6 reference images**
+- [x] Name, description, optional prompt language and **1Ã¢â‚¬â€œ6 reference images**
 - [x] Stored in a new `my_styles` table (migration 009); reference images are copied into the output
       folder so a moved/deleted original cannot break a style
 - [x] Reference images are capped at six and forwarded with scene prompts
@@ -396,13 +396,13 @@ format.
 
 - [x] Grain (fixed seed, so two runs of one timeline are identical), vignette, letterbox
       (real scale-and-pad with even dimensions for H.264)
-- [x] Eight caption styles â€” karaoke (per-word `\k` timing), pill, boxed, bold pop, cinematic,
-      minimal, neon, outline â€” with font, size, position, four colours, opacity, outline width,
+- [x] Eight caption styles Ã¢â‚¬â€ karaoke (per-word `\k` timing), pill, boxed, bold pop, cinematic,
+      minimal, neon, outline Ã¢â‚¬â€ with font, size, position, four colours, opacity, outline width,
       uppercase and words per line
 - [x] Captions are burned from a generated `captions.ass`; the `.srt` is still written as a sidecar
 - [x] Fonts are resolved to real files and **copied next to the output** (`fonts/`), so libass and
       drawtext get a relative path and a Windows drive letter never reaches the filter graph
-- [x] Watermark: text or logo, 3Ã—3 position, size, opacity and edge distance; drawn last so the
+- [x] Watermark: text or logo, 3×3 position, size, opacity and edge distance; drawn last so the
       grade and grain never touch it; logo is a looped input plus a two-node overlay chain
 - [x] Everything applies to 16:9 and 9:16 alike
 
@@ -433,18 +433,18 @@ format.
 - The panel preview is a CSS approximation of the grade on the first picture; it is not a rendered
   frame, so grain, vignette and letterbox show in the render, not in the preview image.
 
-## Step 11: Shot Builder and Auto Director â€” **DONE, VERIFIED**
+## Step 11: Shot Builder and Auto Director Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] `src/core/shots/`: shot presets, value coercion, prompt language, deterministic heuristics,
       JSON model-answer parsing and a provider-backed Auto Director
 - [x] Manual and preset shots are locks: the director never overwrites them, and a missing/unusable
       model answer falls back to the deterministic shot so every scene still gets one
-- [x] Shot motion maps to the renderer's camera moves (`push-in` â†’ zoom-in, `crane-up` â†’ drift-up, â€¦)
+- [x] Shot motion maps to the renderer's camera moves (`push-in` Ã¢â€ ’ zoom-in, `crane-up` Ã¢â€ ’ drift-up, Ã¢â‚¬Â¦)
 - [x] Migration 010 stores per-project shots; IPC snapshot/set/preset/clear/direct is wired through
       main and preload; the storyboard hosts the `ShotsPanel`
 - [x] 31 unit tests (presets, coercion, prompt, heuristic, parser, merge locks, model/fallback paths)
 
-## Step 12: Scene-level editing and per-scene overrides â€” **DONE, VERIFIED**
+## Step 12: Scene-level editing and per-scene overrides Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] Migration 010 also stores per-scene image/voice/duration overrides and a durable edit queue
 - [x] Editing while a build holds the project lock queues the change instead of mutating the
@@ -455,7 +455,7 @@ format.
       takes effect on the next build without threading new job params
 - [x] 20 unit tests (clamping, empty overrides, queue order, flush, corrupt payloads)
 
-## Step 13: Seasons, formats, hooks and music â€” **DONE (see limitations), VERIFIED**
+## Step 13: Seasons, formats, hooks and music Ã¢â‚¬â€ **DONE (see limitations), VERIFIED**
 
 ### Seasons
 
@@ -472,7 +472,7 @@ format.
 - [x] Karaoke timing from word count; doodle beats, text cards and hard cuts; trailer title/hook/
       highlight/end beats for one or both aspects
 - [x] Hook analysis is deterministic (question, stakes, curiosity, second person, number, title echo,
-      weak/abstract/slow openers) and returns 0â€“100, verdict, signals and advice
+      weak/abstract/slow openers) and returns 0Ã¢â‚¬â€œ100, verdict, signals and advice
 - [x] `RhymePanel`, `FormatTools` and `HookPanel` are wired through IPC; 38 format + 13 hook tests
 
 ### Music and SFX
@@ -484,7 +484,7 @@ format.
 - [x] `MusicPanel` previews/saves/clears the plan; the render worker resolves it into beds and effects
 - [x] 28 unit tests (mood/SFX rules, manifest validation, discovery, planning, cues, estimate, store)
 
-## Step 14: Batch queue and final verification â€” **DONE, VERIFIED**
+## Step 14: Batch queue and final verification Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] `src/core/batch/`: txt/CSV/JSON import (quoted cells, aliases, issues, 200-item cap), durable
       queue + settings, hard cost cap, run window with overnight wrap, and an estimate shared by the
@@ -500,7 +500,7 @@ format.
 - [x] Full gates: typecheck, ESLint, Prettier, build, **667 unit/DOM tests**, and Playwright
       (10 tests; the demo-job case was re-run green after one flaky full-suite timeout)
 
-## Format writers and rhyme settings â€” **DONE, VERIFIED**
+## Format writers and rhyme settings Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] `formats:write-rhyme` and `formats:write-explainer` are wired through main IPC, the typed
       preload bridge and the browser fallback; both paid calls return `AiResult` like the other writers
@@ -511,7 +511,7 @@ format.
       applies a chosen singer voice as a per-scene voice override
 - [x] 39 core format tests plus 2 UI writer tests; typecheck, lint, Prettier and build green
 
-## Step 12A: Data folder layout â€” **DONE, VERIFIED**
+## Step 12A: Data folder layout Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] All state lives in documented folders under Electron `userData`: `data/` (SQLite, settings,
       secrets), `logs/`, `cache/`, `models/`, `tools/`, `engines/`, `projects/` and `runtime/`; nothing is
@@ -522,7 +522,7 @@ format.
 - [x] `resources/model_catalog.json` is checked in before the downloader work begins
 - [x] `tests/electron/paths.test.ts` proves layout creation and one-time legacy migration
 
-## Step 12B: Process supervisor â€” **DONE, VERIFIED**
+## Step 12B: Process supervisor Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] `ProcessSupervisor` restarts long-lived children with exponential backoff, heartbeat watchdog and
       graceful IPC stop; transient children exit without restart and remove themselves
@@ -534,7 +534,7 @@ format.
 - [x] 11 new tests cover supervisor policies, worker-host transitions and FFmpeg streaming/abort
 - [x] Typecheck, ESLint, 683 unit/DOM tests, build, worker smoke and Playwright e2e all green
 
-## Step 12: Model manager and downloader â€” **DONE, VERIFIED**
+## Step 12: Model manager and downloader Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] `ModelManager` loads the shipped catalog with validation, normalises hardware tiers, marks
       unsupported items and keeps every file inside `userData/models` and `userData/tools`
@@ -552,7 +552,7 @@ format.
       streaming and the Models page; typecheck, ESLint, 699 unit/DOM tests, build, worker smoke and
       Playwright e2e are green
 
-## Data root rework (Step 12A v2) â€” **DONE, VERIFIED**
+## Data root rework (Step 12A v2) Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] Writable state now lives in a dedicated data root: `%LOCALAPPDATA%\Lowend AI Video` on Windows,
       `~/.local/share/Lowend AI Video` elsewhere, `<app>/data` in portable mode, or `LOWEND_DATA_DIR`
@@ -564,9 +564,9 @@ format.
       copy-verify-switch root move with SHA-256 verification for files up to 64 MiB; the old root is kept
 - [x] First run asks once where large files should live; a saved pointer, portable flag or env override
       skips the question, and legacy `userData` state is moved once into the new layout
-- [x] Typecheck, ESLint, 778 unit/DOM tests, build, worker smoke and Playwright e2e are green
+- [x] Typecheck, ESLint, 780 unit/DOM tests, build, worker smoke and Playwright e2e are green
 
-## Step 12B v2: Process supervisor hardening â€” **DONE, VERIFIED**
+## Step 12B v2: Process supervisor hardening Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] One `ProcessSupervisor` now starts every managed child: job worker, FFmpeg (render + probe),
       whisper.cpp, Ollama and archive extraction; ComfyUI/Python kinds are ready for their launchers
@@ -587,12 +587,12 @@ format.
       only with a passing health check, busy/unhealthy port refusal, engine crash mid-job retry,
       job-object kill-on-close, plus the existing restart/stop/worker tests
 - [x] Playwright kills the real Electron main with a running worker and confirms the worker PID is gone
-- [x] Typecheck, ESLint, 778 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
+- [x] Typecheck, ESLint, 780 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
 
-## Private Python runtime for optional engines â€” **DONE, VERIFIED**
+## Private Python runtime for optional engines Ã¢â‚¬â€ **DONE, VERIFIED**
 
 - [x] Pinned the official Python **3.12.10** embeddable build from python.org; the Windows release
-      manifest SHA-256 was verified for AMD64 (`156c7eeaâ€¦c6da`) and ARM64 before wiring it in
+      manifest SHA-256 was verified for AMD64 (`156c7eeaÃ¢â‚¬Â¦c6da`) and ARM64 before wiring it in
 - [x] `engines/python` now holds the private runtime, downloaded `downloads/`, resumable SHA-verified
       archive, per-engine `envs/<engine>`, `wheel-cache/<engine>` and `state.json`
 - [x] The embeddable archive has no pip/venv, so the installer enables `site`, runs a checked-in
@@ -617,8 +617,24 @@ format.
 - [x] Opt-in integration test performs a real Python 3.12.10 download, bootstrap, venv creation and
       hash-pinned package install; full Chatterbox CPU/CUDA packages were not run end-to-end because
       the wheels are multi-GB, but both locks were resolved for Windows CPython 3.12
-- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build, worker smoke and
+- [x] Typecheck, ESLint, 780 unit/DOM tests (+1 opt-in integration), build, worker smoke and
       11 Playwright e2e are green
+
+## Seasons page (UI SPEC F) — **DONE, VERIFIED**
+
+- [x] Seasons header has a New season button; the empty state is exactly “No seasons yet. Click New
+      season, write the characters once and the first episode.”
+- [x] New-season form captures season name, first episode title/script, detects characters from that
+      script, and provides editable descriptions plus checkboxes before creating the season and first
+      episode. Cast is created once and reused; Character Studio reference sheets are noted
+- [x] Next episode asks only title/script/new characters. Episode rows show script-ready/draft status
+      and parsed scene count; Open sends the episode back to the storyboard
+- [x] Kids Rhyme (paste/AI lyrics, music style/singer, per-line pictures, karaoke captions), Doodle
+      explainer (stick/doodle styles, ~3-second beats, text cards, AI writer), trailer 16:9/9:16 and
+      hook detector remain available from the create/storyboard flow. Batch import still supports
+      txt/csv/json with the 200-item cap, spending cap and overnight queue
+- [x] Tests: New season button/empty state and first-episode creation with detected characters;
+      780 unit/DOM tests (+1 opt-in) and 11 Playwright e2e green
 
 ## Local model providers (ComfyUI / Kokoro / whisper.cpp / Ollama) — **DONE, VERIFIED**
 
@@ -634,36 +650,36 @@ format.
 - [x] Local catalog: ComfyUI image/video/music, Ollama LLM/vision, Kokoro TTS voices/speed and the
       existing whisper.cpp word-timing runtime. ComfyUI availability is hidden when no folder is set,
       and provider errors include install/fix hints
-- [x] “Check ComfyUI models” verifies every model file referenced by the workflows and points to
+- [x] â€œCheck ComfyUI modelsâ€ verifies every model file referenced by the workflows and points to
       Components and models for missing downloads
-- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build and the existing Playwright
+- [x] Typecheck, ESLint, 780 unit/DOM tests (+1 opt-in integration), build and the existing Playwright
       suite are green. No live ComfyUI/Ollama/Kokoro inference was run in this environment
 
 ## Cloud accounts, model picks and cost transparency — **DONE, VERIFIED**
 
 - [x] Cloud accounts page with cards for OpenRouter, Google AI, Higgsfield, fal.ai and ElevenLabs:
-      status chip, exact key-format hint, encrypted key field, provider note and “Get the key” link
+      status chip, exact key-format hint, encrypted key field, provider note and â€œGet the keyâ€ link
 - [x] Connect saves the key in safeStorage then validates it with a cheap authenticated call to that
       provider only: OpenRouter `/api/v1/key`, Gemini models with `x-goog-api-key`, Higgsfield
       request-status probe, fal `/v1/models/usage`, ElevenLabs `/v1/user`; malformed keys are rejected
       before any network call and failed checks clear the key. Endpoints and formats were checked
       against current provider docs
-- [x] “Pick the best model automatically” per task (script, image, video, voice, music, SFX) with the
+- [x] â€œPick the best model automaticallyâ€ per task (script, image, video, voice, music, SFX) with the
       connected-provider auto pick, failover list, manual override and live unit price in every picker.
       Per-scene image/voice overrides remain in Scene Edit
 - [x] Cost estimates now show a low–high range including retries in AI, visuals and music pickers;
       actual spend is recorded per attempt in the ledger. New Cost ledger page with the actual-spend
       table and an optional auto-pause-over-estimate guard setting
 - [x] Router failover remains provider-order based and skips unconnected/unsupported providers
-- [x] Tests: account cards/formats/help links, Connect → key test → connected status, model pickers
+- [x] Tests: account cards/formats/help links, Connect â†’ key test â†’ connected status, model pickers
       with prices/failover, ledger/auto-pause page, real key endpoint/format checks, cost range display
-- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build and the existing
+- [x] Typecheck, ESLint, 780 unit/DOM tests (+1 opt-in integration), build and the existing
       Playwright e2e suite are green
 
 ## Settings D — **DONE, VERIFIED**
 
 - [x] Settings is now a draft dialog: edits autosave to a local draft, the top banner states
-      “Changes apply to new jobs only,” and Save is the only action that applies settings
+      â€œChanges apply to new jobs only,â€ and Save is the only action that applies settings
 - [x] Sections: Look/folders (theme, language, output folder), Images (engine URL, workflow,
       width/height/timeout), Final video (resolution, fps, encoder, shape, crossfade, motion,
       scene pause, end silence, chapter titles, title font, captions, FFmpeg), Video scenes
@@ -676,11 +692,11 @@ format.
       resolution/aspect/encoder-preference and the new render params for new jobs
 - [x] Export omits API keys twice over: secrets live only in safeStorage and the exporter strips
       secret-looking fields; import validates before applying
-- [x] “Auto-tune for this PC” consumes the Setup Center hardware report; “Reset to recommended”
+- [x] â€œAuto-tune for this PCâ€ consumes the Setup Center hardware report; â€œReset to recommendedâ€
       restores defaults plus the auto-tuned values
 - [x] Tests: draft-not-applied-until-Save, invalid URL/path blocking Save, auto-tune, stock/backup
       controls, Settings D defaults/validation, export secret stripping
-- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build, and 11 Playwright e2e
+- [x] Typecheck, ESLint, 780 unit/DOM tests (+1 opt-in integration), build, and 11 Playwright e2e
       are green
 
 ## Setup Center — **DONE, VERIFIED**
@@ -703,7 +719,7 @@ format.
       components, worker and failing engines; every pill has the exact state in its tooltip and opens
       the matching Setup Center section
 - [x] Tests for hardware classification, Setup Center modes/limited banner/detect-again, status-pill
-      navigation, and the existing model/UI suites; full suite is 778 unit/DOM (+1 opt-in) and
+      navigation, and the existing model/UI suites; full suite is 780 unit/DOM (+1 opt-in) and
       11 Playwright e2e
 
 ## Model Manager v2 — **DONE, VERIFIED**
@@ -726,15 +742,15 @@ format.
 - [x] Components UI groups core/captions/voice/AI text/image-video-engine/images/video/music; cards
       show name, size, licence, tier, state (Not installed, Queued, Downloading x%, Installed, Needs
       attention), Download, Open folder and Remove. Download prompts for a folder when the group has
-      no remembered choice; “Download all recommended for my PC” queues supported items in dependency
-      order; “Check models” verifies required files
-- [x] HEAD-check runs before every transfer; failures show the exact reason and “Report broken link”
+      no remembered choice; â€œDownload all recommended for my PCâ€ queues supported items in dependency
+      order; â€œCheck modelsâ€ verifies required files
+- [x] HEAD-check runs before every transfer; failures show the exact reason and â€œReport broken linkâ€
       copies `item id + URL`. Hugging Face token storage remains safeStorage-backed
 - [x] Existing ComfyUI folder selection and `extra_model_paths.yaml` writer are retained
 - [x] Tests: resume after restart, official/third-party checksum mismatch, exact 404, low disk,
       Range-not-supported fallback, shared-file skip, queue order/recovery, remote catalog update and
       fallback, installed/open-folder/remove UI
-- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build, worker smoke and
+- [x] Typecheck, ESLint, 780 unit/DOM tests (+1 opt-in integration), build, worker smoke and
       11 Playwright e2e are green
 
 ## Electron security hardening (Step 12D) — **DONE, VERIFIED**
@@ -771,7 +787,7 @@ format.
 - [x] `SECURITY.md` documents the model and reporting process
 - [x] Tests: schema coverage/rejection, traversal/UNC/relative path rejection, nested payload paths,
       secret redaction, release downgrade/checksum/origin rules
-- [x] Typecheck, ESLint, 778 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green;
+- [x] Typecheck, ESLint, 780 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green;
       the packaged `win-unpacked` fuses were verified (local unsigned NSIS build is blocked by the
       Windows symlink privilege, so the signed CI workflow is the release path)
 
