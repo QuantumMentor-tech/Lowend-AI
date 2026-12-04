@@ -150,6 +150,8 @@ const PATH_KEYS = new Set([
   'binPath',
   'modelPath',
   'ffmpegPath',
+  'workflow',
+  'titleFontPath',
   'logoPath',
   'referencePath',
   'photoPath',

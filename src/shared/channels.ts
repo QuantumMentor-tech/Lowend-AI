@@ -7,6 +7,9 @@ export const CH = {
   settingsOpenOutputDir: 'settings:open-output-dir',
   settingsChooseWhisperBin: 'settings:choose-whisper-bin',
   settingsChooseWhisperModel: 'settings:choose-whisper-model',
+  settingsChooseFile: 'settings:choose-file',
+  settingsExport: 'settings:export',
+  settingsImport: 'settings:import',
   settingsChanged: 'settings:changed',
   keysProviders: 'keys:providers',
   keysList: 'keys:list',
@@ -139,6 +142,7 @@ export const CH = {
   setupRepair: 'setup:repair',
   setupCreateReport: 'setup:create-report',
   modelsDoctor: 'models:doctor',
+  modelsCheckComfy: 'models:check-comfy',
 } as const;
 
 export type Channel = (typeof CH)[keyof typeof CH];

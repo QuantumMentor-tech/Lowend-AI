@@ -10,6 +10,7 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - resources/**/*
+  - workflows/**/*
   - package.json
   - '!**/*.pdb'
   - '!**/*.map'

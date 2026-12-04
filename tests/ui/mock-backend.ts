@@ -48,9 +48,36 @@ export const BASE_SETTINGS: AppSettings = {
     templateId: null,
   },
   whisper: { binPath: 'C:/whisper/whisper-cli.exe', modelPath: 'C:/whisper/ggml-base.en.bin', language: 'en' },
-  render: { aspect: '16:9', fps: 30, crossfadeSec: 0.6, burnCaptions: true, ffmpegPath: '' },
+  render: {
+    aspect: '16:9',
+    resolution: '1080p',
+    fps: 30,
+    encoder: 'auto',
+    crossfadeSec: 0.6,
+    motionStrength: 35,
+    pauseBetweenScenesSec: 0,
+    endSilenceSec: 0.5,
+    chapterTitles: true,
+    titleFontPath: '',
+    burnCaptions: true,
+    ffmpegPath: '',
+  },
   look: DEFAULT_LOOK,
   storage: { cacheCapBytes: 2 * 1024 * 1024 * 1024 },
+  images: { engineUrl: 'http://127.0.0.1:8188', workflow: '', width: 1024, height: 576, timeoutSec: 300 },
+  videoScenes: {
+    workflow: '',
+    maxChainedClips: 3,
+    shortClipBehavior: 'loop',
+    width: 768,
+    height: 432,
+    frames: 0,
+    negativePrompt: 'text, watermark, logo, low quality, deformed',
+  },
+  audio: { musicVolume: 35, voiceDevice: 'cpu', emotion: 50, pacing: 50, variation: 40, pauseBetweenSentencesSec: 0.2 },
+  videoDefaults: { voice: 'en-US-AriaNeural', voiceEffect: 'clean', studioClean: true },
+  backup: { notifyWhenDone: true },
+  costGuard: { autoPauseOverEstimate: false },
 };
 
 export function mockModelsSnapshot(): ModelsSnapshot {
@@ -323,6 +350,17 @@ export function createBackend(options: BackendOptions = {}): Backend {
         emitSettings();
         return { ok: true, path };
       },
+      chooseFile: async (kind: 'image-workflow' | 'video-workflow' | 'title-font') => ({
+        ok: true,
+        path:
+          kind === 'title-font'
+            ? 'C:/fonts/title.ttf'
+            : kind === 'video-workflow'
+              ? 'C:/workflows/video.json'
+              : 'C:/workflows/image.json',
+      }),
+      exportSettings: async () => ({ ok: true, path: 'C:/settings.json' }),
+      importSettings: async () => ({ ok: true, settings: state() }),
       onChange: (listener) => {
         settingListeners.add(listener);
         return () => {
@@ -339,7 +377,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
         metas[provider] = {
           provider,
           configured: true,
-          hint: `••••${key.trim().slice(-4)}`,
+          hint: `\u2022\u2022\u2022\u2022${key.trim().slice(-4)}`,
           updatedAt: Date.now(),
         };
         return { ok: true };
@@ -348,7 +386,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
         delete metas[provider];
         return { ok: true };
       },
-      test: async () => ({ ok: true, message: 'stub', latencyMs: 42 }),
+      test: vi.fn(async () => ({ ok: true, message: 'stub', latencyMs: 42 })),
     },
     jobs: {
       start: vi.fn(async () => ({ jobId: 'job-1' })),
@@ -393,6 +431,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
       downloadRecommended: async () => ({ ok: true, queued: [] }),
       checkModels: async () => ({ ok: true, checked: 0, missing: [] }),
       doctor: async () => ({ ok: true, checked: 0, issues: [] }),
+      checkComfy: async () => ({ ok: true, missing: [] }),
       reportBrokenLink: async () => ({ ok: true }),
       repairPython: vi.fn(async () => ({ ok: true })),
       onProgress: () => () => undefined,
@@ -753,7 +792,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
           provider: null,
           model: null,
           available: true,
-          note: 'Royalty-free library only — no cost.',
+          note: 'Royalty-free library only â€” no cost.',
         },
         library: { tracks: [], roots: [] },
         chapters: [],

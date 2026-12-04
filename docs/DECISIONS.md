@@ -534,6 +534,67 @@ re-verifies and restarts the worker/Ollama. Error reports zip redacted logs plus
 Top-bar pills read the same setup snapshot and engines; each pill has the exact state as a tooltip
 and opens the matching Setup Center section.
 
+## D79. Settings is a draft dialog applied only on Save
+
+**Why:** changing render/audio/image settings while jobs are running is surprising. Settings D keeps
+a local draft (autosaved to localStorage), states that changes apply to new jobs only, and applies the
+whole validated object only when Save is pressed. Native pickers approve workflow/title-font/output
+paths; the existing path policy still validates every path at the IPC boundary.
+
+`validateSettings` is browser-safe and checks ranges, enums, HTTPS/localhost engine URLs and absolute
+paths. The main process validates again before persisting/importing. Export uses
+`settingsExportPayload`, which deep-clones and strips secret-looking keys; API keys remain only in
+safeStorage. Auto-tune reads the Setup Center hardware report to draft resolution, encoder, image/
+video dimensions and voice device. The render start path maps resolution/aspect to output dimensions
+and forwards the new render preferences to new jobs.
+
+## D80. Cloud accounts validate provider keys against each provider’s own endpoint
+
+**Why:** key checks must be real but cheap and must never leak a credential to another service. Each
+provider has a fixed endpoint and header in `SecretStore`: OpenRouter key endpoint, Gemini models with
+`x-goog-api-key`, Higgsfield request-status probe (404 means authenticated but missing request id), fal
+usage endpoint (`403` accepted as authenticated but lacking billing permission), ElevenLabs `/v1/user`,
+plus the existing OpenAI/Anthropic/Replicate/Pixabay/Pexels checks. Formats are checked before any
+network call; failures clear the key. Keys remain safeStorage-only and are sent only to the provider.
+
+The Cloud accounts page exposes these checks with notes and help links. Task model pickers show the
+auto-selected connected provider, failover order, manual override and unit price. AI, visual and music
+estimates carry low/high ranges (retry attempts), actual costs are recorded in the ledger, and the new
+ledger page has an auto-pause-over-estimate option. The router’s existing provider-order failover is
+unchanged.
+
+## D80. Cloud keys are checked against each provider’s own cheap endpoint
+
+**Why:** a real connection test must never send a credential to another service and must not spend
+generation credits. `SecretStore` has a fixed endpoint/header per provider, verified against current
+docs: OpenRouter `/api/v1/key`; Gemini `/v1beta/models` with `x-goog-api-key`; Higgsfield’s request
+status probe (404 = authenticated, missing request id); fal `/v1/models/usage` (403 = authenticated
+without billing permission); ElevenLabs `/v1/user`; plus existing OpenAI, Anthropic, Replicate,
+Pixabay and Pexels checks. Key formats are checked before network access; failed checks clear the key.
+Keys never leave safeStorage except to their own provider.
+
+The Accounts page exposes these cards, formats, notes and help links. Task pickers show the automatic
+connected-provider choice, failover list, manual override and live unit price. AI, visual and music
+estimates include low/high retry ranges; actual spend remains in the ledger, now with a dedicated page
+and an auto-pause-over-estimate setting. The router’s provider-order failover is unchanged.
+
+## D81. Local engines use the same provider interface as cloud models
+
+**Why:** local ComfyUI/Ollama/Kokoro/whisper should be selectable, priced at zero, and fail over exactly
+like cloud providers. Local offerings point at adapters registered in the same router. The ComfyUI
+adapter calls `ComfyUiManager`, which owns the child through `ProcessSupervisor`, checks
+`/system_stats`, reuses a healthy instance, and auto-starts from the configured folder using an
+absolute private Python. It submits API-format workflows to `/prompt`, waits on `/history`, and pulls
+outputs from `/view`. Missing folder/Python/models return install hints; ComfyUI is excluded from
+availability until a folder is configured.
+
+Our workflows are API format and versioned in `workflows/manifest.json`, derived from Comfy-Org’s
+official templates and docs.comfy.org (FLUX.2 Klein, Wan 2.2 5B/14B, ACE-Step). Tests verify every node
+class and model filename is declared, with an optional on-disk check when `COMFYUI_PATH` is set.
+Kokoro remains the local CPU TTS with catalog voices/speed, whisper.cpp remains the word-timing
+runtime, and Ollama adapters/offerings cover local LLM and vision models. A missing engine disables
+only its feature and returns an install/fix message.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

@@ -35,15 +35,68 @@ export interface WhisperSettings {
 }
 
 export interface RenderSettings {
-  /** Output shape: widescreen for YouTube, vertical for Shorts/Reels. */
-  aspect: '16:9' | '9:16';
+  /** Output shape: widescreen, vertical or square. */
+  aspect: '16:9' | '9:16' | '1:1';
+  resolution: '720p' | '1080p' | '1440p' | '2160p';
   fps: number;
+  encoder: 'auto' | 'gpu' | 'cpu';
   /** Crossfade between pictures, in seconds. 0 disables it. */
   crossfadeSec: number;
+  /** Ken Burns / camera move strength, 0-100. */
+  motionStrength: number;
+  /** Extra still time between scenes, in seconds. */
+  pauseBetweenScenesSec: number;
+  /** Silence appended to the final mix, in seconds. */
+  endSilenceSec: number;
+  chapterTitles: boolean;
+  /** Optional .ttf/.otf used for chapter titles. */
+  titleFontPath: string;
   /** Burn the word-timed captions into the picture. */
   burnCaptions: boolean;
   /** Optional FFmpeg binary; empty means "find it automatically". */
   ffmpegPath: string;
+}
+
+export interface ImageGenerationSettings {
+  engineUrl: string;
+  workflow: string;
+  width: number;
+  height: number;
+  timeoutSec: number;
+}
+
+export interface VideoSceneSettings {
+  workflow: string;
+  maxChainedClips: number;
+  shortClipBehavior: 'loop' | 'freeze' | 'trim';
+  width: number;
+  height: number;
+  /** 0 means the workflow default. */
+  frames: number;
+  negativePrompt: string;
+}
+
+export interface AudioGenerationSettings {
+  musicVolume: number;
+  voiceDevice: 'cpu' | 'gpu';
+  emotion: number;
+  pacing: number;
+  variation: number;
+  pauseBetweenSentencesSec: number;
+}
+
+export interface NewVideoDefaults {
+  voice: string;
+  voiceEffect: string;
+  studioClean: boolean;
+}
+
+export interface BackupSettings {
+  notifyWhenDone: boolean;
+}
+
+export interface CostGuardSettings {
+  autoPauseOverEstimate: boolean;
 }
 
 export interface StorageSettings {
@@ -66,6 +119,12 @@ export interface AppSettings {
   render: RenderSettings;
   look: LookSettings;
   storage: StorageSettings;
+  images: ImageGenerationSettings;
+  videoScenes: VideoSceneSettings;
+  audio: AudioGenerationSettings;
+  videoDefaults: NewVideoDefaults;
+  backup: BackupSettings;
+  costGuard: CostGuardSettings;
 }
 
 export const THEMES: readonly Theme[] = ['dark', 'light'];
@@ -367,6 +426,13 @@ export interface LowendApi {
     chooseOutputDir(): Promise<{ canceled: boolean; outputDir?: string }>;
     openOutputDir(): Promise<{ ok: boolean }>;
     chooseWhisperFile(kind: 'bin' | 'model'): Promise<{ ok: boolean; path?: string; error?: string }>;
+    chooseFile(kind: 'image-workflow' | 'video-workflow' | 'title-font'): Promise<{
+      ok: boolean;
+      path?: string;
+      error?: string;
+    }>;
+    exportSettings(): Promise<{ ok: boolean; path?: string; error?: string }>;
+    importSettings(): Promise<{ ok: boolean; settings?: SettingsState; error?: string; canceled?: boolean }>;
     onChange(listener: (state: SettingsState) => void): () => void;
   };
   keys: {

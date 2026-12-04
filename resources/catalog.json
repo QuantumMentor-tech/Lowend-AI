@@ -185,7 +185,7 @@
       "api": "kokoro-local",
       "auth": "bearer",
       "requiresKey": false,
-      "enabled": false,
+      "enabled": true,
       "docs": "https://github.com/hexgrad/kokoro",
       "timeoutMs": 300000,
       "voices": [
@@ -245,6 +245,26 @@
       "enabled": true,
       "docs": "https://fal.ai/models",
       "timeoutMs": 180000
+    },
+    "comfyui-local": {
+      "label": "ComfyUI (local)",
+      "baseUrl": "http://127.0.0.1:8188",
+      "api": "comfyui-local",
+      "auth": "bearer",
+      "requiresKey": false,
+      "enabled": true,
+      "docs": "https://docs.comfy.org/",
+      "timeoutMs": 1800000
+    },
+    "ollama-local": {
+      "label": "Ollama (local)",
+      "baseUrl": "http://127.0.0.1:11434",
+      "api": "ollama-local",
+      "auth": "bearer",
+      "requiresKey": false,
+      "enabled": true,
+      "docs": "https://ollama.com/",
+      "timeoutMs": 600000
     }
   },
   "offerings": [
@@ -599,6 +619,84 @@
       },
       "notes": "Reference/edit model: accepts reference images for character and place consistency. Approximate price; edit it here.",
       "source": "https://fal.ai/models/fal-ai/flux-pro/kontext"
+    },
+    {
+      "id": "comfy/flux2-klein",
+      "kind": "image",
+      "provider": "comfyui-local",
+      "api": "comfyui-image",
+      "model": "comfy:image_flux2_klein",
+      "label": "FLUX.2 Klein (local ComfyUI)",
+      "enabled": true,
+      "pricing": { "unit": "image", "perUnit": 0 },
+      "capabilities": { "kind": "image", "formats": ["png", "jpg"] },
+      "notes": "Local, free. Requires the ComfyUI folder and the FLUX.2 Klein model files.",
+      "source": "https://docs.comfy.org/tutorials/flux/flux-2-klein"
+    },
+    {
+      "id": "comfy/wan22-5b-ti2v",
+      "kind": "video",
+      "provider": "comfyui-local",
+      "api": "comfyui-video",
+      "model": "comfy:video_wan22_5b_ti2v",
+      "label": "Wan 2.2 5B (local, fast)",
+      "enabled": true,
+      "pricing": { "unit": "video_second", "perUnit": 0 },
+      "capabilities": { "kind": "video", "formats": ["mp4"] },
+      "notes": "Local, free. 5B text/image-to-video for 4–8 GB GPUs.",
+      "source": "https://github.com/Comfy-Org/workflow_templates"
+    },
+    {
+      "id": "comfy/wan22-14b-i2v",
+      "kind": "video",
+      "provider": "comfyui-local",
+      "api": "comfyui-video",
+      "model": "comfy:video_wan22_14b_i2v",
+      "label": "Wan 2.2 14B (local, high quality)",
+      "enabled": true,
+      "pricing": { "unit": "video_second", "perUnit": 0 },
+      "capabilities": { "kind": "video", "formats": ["mp4"] },
+      "notes": "Local, free. 14B image-to-video; needs a start image and 16 GB+ VRAM.",
+      "source": "https://github.com/Comfy-Org/workflow_templates"
+    },
+    {
+      "id": "comfy/ace-step",
+      "kind": "music",
+      "provider": "comfyui-local",
+      "api": "comfyui-music",
+      "model": "comfy:music_ace_step",
+      "label": "ACE-Step music (local)",
+      "enabled": true,
+      "pricing": { "unit": "audio_second", "perUnit": 0 },
+      "capabilities": { "kind": "music", "formats": ["mp3"] },
+      "notes": "Local, free. ACE-Step V1 music generation.",
+      "source": "https://github.com/Comfy-Org/example_workflows"
+    },
+    {
+      "id": "ollama/qwen25-7b",
+      "kind": "llm",
+      "provider": "ollama-local",
+      "api": "ollama-local",
+      "model": "qwen2.5:7b",
+      "label": "Qwen 2.5 7B (local Ollama)",
+      "enabled": true,
+      "pricing": { "unit": "llm_tokens", "inputPer1k": 0, "outputPer1k": 0 },
+      "capabilities": { "kind": "llm", "json": true, "contextTokens": 32768 },
+      "notes": "Local script improvement, hook doctor and Smart Director.",
+      "source": "https://ollama.com/library/qwen2.5"
+    },
+    {
+      "id": "ollama/qwen25vl-7b",
+      "kind": "llm",
+      "provider": "ollama-local",
+      "api": "ollama-local",
+      "model": "qwen2.5vl:7b",
+      "label": "Qwen 2.5 VL 7B (local vision)",
+      "enabled": true,
+      "pricing": { "unit": "llm_tokens", "inputPer1k": 0, "outputPer1k": 0 },
+      "capabilities": { "kind": "llm", "reference": true, "contextTokens": 32768 },
+      "notes": "Local Face describer for character sheets.",
+      "source": "https://ollama.com/library/qwen2.5vl"
     }
   ]
 }

@@ -10,6 +10,8 @@ import {
 } from './tts/adapters';
 import { pexelsAdapter, pixabayAdapter } from './stock/stock';
 import { falImageAdapter, openRouterImageAdapter } from './image/images';
+import { comfyImageAdapter, comfyMusicAdapter, comfyVideoAdapter } from './comfy/adapters';
+import { ollamaAdapter } from './llm/ollama';
 import type { ProviderAdapter } from './types';
 
 /** Adapters that need no injected runtime. */
@@ -23,6 +25,10 @@ export const ADAPTERS: Record<string, ProviderAdapter> = {
   [pexelsAdapter.api]: pexelsAdapter,
   [openRouterImageAdapter.api]: openRouterImageAdapter,
   [falImageAdapter.api]: falImageAdapter,
+  [comfyImageAdapter.api]: comfyImageAdapter,
+  [comfyVideoAdapter.api]: comfyVideoAdapter,
+  [comfyMusicAdapter.api]: comfyMusicAdapter,
+  [ollamaAdapter.api]: ollamaAdapter,
 };
 
 export interface SynthOptions {

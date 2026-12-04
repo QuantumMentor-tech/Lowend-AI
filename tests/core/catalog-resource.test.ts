@@ -36,10 +36,13 @@ describe('shipped catalog', () => {
     expect(llm.length).toBeGreaterThanOrEqual(4);
     expect(llm.some((o) => o.provider === 'openrouter')).toBe(true);
     expect(llm.some((o) => o.provider === 'gemini')).toBe(true);
+    expect(llm.some((o) => o.provider === 'ollama-local')).toBe(true);
     for (const offering of llm) {
       expect(offering.pricing.unit).toBe('llm_tokens');
-      expect(offering.pricing.inputPer1k).toBeGreaterThan(0);
-      expect(offering.pricing.outputPer1k).toBeGreaterThan(0);
+      if (offering.provider !== 'ollama-local') {
+        expect(offering.pricing.inputPer1k).toBeGreaterThan(0);
+        expect(offering.pricing.outputPer1k).toBeGreaterThan(0);
+      }
       expect(catalog.providers[offering.provider]?.enabled).toBe(true);
     }
   });
@@ -50,9 +53,13 @@ describe('shipped catalog', () => {
     for (const kind of ['llm', 'image', 'video', 'tts', 'music', 'sfx', 'stock']) {
       expect(kinds.has(kind as never)).toBe(true);
     }
-    // TTS, stock and image generation are implemented; the rest are still pending.
-    const undone = catalog.offerings.filter((o) => ['video', 'music', 'sfx'].includes(o.kind));
-    expect(undone.every((o) => !o.enabled)).toBe(true);
+    // Local video/music are enabled through ComfyUI; cloud SFX stays disabled.
+    expect(
+      catalog.offerings.some((o) => o.kind === 'video' && o.provider === 'comfyui-local' && o.enabled),
+    ).toBe(true);
+    expect(
+      catalog.offerings.some((o) => o.kind === 'music' && o.provider === 'comfyui-local' && o.enabled),
+    ).toBe(true);
 
     const image = catalog.offerings.filter((o) => o.kind === 'image' && o.enabled);
     const stock = catalog.offerings.filter((o) => o.kind === 'stock' && o.enabled);

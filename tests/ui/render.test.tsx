@@ -155,18 +155,16 @@ describe('render settings', () => {
     await openSettings();
 
     fireEvent.change(screen.getByTestId('render-aspect-setting'), { target: { value: '9:16' } });
-    await waitFor(() => expect(backend.settings.render?.aspect).toBe('9:16'));
-
     fireEvent.change(screen.getByTestId('render-fps-setting'), { target: { value: '60' } });
-    await waitFor(() => expect(backend.settings.render?.fps).toBe(60));
-
     fireEvent.change(screen.getByTestId('render-crossfade-setting'), { target: { value: '1.2' } });
-    await waitFor(() => expect(backend.settings.render?.crossfadeSec).toBe(1.2));
-
     fireEvent.click(screen.getByTestId('render-captions-setting'));
-    await waitFor(() => expect(backend.settings.render?.burnCaptions).toBe(false));
-
     fireEvent.change(screen.getByTestId('render-ffmpeg-setting'), { target: { value: 'D:/ffmpeg/ffmpeg.exe' } });
-    await waitFor(() => expect(backend.settings.render?.ffmpegPath).toBe('D:/ffmpeg/ffmpeg.exe'));
+    fireEvent.click(screen.getByTestId('settings-save'));
+
+    await waitFor(() => expect(backend.settings.render?.aspect).toBe('9:16'));
+    expect(backend.settings.render?.fps).toBe(60);
+    expect(backend.settings.render?.crossfadeSec).toBe(1.2);
+    expect(backend.settings.render?.burnCaptions).toBe(false);
+    expect(backend.settings.render?.ffmpegPath).toBe('D:/ffmpeg/ffmpeg.exe');
   });
 });

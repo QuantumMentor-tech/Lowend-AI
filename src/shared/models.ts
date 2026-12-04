@@ -254,6 +254,7 @@ export interface ModelsApi {
   downloadRecommended(): Promise<{ ok: boolean; queued: string[]; error?: string }>;
   checkModels(): Promise<ModelCheckResult>;
   doctor(): Promise<ModelDoctorResult>;
+  checkComfy(): Promise<{ ok: boolean; missing: string[]; hint?: string }>;
   onProgress(listener: (progress: ModelProgress[]) => void): () => void;
   onCatalogChanged(listener: (snapshot: ModelsSnapshot) => void): () => void;
 }

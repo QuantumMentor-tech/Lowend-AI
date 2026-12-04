@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
+import type { AppSettings } from '../../src/shared/types';
 import { defaultSettings, mergeSettings, migrateConfig, normalizeSettings, SETTINGS_VERSION } from '../../src/core/settings/schema';
 import { PROVIDERS, getProvider } from '../../src/core/settings/providers';
 import { maskKey, redactSecrets } from '../../src/core/logging/redact';
+import { validateSettings } from '../../src/core/settings/validate';
+import { settingsExportPayload } from '../../src/core/settings/export';
 
 describe('settings schema', () => {
   it('defaults to dark theme, English and the given output dir', () => {
@@ -98,8 +101,8 @@ describe('settings schema', () => {
 
 describe('redaction', () => {
   it('masks keys down to the last four characters without exposing the rest', () => {
-    expect(maskKey('sk-1234567890abcdef')).toBe('••••cdef');
-    expect(maskKey('short')).toBe('••••');
+    expect(maskKey('sk-1234567890abcdef')).toBe('\u2022\u2022\u2022\u2022cdef');
+    expect(maskKey('short')).toBe('\u2022\u2022\u2022\u2022');
   });
 
   it('strips key-like tokens and explicit secrets from log text', () => {
@@ -112,5 +115,47 @@ describe('redaction', () => {
 
   it('redacts a literal secret even without a known prefix', () => {
     expect(redactSecrets('value=my-very-secret', ['my-very-secret'])).toBe('value=[redacted]');
+  });
+
+  it('fills Settings D defaults and validates ranges, URLs and paths', () => {
+    const settings = defaultSettings('C:/videos');
+    expect(settings.render.resolution).toBe('1080p');
+    expect(settings.render.encoder).toBe('auto');
+    expect(settings.images.timeoutSec).toBeGreaterThan(0);
+    expect(settings.audio.voiceDevice).toBe('cpu');
+    expect(settings.backup.notifyWhenDone).toBe(true);
+
+    const bad = structuredClone(settings);
+    bad.images.engineUrl = 'javascript:alert(1)';
+    bad.images.width = 1;
+    bad.audio.musicVolume = 500;
+    bad.render.titleFontPath = 'relative.ttf';
+    const errors = validateSettings(bad);
+    expect(errors.join(' ')).toContain('Image engine URL');
+    expect(errors.join(' ')).toContain('Image width/height');
+    expect(errors.join(' ')).toContain('Music volume');
+    expect(errors.join(' ')).toContain('Title font');
+
+    const normalized = normalizeSettings(
+      { images: { engineUrl: 'http://example.com', width: 1 }, audio: { musicVolume: 900 }, render: { resolution: '8k' } },
+      'C:/videos',
+    );
+    expect(normalized.images.engineUrl).toBe('http://127.0.0.1:8188');
+    expect(normalized.images.width).toBe(64);
+    expect(normalized.audio.musicVolume).toBe(100);
+    expect(normalized.render.resolution).toBe('1080p');
+  });
+
+  it('never exports secret-looking settings fields', () => {
+    const settings = defaultSettings('C:/videos') as AppSettings & {
+      apiKey?: string;
+      images: AppSettings['images'] & { pixabayKey?: string };
+    };
+    settings.apiKey = 'sk-should-not-export';
+    settings.images.pixabayKey = 'pixabay-should-not-export';
+    const payload = settingsExportPayload(settings);
+    const text = JSON.stringify(payload);
+    expect(text).not.toContain('should-not-export');
+    expect(text).not.toContain('pixabayKey');
   });
 });

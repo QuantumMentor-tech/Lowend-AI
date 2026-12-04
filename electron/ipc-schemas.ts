@@ -58,6 +58,9 @@ export const IPC_SCHEMAS = {
   [CH.settingsOpenOutputDir]: noArgs,
   [CH.settingsChooseWhisperBin]: noArgs,
   [CH.settingsChooseWhisperModel]: noArgs,
+  [CH.settingsChooseFile]: z.tuple([z.enum(['image-workflow', 'video-workflow', 'title-font'])]),
+  [CH.settingsExport]: noArgs,
+  [CH.settingsImport]: noArgs,
   [CH.settingsChanged]: noArgs,
   [CH.keysProviders]: noArgs,
   [CH.keysList]: noArgs,
@@ -198,6 +201,7 @@ export const IPC_SCHEMAS = {
   [CH.setupRepair]: noArgs,
   [CH.setupCreateReport]: noArgs,
   [CH.modelsDoctor]: noArgs,
+  [CH.modelsCheckComfy]: noArgs,
 } satisfies Record<Channel, z.ZodTypeAny>;
 
 export type IpcSchemas = typeof IPC_SCHEMAS;

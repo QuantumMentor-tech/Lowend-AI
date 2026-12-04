@@ -1,4 +1,4 @@
-// Visual planning types shared by the main process and the renderer.
+﻿// Visual planning types shared by the main process and the renderer.
 export type VisualSource = 'auto' | 'stock' | 'ai';
 export type Pacing = 'fast' | 'normal' | 'calm';
 export type CameraMove = 'none' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'drift-up' | 'drift-down';
@@ -43,7 +43,7 @@ export interface PictureGroup {
 export interface VisualPlan {
   groups: PictureGroup[];
   pictureCount: number;
-  /** Every scene index → the picture that covers it. Never missing. */
+  /** Every scene index â†’ the picture that covers it. Never missing. */
   sceneMap: Record<number, { group: number; variant: PictureVariant; camera: CameraMove }>;
 }
 
@@ -73,6 +73,8 @@ export interface VisualEstimate {
   stockPictures: number;
   aiPictures: number;
   amount: number;
+  low?: number;
+  high?: number;
   currency: string;
   provider: string | null;
   model: string | null;

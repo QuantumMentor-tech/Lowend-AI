@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { launchApp } from './helpers';
 
 test.describe('app shell', () => {
-  test('opens the window with the ten sidebar destinations', async ({ browserName: _browserName }, testInfo) => {
+  test('opens the window with the twelve sidebar destinations', async ({ browserName: _browserName }, testInfo) => {
     const { app, page } = await launchApp(testInfo.outputPath('userData'));
     try {
       await expect(page).toHaveTitle(/Lowend AI Video/);
@@ -14,6 +14,8 @@ test.describe('app shell', () => {
         'cast',
         'voice',
         'models',
+        'accounts',
+        'ledger',
         'batch',
         'setup',
         'settings',
@@ -36,6 +38,8 @@ test.describe('app shell', () => {
         ['seasons', 'Seasons'],
         ['cast', 'Characters & Places'],
         ['models', 'Components and models'],
+        ['accounts', 'Cloud accounts'],
+        ['ledger', 'Cost ledger'],
         ['how-to-use', 'How to use'],
         ['settings', 'Settings'],
         ['setup', 'Setup'],
@@ -69,7 +73,7 @@ test.describe('app shell', () => {
     }
   });
 
-  test('stores an API key with safeStorage and runs the stub connection test', async ({
+  test('stores an API key with safeStorage and validates it against the provider', async ({
     browserName: _browserName,
   }, testInfo) => {
     const { app, page } = await launchApp(testInfo.outputPath('userData'));
@@ -90,7 +94,10 @@ test.describe('app shell', () => {
       await expect(page.getByTestId('key-input-openai')).toHaveValue('');
 
       await page.getByTestId('key-test-openai').click();
-      await expect(page.getByTestId('key-message-openai')).toContainText('Connection OK', { timeout: 15_000 });
+      await expect(page.getByTestId('key-message-openai')).toContainText(
+        /rejected the key|Could not reach openai/,
+        { timeout: 20_000 },
+      );
     } finally {
       await app.close();
     }

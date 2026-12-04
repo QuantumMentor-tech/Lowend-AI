@@ -153,7 +153,9 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
             data-amount={estimate.amount}
             className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
           >
-            {t('visuals.cost', { amount: formatUsd(estimate.amount) })}
+            {estimate.high && estimate.high > estimate.amount
+              ? `≈ ${formatUsd(estimate.low ?? estimate.amount)}–${formatUsd(estimate.high)}`
+              : t('visuals.cost', { amount: formatUsd(estimate.amount) })}
           </span>
         )}
       </div>

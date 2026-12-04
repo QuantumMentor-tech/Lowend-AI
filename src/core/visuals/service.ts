@@ -355,6 +355,8 @@ export function estimateVisuals(
     stockPictures,
     aiPictures,
     amount: Math.round(perImage * aiPictures * 1e6) / 1e6,
+    low: Math.round(perImage * aiPictures * 1e6) / 1e6,
+    high: Math.round(perImage * aiPictures * 3 * 1e6) / 1e6,
     currency,
     provider,
     model,

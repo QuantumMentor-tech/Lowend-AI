@@ -587,6 +587,10 @@
 
   "nav.batch": "Batch",
   "nav.models": "Models",
+  "nav.accounts": "Cloud accounts",
+  "nav.ledger": "Cost ledger",
+  "ledger.title": "Cost ledger",
+  "ledger.lede": "Estimates before a build and actual provider spend after every attempt.",
   "models.title": "Components and models",
   "models.lede": "Download local models and tools. Every file is verified; links are checked before downloading.",
   "models.group": "Group",

@@ -28,6 +28,8 @@ const PATHS: Record<IconName, string> = {
   'how-to-use': 'M12 17v.01M9.1 9a3 3 0 1 1 4.8 2.4c-.9.7-1.9 1.3-1.9 2.6M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
   batch: 'M4 6h4v4H4zM10 7h10M4 14h4v4H4zM10 15h10M4 21h4M10 21h10',
   models: 'M4 7h16v10H4zM8 7v10M16 7v10M2 10h2M2 14h2M20 10h2M20 14h2',
+  accounts: 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21v-1a8 8 0 0 1 16 0v1M17 8h4v4',
+  ledger: 'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5',
   engine: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   check: 'M20 6 9 17l-5-5',
   dot: 'M12 12h.01',

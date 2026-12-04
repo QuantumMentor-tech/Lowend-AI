@@ -3,6 +3,7 @@
 import type { AiAction, AiEstimate, CostEstimate, ScriptWriterInput } from '../../shared/providers';
 import type { DirectorSceneInput } from '../../shared/shots';
 import type { ProviderRouter } from '../providers/router';
+import { DEFAULT_RETRY_POLICY } from '../providers/errors';
 import type { ProviderRequest } from '../providers/types';
 import {
   explainerWriterRequest,
@@ -119,7 +120,12 @@ export class CostEstimator {
         offeringId: result.offering.id,
         provider: result.offering.provider,
         model: result.offering.model,
-        estimate: result.estimate,
+        estimate: {
+          ...result.estimate,
+          low: result.estimate.amount,
+          high: result.estimate.amount * DEFAULT_RETRY_POLICY.maxAttempts,
+          note: `${result.estimate.note ?? ''}${result.estimate.note ? ' ' : ''}Range assumes up to ${DEFAULT_RETRY_POLICY.maxAttempts} attempts including retries.`.trim(),
+        },
         available: true,
       };
     } catch (err) {

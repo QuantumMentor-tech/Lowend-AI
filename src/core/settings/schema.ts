@@ -1,6 +1,19 @@
 // Settings are stored as JSON in the user-data folder. Validation lives here so
 // main, the renderer and the tests share one definition.
-import type { AppSettings, Language, RenderSettings, StorageSettings, Theme, WhisperSettings } from '../../shared/types';
+import type {
+  AppSettings,
+  AudioGenerationSettings,
+  BackupSettings,
+  CostGuardSettings,
+  ImageGenerationSettings,
+  Language,
+  NewVideoDefaults,
+  RenderSettings,
+  StorageSettings,
+  Theme,
+  VideoSceneSettings,
+  WhisperSettings,
+} from '../../shared/types';
 import { LANGUAGES, THEMES } from '../../shared/types';
 import { CONFIG_SCHEMA_VERSION } from '../../shared/paths';
 import type { NarrationSettings, VoiceRef } from '../../shared/providers';
@@ -27,10 +40,58 @@ export const DEFAULT_WHISPER: WhisperSettings = {
 
 export const DEFAULT_RENDER: RenderSettings = {
   aspect: '16:9',
+  resolution: '1080p',
   fps: 30,
+  encoder: 'auto',
   crossfadeSec: 0.6,
+  motionStrength: 35,
+  pauseBetweenScenesSec: 0,
+  endSilenceSec: 0.5,
+  chapterTitles: true,
+  titleFontPath: '',
   burnCaptions: true,
   ffmpegPath: '',
+};
+
+export const DEFAULT_IMAGES: ImageGenerationSettings = {
+  engineUrl: 'http://127.0.0.1:8188',
+  workflow: '',
+  width: 1024,
+  height: 576,
+  timeoutSec: 300,
+};
+
+export const DEFAULT_VIDEO_SCENES: VideoSceneSettings = {
+  workflow: '',
+  maxChainedClips: 3,
+  shortClipBehavior: 'loop',
+  width: 768,
+  height: 432,
+  frames: 0,
+  negativePrompt: 'text, watermark, logo, low quality, deformed',
+};
+
+export const DEFAULT_AUDIO: AudioGenerationSettings = {
+  musicVolume: 35,
+  voiceDevice: 'cpu',
+  emotion: 50,
+  pacing: 50,
+  variation: 40,
+  pauseBetweenSentencesSec: 0.2,
+};
+
+export const DEFAULT_VIDEO_DEFAULTS: NewVideoDefaults = {
+  voice: 'en-US-AriaNeural',
+  voiceEffect: 'clean',
+  studioClean: true,
+};
+
+export const DEFAULT_BACKUP: BackupSettings = {
+  notifyWhenDone: true,
+};
+
+export const DEFAULT_COST_GUARD: CostGuardSettings = {
+  autoPauseOverEstimate: false,
 };
 
 export const DEFAULT_LOOK_SETTINGS: LookSettings = {
@@ -68,6 +129,12 @@ export function defaultSettings(outputDir: string): AppSettings {
       watermark: { ...DEFAULT_LOOK.watermark },
     },
     storage: { ...DEFAULT_STORAGE },
+    images: { ...DEFAULT_IMAGES },
+    videoScenes: { ...DEFAULT_VIDEO_SCENES },
+    audio: { ...DEFAULT_AUDIO },
+    videoDefaults: { ...DEFAULT_VIDEO_DEFAULTS },
+    backup: { ...DEFAULT_BACKUP },
+    costGuard: { ...DEFAULT_COST_GUARD },
   };
 }
 
@@ -156,17 +223,121 @@ export function normalizeStorage(raw: unknown): StorageSettings {
   return { cacheCapBytes: Math.round(Math.min(MAX_CACHE_CAP, Math.max(MIN_CACHE_CAP, cap))) };
 }
 
+const RESOLUTIONS = ['720p', '1080p', '1440p', '2160p'] as const;
+const ENCODERS = ['auto', 'gpu', 'cpu'] as const;
+
 export function normalizeRender(raw: unknown): RenderSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_RENDER };
   const value = raw as Record<string, unknown>;
-  const aspect = value.aspect === '9:16' ? '9:16' : '16:9';
+  const aspect =
+    value.aspect === '9:16' ? '9:16' : value.aspect === '1:1' ? '1:1' : '16:9';
   const fps = FPS_VALUES.includes(Number(value.fps)) ? Number(value.fps) : DEFAULT_RENDER.fps;
+  const resolution = RESOLUTIONS.includes(value.resolution as (typeof RESOLUTIONS)[number])
+    ? (value.resolution as RenderSettings['resolution'])
+    : DEFAULT_RENDER.resolution;
+  const encoder = ENCODERS.includes(value.encoder as (typeof ENCODERS)[number])
+    ? (value.encoder as RenderSettings['encoder'])
+    : DEFAULT_RENDER.encoder;
   return {
     aspect,
+    resolution,
     fps,
+    encoder,
     crossfadeSec: Math.round(num(value.crossfadeSec, DEFAULT_RENDER.crossfadeSec, 0, 2) * 10) / 10,
+    motionStrength: Math.round(num(value.motionStrength, DEFAULT_RENDER.motionStrength, 0, 100)),
+    pauseBetweenScenesSec: Math.round(num(value.pauseBetweenScenesSec, DEFAULT_RENDER.pauseBetweenScenesSec, 0, 5) * 10) / 10,
+    endSilenceSec: Math.round(num(value.endSilenceSec, DEFAULT_RENDER.endSilenceSec, 0, 10) * 10) / 10,
+    chapterTitles: typeof value.chapterTitles === 'boolean' ? value.chapterTitles : DEFAULT_RENDER.chapterTitles,
+    titleFontPath: str(value.titleFontPath).trim(),
     burnCaptions: typeof value.burnCaptions === 'boolean' ? value.burnCaptions : DEFAULT_RENDER.burnCaptions,
     ffmpegPath: str(value.ffmpegPath).trim(),
+  };
+}
+
+function normalizeHttpUrl(value: unknown, fallback: string): string {
+  const raw = str(value).trim();
+  if (!raw) return fallback;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'https:' || (url.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(url.hostname))) {
+      return url.toString().replace(/\/$/, '');
+    }
+  } catch {
+    /* fall through */
+  }
+  return fallback;
+}
+
+export function normalizeImages(raw: unknown): ImageGenerationSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_IMAGES };
+  const value = raw as Record<string, unknown>;
+  return {
+    engineUrl: normalizeHttpUrl(value.engineUrl, DEFAULT_IMAGES.engineUrl),
+    workflow: str(value.workflow).trim(),
+    width: Math.round(num(value.width, DEFAULT_IMAGES.width, 64, 8192)),
+    height: Math.round(num(value.height, DEFAULT_IMAGES.height, 64, 8192)),
+    timeoutSec: Math.round(num(value.timeoutSec, DEFAULT_IMAGES.timeoutSec, 10, 3600)),
+  };
+}
+
+export function normalizeVideoScenes(raw: unknown): VideoSceneSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_VIDEO_SCENES };
+  const value = raw as Record<string, unknown>;
+  const behavior =
+    value.shortClipBehavior === 'freeze' || value.shortClipBehavior === 'trim'
+      ? value.shortClipBehavior
+      : 'loop';
+  return {
+    workflow: str(value.workflow).trim(),
+    maxChainedClips: Math.round(num(value.maxChainedClips, DEFAULT_VIDEO_SCENES.maxChainedClips, 1, 20)),
+    shortClipBehavior: behavior,
+    width: Math.round(num(value.width, DEFAULT_VIDEO_SCENES.width, 64, 8192)),
+    height: Math.round(num(value.height, DEFAULT_VIDEO_SCENES.height, 64, 8192)),
+    frames: Math.round(num(value.frames, 0, 0, 10000)),
+    negativePrompt: str(value.negativePrompt, DEFAULT_VIDEO_SCENES.negativePrompt),
+  };
+}
+
+export function normalizeAudio(raw: unknown): AudioGenerationSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_AUDIO };
+  const value = raw as Record<string, unknown>;
+  return {
+    musicVolume: Math.round(num(value.musicVolume, DEFAULT_AUDIO.musicVolume, 0, 100)),
+    voiceDevice: value.voiceDevice === 'gpu' ? 'gpu' : 'cpu',
+    emotion: Math.round(num(value.emotion, DEFAULT_AUDIO.emotion, 0, 100)),
+    pacing: Math.round(num(value.pacing, DEFAULT_AUDIO.pacing, 0, 100)),
+    variation: Math.round(num(value.variation, DEFAULT_AUDIO.variation, 0, 100)),
+    pauseBetweenSentencesSec:
+      Math.round(num(value.pauseBetweenSentencesSec, DEFAULT_AUDIO.pauseBetweenSentencesSec, 0, 2) * 10) / 10,
+  };
+}
+
+export function normalizeVideoDefaults(raw: unknown): NewVideoDefaults {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_VIDEO_DEFAULTS };
+  const value = raw as Record<string, unknown>;
+  return {
+    voice: str(value.voice, DEFAULT_VIDEO_DEFAULTS.voice) || DEFAULT_VIDEO_DEFAULTS.voice,
+    voiceEffect: str(value.voiceEffect, DEFAULT_VIDEO_DEFAULTS.voiceEffect),
+    studioClean: typeof value.studioClean === 'boolean' ? value.studioClean : DEFAULT_VIDEO_DEFAULTS.studioClean,
+  };
+}
+
+export function normalizeCostGuard(raw: unknown): CostGuardSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_COST_GUARD };
+  return {
+    autoPauseOverEstimate:
+      typeof (raw as Record<string, unknown>).autoPauseOverEstimate === 'boolean'
+        ? Boolean((raw as Record<string, unknown>).autoPauseOverEstimate)
+        : DEFAULT_COST_GUARD.autoPauseOverEstimate,
+  };
+}
+
+export function normalizeBackup(raw: unknown): BackupSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_BACKUP };
+  return {
+    notifyWhenDone: typeof (raw as Record<string, unknown>).notifyWhenDone === 'boolean'
+      ? Boolean((raw as Record<string, unknown>).notifyWhenDone)
+      : DEFAULT_BACKUP.notifyWhenDone,
   };
 }
 
@@ -255,6 +426,12 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
     render: normalizeRender(raw.render),
     look: normalizeLook(raw.look),
     storage: normalizeStorage(raw.storage),
+    images: normalizeImages(raw.images),
+    videoScenes: normalizeVideoScenes(raw.videoScenes),
+    audio: normalizeAudio(raw.audio),
+    videoDefaults: normalizeVideoDefaults(raw.videoDefaults),
+    backup: normalizeBackup(raw.backup),
+    costGuard: normalizeCostGuard(raw.costGuard),
   };
 }
 

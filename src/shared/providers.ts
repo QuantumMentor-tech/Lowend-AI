@@ -97,6 +97,10 @@ export interface Catalog {
 
 export interface CostEstimate {
   amount: number;
+  /** Low end shown before a paid call (the single-attempt estimate). */
+  low?: number;
+  /** High end including retries/failover attempts. */
+  high?: number;
   currency: string;
   breakdown: { label: string; amount: number }[];
   note?: string;

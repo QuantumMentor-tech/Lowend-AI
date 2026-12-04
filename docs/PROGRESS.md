@@ -1,4 +1,4 @@
-﻿# Progress
+# Progress
 
 ## Step 0: Project docs
 
@@ -564,7 +564,7 @@ format.
       copy-verify-switch root move with SHA-256 verification for files up to 64 MiB; the old root is kept
 - [x] First run asks once where large files should live; a saved pointer, portable flag or env override
       skips the question, and legacy `userData` state is moved once into the new layout
-- [x] Typecheck, ESLint, 763 unit/DOM tests, build, worker smoke and Playwright e2e are green
+- [x] Typecheck, ESLint, 778 unit/DOM tests, build, worker smoke and Playwright e2e are green
 
 ## Step 12B v2: Process supervisor hardening â€” **DONE, VERIFIED**
 
@@ -587,7 +587,7 @@ format.
       only with a passing health check, busy/unhealthy port refusal, engine crash mid-job retry,
       job-object kill-on-close, plus the existing restart/stop/worker tests
 - [x] Playwright kills the real Electron main with a running worker and confirms the worker PID is gone
-- [x] Typecheck, ESLint, 763 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
+- [x] Typecheck, ESLint, 778 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green
 
 ## Private Python runtime for optional engines â€” **DONE, VERIFIED**
 
@@ -617,8 +617,71 @@ format.
 - [x] Opt-in integration test performs a real Python 3.12.10 download, bootstrap, venv creation and
       hash-pinned package install; full Chatterbox CPU/CUDA packages were not run end-to-end because
       the wheels are multi-GB, but both locks were resolved for Windows CPython 3.12
-- [x] Typecheck, ESLint, 763 unit/DOM tests (+1 opt-in integration), build, worker smoke and
+- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build, worker smoke and
       11 Playwright e2e are green
+
+## Local model providers (ComfyUI / Kokoro / whisper.cpp / Ollama) — **DONE, VERIFIED**
+
+- [x] `ComfyUiManager` owns the ComfyUI child through `ProcessSupervisor`: absolute private Python,
+      configured folder, `/system_stats` health check, reuse-if-healthy, auto-start when a local
+      provider needs it, graceful stop, and install hints for a missing folder/Python/models
+- [x] Local image/video/music adapters queue API-format workflows via `/prompt`, poll `/history`,
+      collect `/view` outputs, and use the same provider interface as cloud models
+- [x] Workflows in `workflows/` are API-format, versioned in `workflows/manifest.json`, and built from
+      Comfy-Org `workflow_templates`/`example_workflows` and docs.comfy.org’s FLUX.2 Klein tutorial:
+      FLUX.2 Klein, Wan 2.2 5B/14B and ACE-Step. The test verifies every node class and model filename
+      is declared; `COMFYUI_PATH` enables an on-disk model-file check
+- [x] Local catalog: ComfyUI image/video/music, Ollama LLM/vision, Kokoro TTS voices/speed and the
+      existing whisper.cpp word-timing runtime. ComfyUI availability is hidden when no folder is set,
+      and provider errors include install/fix hints
+- [x] “Check ComfyUI models” verifies every model file referenced by the workflows and points to
+      Components and models for missing downloads
+- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build and the existing Playwright
+      suite are green. No live ComfyUI/Ollama/Kokoro inference was run in this environment
+
+## Cloud accounts, model picks and cost transparency — **DONE, VERIFIED**
+
+- [x] Cloud accounts page with cards for OpenRouter, Google AI, Higgsfield, fal.ai and ElevenLabs:
+      status chip, exact key-format hint, encrypted key field, provider note and “Get the key” link
+- [x] Connect saves the key in safeStorage then validates it with a cheap authenticated call to that
+      provider only: OpenRouter `/api/v1/key`, Gemini models with `x-goog-api-key`, Higgsfield
+      request-status probe, fal `/v1/models/usage`, ElevenLabs `/v1/user`; malformed keys are rejected
+      before any network call and failed checks clear the key. Endpoints and formats were checked
+      against current provider docs
+- [x] “Pick the best model automatically” per task (script, image, video, voice, music, SFX) with the
+      connected-provider auto pick, failover list, manual override and live unit price in every picker.
+      Per-scene image/voice overrides remain in Scene Edit
+- [x] Cost estimates now show a low–high range including retries in AI, visuals and music pickers;
+      actual spend is recorded per attempt in the ledger. New Cost ledger page with the actual-spend
+      table and an optional auto-pause-over-estimate guard setting
+- [x] Router failover remains provider-order based and skips unconnected/unsupported providers
+- [x] Tests: account cards/formats/help links, Connect → key test → connected status, model pickers
+      with prices/failover, ledger/auto-pause page, real key endpoint/format checks, cost range display
+- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build and the existing
+      Playwright e2e suite are green
+
+## Settings D — **DONE, VERIFIED**
+
+- [x] Settings is now a draft dialog: edits autosave to a local draft, the top banner states
+      “Changes apply to new jobs only,” and Save is the only action that applies settings
+- [x] Sections: Look/folders (theme, language, output folder), Images (engine URL, workflow,
+      width/height/timeout), Final video (resolution, fps, encoder, shape, crossfade, motion,
+      scene pause, end silence, chapter titles, title font, captions, FFmpeg), Video scenes
+      (workflow, chained clips, short-clip behaviour, width/height/frames, negative prompt,
+      Check models), Video shape (16:9/9:16/1:1), Stock footage (Pexels/Pixabay safeStorage keys
+      + help links), Audio (music, CPU/GPU voice, emotion/pacing/variation, sentence pause),
+      Defaults (voice/effect/studio clean), Backup (export/import, notify) and Reset/Auto-tune
+- [x] Settings schema carries all new fields with range/URL/path normalisation and validation;
+      workflow/title-font files use native pickers and path allowlisting; render jobs now consume
+      resolution/aspect/encoder-preference and the new render params for new jobs
+- [x] Export omits API keys twice over: secrets live only in safeStorage and the exporter strips
+      secret-looking fields; import validates before applying
+- [x] “Auto-tune for this PC” consumes the Setup Center hardware report; “Reset to recommended”
+      restores defaults plus the auto-tuned values
+- [x] Tests: draft-not-applied-until-Save, invalid URL/path blocking Save, auto-tune, stock/backup
+      controls, Settings D defaults/validation, export secret stripping
+- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build, and 11 Playwright e2e
+      are green
 
 ## Setup Center — **DONE, VERIFIED**
 
@@ -640,7 +703,7 @@ format.
       components, worker and failing engines; every pill has the exact state in its tooltip and opens
       the matching Setup Center section
 - [x] Tests for hardware classification, Setup Center modes/limited banner/detect-again, status-pill
-      navigation, and the existing model/UI suites; full suite is 763 unit/DOM (+1 opt-in) and
+      navigation, and the existing model/UI suites; full suite is 778 unit/DOM (+1 opt-in) and
       11 Playwright e2e
 
 ## Model Manager v2 — **DONE, VERIFIED**
@@ -671,7 +734,7 @@ format.
 - [x] Tests: resume after restart, official/third-party checksum mismatch, exact 404, low disk,
       Range-not-supported fallback, shared-file skip, queue order/recovery, remote catalog update and
       fallback, installed/open-folder/remove UI
-- [x] Typecheck, ESLint, 763 unit/DOM tests (+1 opt-in integration), build, worker smoke and
+- [x] Typecheck, ESLint, 778 unit/DOM tests (+1 opt-in integration), build, worker smoke and
       11 Playwright e2e are green
 
 ## Electron security hardening (Step 12D) — **DONE, VERIFIED**
@@ -708,7 +771,7 @@ format.
 - [x] `SECURITY.md` documents the model and reporting process
 - [x] Tests: schema coverage/rejection, traversal/UNC/relative path rejection, nested payload paths,
       secret redaction, release downgrade/checksum/origin rules
-- [x] Typecheck, ESLint, 763 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green;
+- [x] Typecheck, ESLint, 778 unit/DOM tests, build, worker smoke and 11 Playwright e2e are green;
       the packaged `win-unpacked` fuses were verified (local unsigned NSIS build is blocked by the
       Windows symlink privilege, so the signed CI workflow is the release path)
 

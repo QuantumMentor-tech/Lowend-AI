@@ -1,5 +1,5 @@
-// Music and sound effects: the local library, the per-chapter plan, and the
-// cloud estimate. The renderer sees only these shapes — no FFmpeg, no provider.
+﻿// Music and sound effects: the local library, the per-chapter plan, and the
+// cloud estimate. The renderer sees only these shapes â€” no FFmpeg, no provider.
 export type MusicMood = 'calm' | 'kids' | 'story' | 'horror' | 'epic' | 'fun';
 
 export const MUSIC_MOODS: readonly MusicMood[] = ['calm', 'kids', 'story', 'horror', 'epic', 'fun'];
@@ -111,6 +111,8 @@ export interface MusicEstimate {
   musicSeconds: number;
   sfxCount: number;
   amount: number;
+  low?: number;
+  high?: number;
   currency: string;
   provider: string | null;
   model: string | null;
@@ -156,7 +158,7 @@ export interface MusicPlanInput {
   projectId: string;
   settings: MusicSettings;
   scenes: MusicSceneInput[];
-  /** Per-chapter manual track choice (chapter index → track id, or null for auto). */
+  /** Per-chapter manual track choice (chapter index â†’ track id, or null for auto). */
   overrides?: Record<number, string | null>;
 }
 

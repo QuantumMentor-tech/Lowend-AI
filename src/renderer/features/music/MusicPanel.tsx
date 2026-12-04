@@ -128,7 +128,9 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
               className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
             >
               {view.estimate.available && view.estimate.amount > 0
-                ? t('music.estimate', { amount: view.estimate.amount.toFixed(3) })
+                ? view.estimate.high && view.estimate.high > view.estimate.amount
+                  ? `≈ ${(view.estimate.low ?? view.estimate.amount).toFixed(3)}–${view.estimate.high.toFixed(3)}`
+                  : t('music.estimate', { amount: view.estimate.amount.toFixed(3) })
                 : t('music.estimateFree')}
             </span>
           )}

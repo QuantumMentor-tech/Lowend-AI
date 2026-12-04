@@ -137,6 +137,19 @@ export default function ModelsPage({ embedded = false }: { embedded?: boolean })
         >
           Check models
         </Button>
+        <Button
+          variant="ghost"
+          onClick={() => void (async () => {
+            const result = await api.models.checkComfy();
+            setMessage(
+              result.ok
+                ? 'ComfyUI has every model file referenced by the local workflows.'
+                : `${result.hint ?? 'ComfyUI models are missing.'} ${result.missing.slice(0, 6).join(', ')}`,
+            );
+          })()}
+        >
+          Check ComfyUI models
+        </Button>
       </div>
 
       {snapshot?.issues.length ? (

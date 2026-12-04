@@ -11,6 +11,8 @@ import VoiceStudioPage from './pages/VoiceStudioPage';
 import CharactersPage from './pages/CharactersPage';
 import BatchPage from './pages/BatchPage';
 import ModelsPage from './pages/ModelsPage';
+import AccountsPage from './pages/AccountsPage';
+import LedgerPage from './pages/LedgerPage';
 import FirstRunDialog from './features/storage/FirstRunDialog';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
@@ -28,6 +30,8 @@ const PAGE_LABEL: Record<PageId, string> = {
   cast: 'nav.characters',
   voice: 'nav.voiceStudio',
   models: 'nav.models',
+  accounts: 'nav.accounts',
+  ledger: 'nav.ledger',
   setup: 'nav.setup',
   settings: 'nav.settings',
   'how-to-use': 'nav.howToUse',
@@ -95,6 +99,10 @@ export default function App() {
         return <VoiceStudioPage workspace={workspace} controller={controller} />;
       case 'models':
         return <ModelsPage />;
+      case 'accounts':
+        return <AccountsPage />;
+      case 'ledger':
+        return <LedgerPage controller={controller} />;
       case 'setup':
         return (
           <SetupPage

@@ -94,6 +94,16 @@ const api: LowendApi = {
         path?: string;
         error?: string;
       }>,
+    chooseFile: (kind: 'image-workflow' | 'video-workflow' | 'title-font') =>
+      ipcRenderer.invoke(CH.settingsChooseFile, kind) as Promise<{ ok: boolean; path?: string; error?: string }>,
+    exportSettings: () => ipcRenderer.invoke(CH.settingsExport) as Promise<{ ok: boolean; path?: string; error?: string }>,
+    importSettings: () =>
+      ipcRenderer.invoke(CH.settingsImport) as Promise<{
+        ok: boolean;
+        settings?: SettingsState;
+        error?: string;
+        canceled?: boolean;
+      }>,
     onChange: (listener: (state: SettingsState) => void) => {
       const handler = (_event: IpcRendererEvent, state: SettingsState) => listener(state);
       ipcRenderer.on(CH.settingsChanged, handler);
@@ -157,6 +167,7 @@ const api: LowendApi = {
       ipcRenderer.invoke(CH.modelsDownloadRecommended) as ReturnType<ModelsApi['downloadRecommended']>,
     checkModels: () => ipcRenderer.invoke(CH.modelsCheckModels) as ReturnType<ModelsApi['checkModels']>,
     doctor: () => ipcRenderer.invoke(CH.modelsDoctor) as ReturnType<ModelsApi['doctor']>,
+    checkComfy: () => ipcRenderer.invoke(CH.modelsCheckComfy) as ReturnType<ModelsApi['checkComfy']>,
     reportBrokenLink: (itemId: string, url: string) =>
       ipcRenderer.invoke(CH.modelsReportBroken, itemId, url) as ReturnType<ModelsApi['reportBrokenLink']>,
     onCatalogChanged: (listener) => {

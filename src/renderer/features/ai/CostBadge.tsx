@@ -29,15 +29,21 @@ export default function CostBadge({
   }
 
   const breakdown = estimate.estimate.breakdown.map((b) => `${b.label}: ${formatUsd(b.amount)}`).join('\n');
+  const low = estimate.estimate.low ?? estimate.estimate.amount;
+  const high = estimate.estimate.high ?? estimate.estimate.amount;
   return (
     <span
       data-testid={testId}
       data-available="true"
       data-amount={estimate.estimate.amount}
+      data-low={low}
+      data-high={high}
       title={[estimate.provider, estimate.model, breakdown, estimate.estimate.note].filter(Boolean).join('\n')}
       className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
     >
-      {t('ai.costBadge', { amount: formatUsd(estimate.estimate.amount) })}
+      {high > low
+        ? `≈ ${formatUsd(low)}–${formatUsd(high)}`
+        : t('ai.costBadge', { amount: formatUsd(low) })}
     </span>
   );
 }

@@ -378,6 +378,8 @@ export function estimateMusic(input: EstimateInput): MusicEstimate {
     musicSeconds,
     sfxCount,
     amount: Math.round(amount * 1e6) / 1e6,
+    low: Math.round(amount * 1e6) / 1e6,
+    high: Math.round(amount * 3 * 1e6) / 1e6,
     currency: musicQuote?.currency ?? sfxQuote?.currency ?? 'USD',
     provider: musicQuote?.provider ?? sfxQuote?.provider ?? null,
     model: musicQuote?.model ?? sfxQuote?.model ?? null,

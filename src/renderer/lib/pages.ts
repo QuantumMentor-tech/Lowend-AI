@@ -5,6 +5,8 @@ export const PAGES = [
   'cast',
   'voice',
   'models',
+  'accounts',
+  'ledger',
   'batch',
   'setup',
   'settings',

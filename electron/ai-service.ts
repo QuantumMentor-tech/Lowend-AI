@@ -32,6 +32,7 @@ export interface AiServiceOptions {
   userCatalogPath: string;
   hasKey(provider: string): boolean;
   apiKeyFor(provider: string): string | null;
+  providerEnabled?(provider: string): boolean;
   /** Called after every completed provider attempt, successful or not. */
   onCostRecorded?(actualUsd: number): void;
   log(message: string): void;
@@ -92,6 +93,7 @@ export class AiService {
   private readonly estimator: CostEstimator;
   private readonly hasKey: (provider: string) => boolean;
   private readonly apiKeyFor: (provider: string) => string | null;
+  private readonly providerEnabled: (provider: string) => boolean;
 
   constructor(options: AiServiceOptions) {
     const loaded = loadCatalog(options.bundledCatalogPath, options.userCatalogPath, options.log);
@@ -100,6 +102,7 @@ export class AiService {
     this.catalogSource = loaded.source;
     this.hasKey = options.hasKey;
     this.apiKeyFor = options.apiKeyFor;
+    this.providerEnabled = options.providerEnabled ?? (() => true);
 
     this.ledger = new CostLedger(options.db);
     this.routerInstance = new ProviderRouter({
@@ -110,7 +113,7 @@ export class AiService {
       }),
       hasKey: (provider) => options.hasKey(provider),
       apiKeyFor: (provider) => options.apiKeyFor(provider),
-      providerEnabled: () => true,
+      providerEnabled: (provider) => this.providerEnabled(provider),
       fetch: (url, init) => fetch(url, init),
       onAttempt: (record) => {
         this.ledger.record({
@@ -204,7 +207,7 @@ export class AiService {
     const providerIds = Object.keys(this.catalog.providers);
     return {
       catalog: this.catalog,
-      configuredProviders: providerIds.filter((id) => this.hasKey(id)),
+      configuredProviders: providerIds.filter((id) => (this.hasKey(id) || this.catalog.providers[id]?.requiresKey === false) && this.providerEnabled(id)),
       enabledProviders: providerIds.filter((id) => this.catalog.providers[id]?.enabled),
     };
   }

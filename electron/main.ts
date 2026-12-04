@@ -1,4 +1,4 @@
-﻿// Electron main process: window lifecycle, IPC, settings, secret storage and
+// Electron main process: window lifecycle, IPC, settings, secret storage and
 // the supervisor for the job worker process. The renderer never touches the
 // database, the filesystem or an API key directly.
 import { app, BrowserWindow, clipboard, dialog, nativeImage, safeStorage, session, shell } from 'electron';
@@ -43,6 +43,8 @@ import { ProcessSupervisor } from '../src/core/process/supervisor';
 import { createWindowsJobObject, type WindowsJobObject } from '../src/core/process/job-object';
 import { PythonInstaller } from '../src/core/python/installer';
 import { HardwareProfiler } from '../src/core/system/profiler';
+import { ComfyUiManager } from '../src/core/comfy/manager';
+import { setComfyManager } from '../src/core/providers/comfy/runtime';
 import type { HardwareReport, InstallMode, SetupSnapshot } from '../src/shared/setup';
 import { PathPolicy } from '../src/core/security/path-policy';
 import { configureIpcGuard, handleIpc } from './ipc-guard';
@@ -51,6 +53,9 @@ import { ModelSettingsStore } from '../src/core/models/settings';
 import type { HardwareTier, ModelGroup } from '../src/shared/models';
 import { SecretStore } from './secret-store';
 import { SettingsStore } from './settings-store';
+import { mergeSettings, normalizeSettings } from '../src/core/settings/schema';
+import { validateSettings } from '../src/core/settings/validate';
+import { settingsExportPayload } from '../src/core/settings/export';
 import { JobWorkerHost, type WorkerStatus } from './worker-host';
 import { AiService } from './ai-service';
 import { ProviderAggregateError, ProviderError } from '../src/core/providers/errors';
@@ -103,6 +108,12 @@ const ALLOWED_EXTERNAL_HOSTS = [
   'replicate.com',
   'elevenlabs.io',
   'deepseek.com',
+  'pexels.com',
+  'pixabay.com',
+  'openrouter.ai',
+  'aistudio.google.com',
+  'console.higgsfield.ai',
+  'fal.ai',
 ] as const;
 
 function isAllowedExternalUrl(raw: string): boolean {
@@ -114,6 +125,25 @@ function isAllowedExternalUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+function renderDimensions(
+  aspect: '16:9' | '9:16' | '1:1',
+  resolution: '720p' | '1080p' | '1440p' | '2160p',
+): { width: number; height: number } {
+  const short =
+    resolution === '720p' ? 720 : resolution === '1080p' ? 1080 : resolution === '1440p' ? 1440 : 2160;
+  if (aspect === '9:16') {
+    return {
+      width: short,
+      height: short === 720 ? 1280 : short === 1080 ? 1920 : short === 1440 ? 2560 : 3840,
+    };
+  }
+  if (aspect === '1:1') return { width: short, height: short };
+  return {
+    width: short === 720 ? 1280 : short === 1080 ? 1920 : short === 1440 ? 2560 : 3840,
+    height: short,
+  };
 }
 
 function csp(dev: boolean): string {
@@ -146,6 +176,7 @@ let secrets: SecretStore;
 let pathPolicy: PathPolicy;
 let hardwareProfiler: HardwareProfiler;
 let hardwareReport: HardwareReport;
+let comfyManager: ComfyUiManager | null = null;
 let readDb: Db | null = null;
 let jobStore: JobStore;
 let sceneAudioStore: SceneAudioStore;
@@ -512,7 +543,10 @@ function registerIpc(): void {
   handleIpc(CH.settingsGet, () => buildSettingsState());
 
   handleIpc(CH.settingsUpdate, (_event, patch: Partial<AppSettings>) => {
-    const next = settings.update(patch);
+    const merged = mergeSettings(settings.get(), patch);
+    const errors = validateSettings(merged);
+    if (errors.length) throw new Error(errors.join(' '));
+    const next = settings.update(merged);
     logger.info('settings updated', { theme: next.theme, language: next.language });
     const state = buildSettingsState();
     broadcast(CH.settingsChanged, state);
@@ -543,6 +577,73 @@ function registerIpc(): void {
       return { ok: false };
     }
     return { ok: true };
+  });
+
+  handleIpc(CH.settingsChooseFile, async (_event, kind: 'image-workflow' | 'video-workflow' | 'title-font') => {
+    if (!mainWindow) return { ok: false, error: 'No window.' };
+    const filters =
+      kind === 'title-font'
+        ? [{ name: 'Font', extensions: ['ttf', 'otf'] }]
+        : [{ name: 'Workflow JSON', extensions: ['json'] }];
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: kind === 'title-font' ? 'Choose title font' : 'Choose workflow file',
+      properties: ['openFile'],
+      filters,
+    });
+    if (result.canceled || !result.filePaths[0]) return { ok: false, error: 'Canceled.' };
+    const file = pathPolicy.assertAllowed(result.filePaths[0], { label: 'Settings file', kind: 'file' });
+    pathPolicy.addFile(file);
+    return { ok: true, path: file };
+  });
+
+  handleIpc(CH.settingsExport, async () => {
+    if (!mainWindow) return { ok: false, error: 'No window.' };
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Export settings',
+      defaultPath: path.join(app.getPath('documents'), 'lowend-settings.json'),
+      filters: [{ name: 'Settings JSON', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePath) return { ok: false, error: 'Canceled.' };
+    // API keys live only in safeStorage; the exporter also strips secret-like fields.
+    const payload = settingsExportPayload(settings.get());
+    await fsp.writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf8');
+    return { ok: true, path: result.filePath };
+  });
+
+  handleIpc(CH.settingsImport, async () => {
+    if (!mainWindow) return { ok: false, error: 'No window.' };
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import settings',
+      properties: ['openFile'],
+      filters: [{ name: 'Settings JSON', extensions: ['json'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const parsed = JSON.parse(await fsp.readFile(result.filePaths[0], 'utf8')) as {
+        settings?: unknown;
+      };
+      const next = normalizeSettings(parsed.settings ?? parsed, settings.get().outputDir);
+      const errors = validateSettings(next);
+      if (errors.length) return { ok: false, error: errors.join(' ') };
+      for (const value of [
+        next.images.workflow,
+        next.videoScenes.workflow,
+        next.render.titleFontPath,
+        next.render.ffmpegPath,
+        next.whisper.binPath,
+        next.whisper.modelPath,
+      ]) {
+        if (value && existsSync(value)) pathPolicy.addFile(value);
+      }
+      pathPolicy.addRoot(next.outputDir);
+      settings.update(next);
+      const state = buildSettingsState();
+      broadcast(CH.settingsChanged, state);
+      pushWorkerConfig();
+      return { ok: true, settings: state };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
   });
 
   for (const [channel, kind] of [
@@ -697,6 +798,13 @@ function registerIpc(): void {
   handleIpc(CH.modelsDownloadRecommended, () => modelManager.downloadRecommended());
   handleIpc(CH.modelsCheckModels, () => modelManager.checkModels());
   handleIpc(CH.modelsDoctor, () => modelManager.doctorAll());
+  handleIpc(CH.modelsCheckComfy, () =>
+    comfyManager?.checkModels() ?? {
+      ok: false,
+      missing: [],
+      hint: 'Pick the ComfyUI folder in Setup Center first.',
+    },
+  );
   handleIpc(CH.modelsSetHfToken, (_event, token: string) => {
     const value = String(token).trim();
     if (value.length < 8) return { ok: false, error: 'invalid-token' };
@@ -1165,8 +1273,20 @@ function registerIpc(): void {
       scenes,
       narration: current.narration,
       preview: Boolean(input.preview),
-      width: Number(input.width) > 0 ? Number(input.width) : current.render.aspect === '9:16' ? 1080 : 1920,
-      height: Number(input.height) > 0 ? Number(input.height) : current.render.aspect === '9:16' ? 1920 : 1080,
+      width:
+        Number(input.width) > 0
+          ? Number(input.width)
+          : renderDimensions(current.render.aspect, current.render.resolution).width,
+      height:
+        Number(input.height) > 0
+          ? Number(input.height)
+          : renderDimensions(current.render.aspect, current.render.resolution).height,
+      encoderPreference: current.render.encoder,
+      motionStrength: current.render.motionStrength,
+      pauseBetweenScenesSec: current.render.pauseBetweenScenesSec,
+      endSilenceSec: current.render.endSilenceSec,
+      chapterTitles: current.render.chapterTitles,
+      titleFontPath: current.render.titleFontPath,
       fps: current.render.fps,
       crossfadeSec: typeof input.crossfadeSec === 'number' ? input.crossfadeSec : current.render.crossfadeSec,
       burnCaptions: typeof input.burnCaptions === 'boolean' ? input.burnCaptions : current.render.burnCaptions,
@@ -1868,14 +1988,20 @@ function registerIpc(): void {
   handleIpc(CH.batchStart, () => {
     const items = batchStore.list();
     if (items.length === 0) return { ok: false, started: 0, error: 'Import some ideas first.' };
-    const settings = batchStore.settings();
-    const plan = planBatch(items, settings, {
-      estimate: (item) =>
-        estimateBatchItem(
-          { router: ai.router, visual: { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' } },
-          item,
-        ),
-    });
+    let batchSettings = batchStore.settings();
+    const estimate = (item: Parameters<typeof estimateBatchItem>[1]) =>
+      estimateBatchItem(
+        { router: ai.router, visual: { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' } },
+        item,
+      );
+    let plan = planBatch(items, batchSettings, { estimate });
+    if (settings.get().costGuard.autoPauseOverEstimate && plan.projectedUsd > 0) {
+      batchSettings = {
+        ...batchSettings,
+        costCapUsd: Math.min(batchSettings.costCapUsd, plan.projectedUsd * 1.2),
+      };
+      plan = planBatch(items, batchSettings, { estimate });
+    }
     if (plan.runCount === 0) {
       return { ok: false, started: 0, error: plan.warnings[0] ?? 'Nothing can run under the current cap.' };
     }
@@ -1884,7 +2010,7 @@ function registerIpc(): void {
       type: 'start',
       jobId,
       kind: BATCH_JOB_ID,
-      params: { items, settings },
+      params: { items, settings: batchSettings },
       title: 'Batch queue (' + plan.runCount + ' item' + (plan.runCount === 1 ? '' : 's') + ')',
     });
     batchStore.setRunning(true);
@@ -2078,12 +2204,32 @@ async function bootstrap(): Promise<void> {
 
   secrets = new SecretStore(paths.secretsPath, safeStorage);
 
+  comfyManager = new ComfyUiManager({
+    folder: () => modelManager.snapshot().comfyUiPath,
+    baseUrl: () => settings.get().images?.engineUrl || 'http://127.0.0.1:8188',
+    workflowsDir: path.join(app.getAppPath(), 'workflows'),
+    supervisor: processSupervisor,
+    logDir: path.join(paths.logsDir, 'engines'),
+    fetch: (url, init) => fetch(url, init),
+    log: (message) => logger.info(message),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+  setComfyManager(comfyManager);
+
   ai = new AiService({
     db: readDb,
     bundledCatalogPath: path.join(app.getAppPath(), 'resources', 'catalog.json'),
     userCatalogPath: path.join(paths.configDir, 'catalog.json'),
     hasKey: (provider) => secrets.has(provider),
     apiKeyFor: (provider) => secrets.getKey(provider),
+    providerEnabled: (provider) => {
+      if (provider === 'comfyui-local') {
+        const folder = modelManager.snapshot().comfyUiPath;
+        return Boolean(folder && existsSync(folder));
+      }
+      if (provider === 'ollama-local') return Boolean(resolveOllamaExecutable());
+      return true;
+    },
     onCostRecorded: (actualUsd) => storageService.bumpUsage({ estimatedCostUsd: actualUsd }),
     log: (message) => logger.info(message),
   });
@@ -2240,6 +2386,9 @@ async function bootstrap(): Promise<void> {
     currentSettings.whisper.binPath,
     currentSettings.whisper.modelPath,
     currentSettings.render.ffmpegPath,
+    currentSettings.render.titleFontPath,
+    currentSettings.images.workflow,
+    currentSettings.videoScenes.workflow,
     currentSettings.look.grade.referencePath,
     currentSettings.look.watermark.logoPath,
   ]) {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -24,6 +24,8 @@ function cipher(available = true): SafeStorageLike {
   };
 }
 
+const okFetch = async () => new Response('{}', { status: 200 });
+
 describe('SecretStore', () => {
   it('writes ciphertext only and never the plaintext key', () => {
     const file = path.join(dir, 'secrets.json');
@@ -36,17 +38,17 @@ describe('SecretStore', () => {
     expect(raw).not.toContain(key);
     const parsed = JSON.parse(raw) as { providers: Record<string, { cipher: string; hint: string }> };
     expect(parsed.providers.openai.cipher).toBeTruthy();
-    expect(parsed.providers.openai.hint).toBe('••••1234');
+    expect(parsed.providers.openai.hint).toBe('\u2022\u2022\u2022\u2022' + '1234');
   });
 
   it('reports configured providers with a masked hint and decrypts for the stub test', async () => {
-    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher());
+    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch: okFetch });
     store.save('anthropic', 'sk-ant-abcdefgh1234');
 
     const metas = store.list(PROVIDERS);
     const meta = metas.find((m) => m.provider === 'anthropic');
     expect(meta?.configured).toBe(true);
-    expect(meta?.hint).toBe('••••1234');
+    expect(meta?.hint).toBe('\u2022\u2022\u2022\u2022' + '1234');
     expect(meta?.updatedAt).toBeTypeOf('number');
     expect(metas.filter((m) => m.configured).length).toBe(1);
 
@@ -80,6 +82,40 @@ describe('SecretStore', () => {
     const result = await store.test('openai');
     expect(result.ok).toBe(false);
     expect(result.code).toBe('missing-key');
+  });
+
+  it('tests keys only against that provider’s documented endpoint', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch });
+    store.save('openrouter', `sk-or-v1-${'a'.repeat(48)}`);
+    const result = await store.test('openrouter');
+    expect(result.ok).toBe(true);
+    expect(fetch).toHaveBeenCalledWith(
+      'https://openrouter.ai/api/v1/key',
+      expect.objectContaining({ headers: { Authorization: expect.stringMatching(/^Bearer sk-or-v1-/) } }),
+    );
+  });
+
+  it('accepts Higgsfield 404 as an authenticated missing request id', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 404 }));
+    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch });
+    store.save('higgsfield', 'key-id:key-secret');
+    const result = await store.test('higgsfield');
+    expect(result.ok).toBe(true);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('api.higgsfield.ai/requests/'),
+      expect.objectContaining({ headers: { Authorization: 'Key key-id:key-secret' } }),
+    );
+  });
+
+  it('rejects malformed keys before any network call', async () => {
+    const fetch = vi.fn(async () => new Response('{}', { status: 200 }));
+    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch });
+    store.save('higgsfield', 'not-a-pair-at-all');
+    const result = await store.test('higgsfield');
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe('invalid-key');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('survives a corrupt secrets file', () => {

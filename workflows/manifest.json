@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "workflows": [
+    {
+      "id": "image_flux2_klein",
+      "kind": "image",
+      "path": "images/flux2_klein.json",
+      "version": 1,
+      "source": "Comfy-Org/workflow_templates image_flux2_klein_text_to_image + docs.comfy.org FLUX.2 Klein",
+      "nodes": [
+        "UNETLoader",
+        "CLIPLoader",
+        "VAELoader",
+        "CLIPTextEncode",
+        "EmptyFlux2LatentImage",
+        "RandomNoise",
+        "KSamplerSelect",
+        "Flux2Scheduler",
+        "CFGGuider",
+        "SamplerCustomAdvanced",
+        "VAEDecode",
+        "SaveImage"
+      ],
+      "models": [
+        { "directory": "diffusion_models", "file": "flux-2-klein-base-4b.safetensors" },
+        { "directory": "text_encoders", "file": "qwen_3_4b.safetensors" },
+        { "directory": "vae", "file": "flux2-vae.safetensors" }
+      ]
+    },
+    {
+      "id": "video_wan22_5b_ti2v",
+      "kind": "video",
+      "path": "video/wan22_5b_ti2v.json",
+      "version": 1,
+      "source": "Comfy-Org/workflow_templates video_wan2_2_5B_ti2v.json",
+      "nodes": [
+        "UNETLoader",
+        "CLIPLoader",
+        "VAELoader",
+        "CLIPTextEncode",
+        "Wan22ImageToVideoLatent",
+        "ModelSamplingSD3",
+        "KSampler",
+        "VAEDecode",
+        "CreateVideo",
+        "SaveVideo"
+      ],
+      "models": [
+        { "directory": "diffusion_models", "file": "wan2.2_ti2v_5B_fp16.safetensors" },
+        { "directory": "text_encoders", "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors" },
+        { "directory": "vae", "file": "wan2.2_vae.safetensors" }
+      ]
+    },
+    {
+      "id": "video_wan22_14b_i2v",
+      "kind": "video",
+      "path": "video/wan22_14b_i2v.json",
+      "version": 1,
+      "source": "Comfy-Org/workflow_templates video_wan2_2_14B_i2v.json",
+      "nodes": [
+        "UNETLoader",
+        "LoraLoaderModelOnly",
+        "CLIPLoader",
+        "VAELoader",
+        "LoadImage",
+        "CLIPTextEncode",
+        "WanImageToVideo",
+        "ModelSamplingSD3",
+        "KSamplerAdvanced",
+        "VAEDecode",
+        "CreateVideo",
+        "SaveVideo"
+      ],
+      "models": [
+        { "directory": "diffusion_models", "file": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors" },
+        { "directory": "diffusion_models", "file": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors" },
+        { "directory": "loras", "file": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors" },
+        { "directory": "loras", "file": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors" },
+        { "directory": "text_encoders", "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors" },
+        { "directory": "vae", "file": "wan_2.1_vae.safetensors" }
+      ]
+    },
+    {
+      "id": "music_ace_step",
+      "kind": "music",
+      "path": "music/ace_step.json",
+      "version": 1,
+      "source": "Comfy-Org/example_workflows audio/ace-step/ace_step_1_t2m.json",
+      "nodes": [
+        "CheckpointLoaderSimple",
+        "ModelSamplingSD3",
+        "LatentOperationTonemapReinhard",
+        "LatentApplyOperationCFG",
+        "TextEncodeAceStepAudio",
+        "ConditioningZeroOut",
+        "EmptyAceStepLatentAudio",
+        "KSampler",
+        "VAEDecodeAudio",
+        "SaveAudioMP3"
+      ],
+      "models": [{ "directory": "checkpoints", "file": "ace_step_v1_3.5b.safetensors" }]
+    }
+  ]
+}
