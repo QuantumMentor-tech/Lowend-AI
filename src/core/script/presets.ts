@@ -1,7 +1,7 @@
 // Video type presets and creation modes. Display labels live in the i18n files (keyed by id);
 // `promptHint` is English instruction text sent to an external AI chat, not UI copy.
 
-export type Mode = 'single' | 'season' | 'rhyme';
+export type Mode = 'single' | 'season' | 'rhyme' | 'short_film' | 'micro_drama';
 export type PresetId = 'sleep' | 'story' | 'horror' | 'vertical';
 
 export interface Preset {
@@ -11,7 +11,7 @@ export interface Preset {
   promptHint: string;
 }
 
-export const MODES: Mode[] = ['single', 'season', 'rhyme'];
+export const MODES: Mode[] = ['single', 'season', 'rhyme', 'short_film', 'micro_drama'];
 
 export const PRESETS: Preset[] = [
   {

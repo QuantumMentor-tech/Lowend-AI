@@ -117,6 +117,7 @@ export const IPC_SCHEMAS = {
   [CH.lookAddReferences]: stringOrNull,
   [CH.lookMatchFrame]: optionalJsonObject,
   [CH.lookSaveStyle]: jsonObject,
+  [CH.lookPaintStyle]: idArg,
   [CH.lookRemoveStyle]: idArg,
   [CH.lookChooseLogo]: noArgs,
   [CH.lookPreview]: jsonObject,

@@ -24,9 +24,9 @@ import {
   DEFAULT_WATERMARK,
   LOOK_VIDEO_TYPES,
   MAX_REFERENCE_IMAGES,
-  STYLE_PRESET_IDS,
   WATERMARK_POSITIONS,
 } from '../../shared/look';
+import { STYLE_PRESETS } from './presets';
 
 function num(value: unknown, fallback: number, min: number, max: number): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -138,10 +138,11 @@ export function normalizeLook(raw: unknown): LookSettings {
     };
   }
   const value = raw as Record<string, unknown>;
+  const known = new Set(STYLE_PRESETS.map((entry) => entry.id));
   const preset =
-    value.preset === 'custom'
-      ? 'custom'
-      : pick<StylePresetId | 'custom'>(value.preset, [...STYLE_PRESET_IDS, 'custom'], DEFAULT_LOOK.preset);
+    value.preset === 'custom' || (typeof value.preset === 'string' && known.has(value.preset))
+      ? (value.preset as StylePresetId)
+      : DEFAULT_LOOK.preset;
   return {
     version: 1,
     preset,

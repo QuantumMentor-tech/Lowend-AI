@@ -58,6 +58,7 @@ export const CH = {
   lookAddReferences: 'look:add-references',
   lookMatchFrame: 'look:match-frame',
   lookSaveStyle: 'look:save-style',
+  lookPaintStyle: 'look:paint-style',
   lookRemoveStyle: 'look:remove-style',
   lookChooseLogo: 'look:choose-logo',
   lookPreview: 'look:preview',

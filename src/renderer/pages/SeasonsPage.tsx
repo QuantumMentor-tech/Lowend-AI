@@ -209,6 +209,23 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
     workspace.setView('create');
   };
 
+  const openTool = (script: string, episodeName: string, tool: 'trailer' | 'doodle' | 'hook' | 'rhyme') => {
+    if (tool === 'hook') {
+      workspace.patchForm({ title: episodeName, script });
+      workspace.setView('create');
+      return;
+    }
+    if (tool === 'rhyme') {
+      workspace.patchForm({ title: episodeName, mode: 'rhyme' });
+      workspace.setLyrics(script);
+      workspace.setView('create');
+      return;
+    }
+    const parsed = parseScript(script);
+    workspace.loadScenes(parsed.scenes, episodeName);
+    workspace.setView('build');
+  };
+
   const toggle = (name: string) =>
     setSelected((prev) => (prev.includes(name) ? prev.filter((entry) => entry !== name) : [...prev, name]));
 
@@ -381,6 +398,37 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         {t('season.counts', { cast: entry.castCount, episodes: entry.episodeCount })}
                       </span>
                     </button>
+                    {selectedId === entry.season.id && detail && (
+                      <ul data-testid="season-list-episodes" className="mt-1 space-y-1 pl-3">
+                        {detail.episodes.map((episode) => {
+                          const scenes = parseScript(episode.script).scenes.length;
+                          return (
+                            <li key={episode.id}>
+                              <button
+                                type="button"
+                                onClick={() => openEpisode(episode.script, episode.title)}
+                                className="w-full rounded px-2 py-1 text-left text-[11px] text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                <span className="flex items-center justify-between gap-2">
+                                  <span className="truncate">
+                                    {episode.number}. {episode.title || t('season.episodeTitle')}
+                                  </span>
+                                  <span className="shrink-0 text-emerald-600 dark:text-emerald-300">
+                                    {scenes > 0 ? `${scenes} scenes` : t('season.draft')}
+                                  </span>
+                                </span>
+                                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                                  <span
+                                    className="block h-full bg-emerald-500"
+                                    style={{ width: scenes > 0 ? '100%' : '0%' }}
+                                  />
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -599,6 +647,38 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
                       >
                         {t('season.open')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`season-trailer-${episode.id}`}
+                        onClick={() => openTool(episode.script, episode.title, 'trailer')}
+                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                      >
+                        {t('format.trailer.title')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`season-hook-${episode.id}`}
+                        onClick={() => openTool(episode.script, episode.title, 'hook')}
+                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                      >
+                        {t('hook.check')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`season-rhyme-${episode.id}`}
+                        onClick={() => openTool(episode.script, episode.title, 'rhyme')}
+                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                      >
+                        {t('format.rhyme.title')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`season-doodle-${episode.id}`}
+                        onClick={() => openTool(episode.script, episode.title, 'doodle')}
+                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                      >
+                        {t('format.doodle.title')}
                       </button>
                     </li>
                     );

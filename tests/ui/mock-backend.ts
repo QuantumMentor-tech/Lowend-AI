@@ -599,9 +599,15 @@ export function createBackend(options: BackendOptions = {}): Backend {
       snapshot: vi.fn(async () => ({
         presets: shippedPresets().map((preset) => ({
           id: preset.id,
+          name: preset.name,
+          group: preset.group,
           labelKey: 'look.presets.' + preset.id + '.label',
           ledeKey: 'look.presets.' + preset.id + '.lede',
+          promptSuffix: preset.promptSuffix,
+          negativePrompt: preset.negativePrompt,
+          colourGradeHint: preset.colourGradeHint,
           samples: preset.samplePrompts.length,
+          previewImage: preset.previewImage,
         })),
         styles: [],
         current: settings.look,
@@ -622,6 +628,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
           createdAt: 1,
         },
       })),
+      paintStyle: vi.fn(async () => ({ ok: true, previewImage: 'data:image/png;base64,AA==' })),
       removeStyle: vi.fn(async () => ({ ok: true })),
       chooseLogo: vi.fn(async () => ({ ok: true, path: 'C:/out/look/logo.png' })),
       preview: vi.fn(async () => ({
@@ -792,7 +799,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
           provider: null,
           model: null,
           available: true,
-          note: 'Royalty-free library only â€” no cost.',
+          note: 'Royalty-free library only Ã¢â‚¬â€ no cost.',
         },
         library: { tracks: [], roots: [] },
         chapters: [],

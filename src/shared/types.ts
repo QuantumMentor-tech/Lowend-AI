@@ -190,7 +190,7 @@ export interface SettingsState {
 export interface SecretMeta {
   provider: string;
   configured: boolean;
-  /** Masked hint such as "••••a1b2"; never the key itself. */
+  /** Masked hint such as "â€¢â€¢â€¢â€¢a1b2"; never the key itself. */
   hint: string | null;
   updatedAt: number | null;
 }
@@ -265,7 +265,7 @@ export interface JobEvent {
   step?: JobStepInfo;
   message?: string;
   cached?: boolean;
-  /** 0–1 progress inside the current step (long renders report here). */
+  /** 0â€“1 progress inside the current step (long renders report here). */
   progress?: number;
   at: number;
 }
@@ -373,9 +373,15 @@ export interface LookSnapshot {
   /** Only the presets that passed the ten-sample gate. */
   presets: {
     id: string;
-    labelKey: string;
-    ledeKey: string;
+    name: string;
+    group: string;
+    labelKey?: string;
+    ledeKey?: string;
+    promptSuffix: string;
+    negativePrompt: string;
+    colourGradeHint: string;
     samples: number;
+    previewImage?: string | null;
   }[];
   styles: MyStyle[];
   /** The look currently in settings, resolved for display. */
@@ -390,7 +396,7 @@ export interface LookSnapshot {
 export interface LookApi {
   /** Presets, saved styles and the current look. */
   snapshot(projectId?: string): Promise<LookSnapshot>;
-  /** Save 1–6 reference images for a style (files copied into the output folder). */
+  /** Save 1â€“6 reference images for a style (files copied into the output folder). */
   addReferences(styleId: string | null): Promise<{ ok: boolean; paths?: string[]; error?: string }>;
   /** Choose a reference frame for "match this frame" grading. */
   matchFrame(input?: { styleId?: string | null }): Promise<{
@@ -401,6 +407,7 @@ export interface LookApi {
   }>;
   /** Save or update a named style. */
   saveStyle(input: MyStyleInputShape): Promise<{ ok: boolean; style?: MyStyle; error?: string }>;
+  paintStyle(id: string): Promise<{ ok: boolean; previewImage?: string; error?: string }>;
   removeStyle(id: string): Promise<{ ok: boolean }>;
   /** Choose a logo file for the watermark. */
   chooseLogo(): Promise<{ ok: boolean; path?: string; error?: string }>;

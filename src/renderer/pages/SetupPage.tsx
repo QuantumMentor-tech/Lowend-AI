@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { SettingsState } from '../../shared/types';
 import type { SetupSnapshot } from '../../shared/setup';
+import type { LookSnapshot } from '../../shared/types';
 import type { ModelDoctorResult } from '../../shared/models';
 import { getApi } from '../lib/bridge';
+import { STYLE_GROUPS } from '../../core/look/presets';
 import { t } from '../i18n';
 import { Card, CardTitle, KeyValue, PageHeader } from '../components/Page';
 import Button from '../components/Button';
@@ -37,6 +39,9 @@ export default function SetupPage({
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [doctor, setDoctor] = useState<ModelDoctorResult | null>(null);
+  const [look, setLook] = useState<LookSnapshot | null>(null);
+  const [styleFilter, setStyleFilter] = useState('Anime');
+  const [refreshingStyles, setRefreshingStyles] = useState(false);
   const caps = state?.capabilities;
   const paths = caps?.paths;
 
@@ -50,6 +55,10 @@ export default function SetupPage({
 
   useEffect(() => {
     void refresh();
+    void api.look
+      .snapshot()
+      .then(setLook)
+      .catch(() => undefined);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -70,6 +79,37 @@ export default function SetupPage({
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(null);
+    }
+  };
+
+  const paintStyles = async () => {
+    if (!look) return;
+    setRefreshingStyles(true);
+    setMessage('');
+    let painted = 0;
+    try {
+      for (const preset of look.presets) {
+        setMessage(`Painting ${painted + 1}/${look.presets.length}: ${preset.name}`);
+        const result = await api.look.paintStyle(preset.id);
+        if (result.ok && result.previewImage) {
+          painted += 1;
+          setLook((current) =>
+            current
+              ? {
+                  ...current,
+                  presets: current.presets.map((entry) =>
+                    entry.id === preset.id ? { ...entry, previewImage: result.previewImage } : entry,
+                  ),
+                }
+              : current,
+          );
+        }
+      }
+      setMessage(`Painted ${painted}/${look.presets.length} style previews.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRefreshingStyles(false);
     }
   };
 
@@ -331,6 +371,79 @@ export default function SetupPage({
               >
                 Quarantine and re-download damaged files
               </Button>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div id="setup-styles" className="mt-6">
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle>Style previews</CardTitle>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                36 original styles in seven groups. Paint one example per style with the best available image provider.
+              </p>
+            </div>
+            <Button variant="primary" disabled={refreshingStyles || !look} onClick={() => void paintStyles()}>
+              {refreshingStyles ? 'Painting…' : look?.presets.some((preset) => preset.previewImage) ? 'Paint again' : 'Paint'}
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {STYLE_GROUPS.map((group) => (
+              <button
+                key={group}
+                type="button"
+                data-testid={`style-filter-${group}`}
+                onClick={() => setStyleFilter(group)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] ${
+                  styleFilter === group
+                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200'
+                    : 'border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400'
+                }`}
+              >
+                {group}
+              </button>
+            ))}
+          </div>
+          {styleFilter === 'My styles' ? (
+            look && look.styles.length > 0 ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {look.styles.map((style) => (
+                  <div key={style.id} className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
+                    <p className="text-xs font-semibold">{style.name}</p>
+                    <p className="text-[11px] text-slate-400">{style.description || 'Custom style'}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+                No saved styles yet. Create one in the Look tab.
+              </p>
+            )
+          ) : (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {(look?.presets ?? [])
+                .filter((preset) => preset.group === styleFilter)
+                .map((preset) => (
+                  <div
+                    key={preset.id}
+                    data-testid={`style-preview-${preset.id}`}
+                    className="rounded-lg border border-slate-200 p-2 dark:border-slate-800"
+                  >
+                    <div className="aspect-video overflow-hidden rounded bg-slate-100 dark:bg-slate-800">
+                      {preset.previewImage ? (
+                        <img src={preset.previewImage} alt={preset.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-[11px] text-slate-400">
+                          Not painted
+                        </div>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs font-semibold">{preset.name}</p>
+                    <p className="text-[11px] text-slate-400">{preset.colourGradeHint}</p>
+                  </div>
+                ))}
             </div>
           )}
         </Card>

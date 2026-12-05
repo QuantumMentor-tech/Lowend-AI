@@ -2,7 +2,7 @@
 // the watermark. Shared by the main process, the worker and the renderer; every
 // value here ends up in the rendered MP4 (16:9 and 9:16 alike).
 
-export type StylePresetId = 'cinematic' | 'storybook' | 'noir' | 'pastel' | 'documentary' | 'retro';
+export type StylePresetId = string;
 
 export const STYLE_PRESET_IDS: readonly StylePresetId[] = [
   'cinematic',
@@ -159,7 +159,7 @@ export interface MyStyle {
   description: string;
   /** Extra prompt language applied to every scene prompt. */
   promptSuffix: string;
-  /** 1–6 reference images (absolute paths). */
+  /** 1â€“6 reference images (absolute paths). */
   referenceImages: string[];
   grade: LookGrade;
   effects: LookEffects;

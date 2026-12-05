@@ -181,6 +181,21 @@ export class AiService {
     };
   }
 
+  /** One image for Setup > Style previews, using the best available image provider. */
+  async stylePreview(prompt: string, negative: string): Promise<{ mime: string; bytes: Uint8Array }> {
+    const result = await this.routerInstance.run(
+      {
+        kind: 'image',
+        prompt: `${prompt} Avoid: ${negative}`,
+        aspect: '16:9',
+        count: 1,
+      },
+      { projectId: 'style-previews', action: 'style-preview' },
+    );
+    if (!result.binary) throw new Error('The image provider returned no picture.');
+    return { mime: result.binary.mime, bytes: result.binary.bytes };
+  }
+
   /** Provider keys for the worker (memory only, never written by it). */
   allKeys(providers: readonly string[]): Record<string, string> {
     const keys: Record<string, string> = {};

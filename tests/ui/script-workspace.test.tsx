@@ -52,7 +52,7 @@ async function buildStoryboard(script: string): Promise<HTMLElement[]> {
 }
 
 describe('create page', () => {
-  it('offers the three modes and four video presets', async () => {
+  it('offers the five creation modes and four video presets', async () => {
     await renderCreate();
 
     const mode = screen.getByLabelText('Mode') as HTMLSelectElement;
@@ -60,7 +60,7 @@ describe('create page', () => {
       within(mode)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Single video', 'Season', 'Kids Rhyme']);
+    ).toEqual(['Single video', 'Season', 'Kids Rhyme', 'Short film / movie', 'Micro-drama series']);
 
     const preset = screen.getByLabelText('Video type') as HTMLSelectElement;
     expect(

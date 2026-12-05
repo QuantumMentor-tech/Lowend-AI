@@ -607,6 +607,33 @@ duplicating pipelines in Seasons. Batch stays the overnight queue with its 200-i
 limit. Character reference sheets are generated once in Character Studio and reused through season
 cast profiles.
 
+## D83. Style library is original, gated and painted from the active image provider
+
+**Why:** styles must be usable without borrowing studio/franchise identity. The built-ins are 36
+original definitions in six visual groups plus the user’s My styles group, with neutral names,
+prompt suffixes, negative prompts and colour-grade hints. The existing ten-sample gate runs per style;
+only passing styles are shown. Legacy preset ids remain as compatibility entries.
+
+Preview images are generated on demand from Setup > Style previews, one style at a time through the
+same image-provider router as scenes (local ComfyUI or cloud). Previews are written under the output
+folder, cached in `config/style-previews.json`, and returned as thumbnails in the look snapshot.
+Custom styles keep the existing name/description/prompt/1–6 reference flow.
+
+## D84. Long-form modes plan around existing storyboard/job primitives
+
+**Why:** a feature-length film and a micro-drama season need structure and guardrails before they need
+a second render engine. Both modes are now first-class creation modes. Short film parses screenplay
+headings into Acts > Sequences > Scenes, drafts beat sheets, detects cast cues and previews one
+sequence into the existing storyboard. Micro-drama validates hook/cliffhanger/title/thumbnail, 60–120
+second episodes and 10–60 episode arcs, and gates export on consent and disclosure.
+
+Both share a project style bible, use the existing character/place reference system and per-scene
+source overrides, and show cost ranges/caps. Product rules are built in: copyrighted/real-person
+prompt warnings, explicit voice-cloning consent, AI-content disclosure, and honest expectations for
+stylised motion-from-stills. Sequence-chunked resumable render orchestration and one-click per-episode
+batch export still need to be wired to the existing job/batch engines; the current UI routes to the
+storyboard/build flow.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

@@ -109,9 +109,15 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
     snapshot?.presets ??
     STYLE_PRESETS.map((preset) => ({
       id: preset.id,
+      name: preset.name,
+      group: preset.group,
       labelKey: preset.labelKey,
       ledeKey: preset.ledeKey,
+      promptSuffix: preset.promptSuffix,
+      negativePrompt: preset.negativePrompt,
+      colourGradeHint: preset.colourGradeHint,
       samples: preset.samplePrompts.length,
+      previewImage: preset.previewImage ?? null,
     }));
   const styles = useMemo(() => snapshot?.styles ?? [], [snapshot]);
 
@@ -304,11 +310,18 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                       : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800')
                   }
                 >
+                  {preset.previewImage && (
+                    <img
+                      src={preset.previewImage}
+                      alt={preset.name}
+                      className="mb-2 aspect-video w-full rounded object-cover"
+                    />
+                  )}
                   <span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    {t(preset.labelKey)}
+                    {preset.name}
                   </span>
                   <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
-                    {t(preset.ledeKey)}
+                    {preset.group} · {preset.colourGradeHint}
                   </span>
                   <span className="mt-1 block text-[10px] uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
                     {t('look.samples', { count: preset.samples })}

@@ -25,6 +25,21 @@ describe('Setup Center', () => {
     await waitFor(() => expect(backend.api.setup.detect).toHaveBeenCalled());
   });
 
+  it('paints style previews and filters the style grid', async () => {
+    const backend = installBackend();
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId('nav-setup'));
+    expect(await screen.findByTestId('style-preview-soft_anime_movie')).toBeTruthy();
+    await user.click(screen.getByTestId('style-filter-3D'));
+    expect(await screen.findByTestId('style-preview-clay_figures')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Paint' }));
+    await waitFor(() => expect(backend.api.look.paintStyle).toHaveBeenCalled(), { timeout: 10_000 });
+    expect(await screen.findByText(/Painted \d+\/42 style previews/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Paint again' })).toBeTruthy();
+  });
+
   it('opens the Setup Center from a top-bar status pill', async () => {
     installBackend();
     render(<App />);

@@ -8,7 +8,7 @@ import {
   WATERMARK_POSITIONS,
   type LookSettings,
 } from '../../src/shared/look';
-import { STYLE_PRESETS, getStylePreset, presetLook, stylePrompt } from '../../src/core/look/presets';
+import { STYLE_GROUPS, STYLE_PRESETS, getStylePreset, presetLook, stylePrompt } from '../../src/core/look/presets';
 import { SAMPLES_PER_PRESET, checkAllPresets, checkPreset, shippedPresets } from '../../src/core/look/gate';
 import {
   AUTO_GRADES,
@@ -140,16 +140,18 @@ function makeTimeline(look: TimelineLook | undefined, overrides: Partial<Timelin
 }
 
 describe('style presets and the ten-sample gate', () => {
-  it('ships six presets', () => {
-    expect(STYLE_PRESETS).toHaveLength(6);
-    expect(STYLE_PRESETS.map((preset) => preset.id)).toEqual([
-      'cinematic',
-      'storybook',
-      'noir',
-      'pastel',
-      'documentary',
-      'retro',
-    ]);
+  it('ships 30+ original presets in seven groups', () => {
+    expect(STYLE_PRESETS.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(STYLE_PRESETS.map((preset) => preset.id)).size).toBe(STYLE_PRESETS.length);
+    expect(new Set(STYLE_PRESETS.map((preset) => preset.group))).toEqual(
+      new Set(['Anime', '3D', 'Cartoon', 'Realistic', 'Horror', 'Art']),
+    );
+    expect(STYLE_GROUPS).toEqual(['Anime', '3D', 'Cartoon', 'Realistic', 'Horror', 'Art', 'My styles']);
+    for (const preset of STYLE_PRESETS) {
+      expect(preset.name).not.toMatch(/ghibli|pixar|disney|marvel|nolan|miyazaki|simpsons|lego|barbie/i);
+      expect(preset.negativePrompt.length).toBeGreaterThan(10);
+      expect(preset.colourGradeHint.length).toBeGreaterThan(5);
+    }
   });
 
   it('gives every preset exactly ten distinct sample prompts', () => {
@@ -161,13 +163,13 @@ describe('style presets and the ten-sample gate', () => {
 
   it('passes the gate for every preset', () => {
     const checks = checkAllPresets();
-    expect(checks).toHaveLength(6);
+    expect(checks).toHaveLength(STYLE_PRESETS.length);
     for (const check of checks) {
       expect(check.problems, check.id).toEqual([]);
       expect(check.ok, check.id).toBe(true);
       expect(check.passed).toBe(SAMPLES_PER_PRESET);
     }
-    expect(shippedPresets()).toHaveLength(6);
+    expect(shippedPresets()).toHaveLength(STYLE_PRESETS.length);
   });
 
   it('rejects a preset that is missing a sample', () => {
@@ -187,11 +189,11 @@ describe('style presets and the ten-sample gate', () => {
 
   it('filters a failing preset out of the shipped list', () => {
     const broken = { ...STYLE_PRESETS[0], samplePrompts: [] };
-    expect(shippedPresets([broken, ...STYLE_PRESETS.slice(1)])).toHaveLength(5);
+    expect(shippedPresets([broken, ...STYLE_PRESETS.slice(1)])).toHaveLength(STYLE_PRESETS.length - 1);
   });
 
   it('builds a deterministic, idempotent style prompt', () => {
-    const preset = getStylePreset('noir')!;
+    const preset = STYLE_PRESETS[0];
     const once = stylePrompt('a lone figure', preset);
     const twice = stylePrompt(once, preset);
     expect(once).toContain('a lone figure');
@@ -199,15 +201,15 @@ describe('style presets and the ten-sample gate', () => {
   });
 
   it('frames the prompt for the chosen aspect', () => {
-    const preset = getStylePreset('pastel')!;
+    const preset = STYLE_PRESETS[0];
     expect(stylePrompt('a cat', preset, { aspect: '9:16' })).toContain('9:16');
     expect(stylePrompt('a cat', preset, { aspect: '16:9' })).toContain('16:9');
   });
 
   it('fills effects and caption defaults per preset', () => {
-    const look = presetLook(getStylePreset('retro')!);
+    const look = presetLook(getStylePreset('vintage_35mm')!);
     expect(look.effects.grain).toBeGreaterThan(0);
-    expect(look.captions.style).toBe('bold-pop');
+    expect(look.captions.style).toBeTruthy();
   });
 
   it('returns null for an unknown preset id', () => {

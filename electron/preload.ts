@@ -280,6 +280,12 @@ const api: LowendApi = {
         style?: import('../src/shared/look').MyStyle;
         error?: string;
       }>,
+    paintStyle: (id: string) =>
+      ipcRenderer.invoke(CH.lookPaintStyle, id) as Promise<{
+        ok: boolean;
+        previewImage?: string;
+        error?: string;
+      }>,
     removeStyle: (id: string) => ipcRenderer.invoke(CH.lookRemoveStyle, id) as Promise<{ ok: boolean }>,
     chooseLogo: () => ipcRenderer.invoke(CH.lookChooseLogo) as Promise<{ ok: boolean; path?: string; error?: string }>,
     preview: (input: {

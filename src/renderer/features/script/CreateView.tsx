@@ -18,6 +18,7 @@ import DoctorPanel from './DoctorPanel';
 import AiScriptWriter from '../ai/AiScriptWriter';
 import AiReview from '../ai/AiReview';
 import type { ScriptWorkspace } from './useScriptWorkspace';
+import LongFormPanel from './LongFormPanel';
 
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
@@ -58,6 +59,24 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
   return (
     <div className="grid gap-4">
       <Card>
+        <div className="mb-4 grid gap-2 sm:grid-cols-5" data-testid="mode-cards">
+          {MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              data-testid={`mode-card-${mode}`}
+              aria-pressed={form.mode === mode}
+              onClick={() => patchForm({ mode })}
+              className={`rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                form.mode === mode
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200'
+                  : 'border-slate-200 text-slate-600 hover:border-indigo-300 dark:border-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {t(`mode.${mode}`)}
+            </button>
+          ))}
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('mode.label')}>
             <select className={FIELD} value={form.mode} onChange={(e) => patchForm({ mode: e.target.value as Mode })}>
@@ -141,6 +160,10 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
           })}
         </p>
       </Card>
+
+      {(form.mode === 'short_film' || form.mode === 'micro_drama') && (
+        <LongFormPanel workspace={workspace} />
+      )}
 
       <DoctorPanel diagnostics={diagnostics} onFix={fix} />
 

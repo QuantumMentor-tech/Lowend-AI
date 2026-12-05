@@ -73,6 +73,7 @@ import type { LookSettings, MyStyleInput } from '../src/shared/look';
 import { MAX_REFERENCE_IMAGES } from '../src/shared/look';
 import { MyStyleStore } from '../src/core/look/store';
 import { shippedPresets } from '../src/core/look/gate';
+import { getStylePreset, stylePrompt } from '../src/core/look/presets';
 import { SceneShotStore } from '../src/core/shots/store';
 import { runDirector, directHeuristically } from '../src/core/shots/director';
 import { isShotPresetId, shotPreset } from '../src/core/shots/presets';
@@ -177,6 +178,7 @@ let pathPolicy: PathPolicy;
 let hardwareProfiler: HardwareProfiler;
 let hardwareReport: HardwareReport;
 let comfyManager: ComfyUiManager | null = null;
+let stylePreviews: Record<string, string> = {};
 let readDb: Db | null = null;
 let jobStore: JobStore;
 let sceneAudioStore: SceneAudioStore;
@@ -1331,9 +1333,17 @@ function registerIpc(): void {
     return {
       presets: shippedPresets().map((preset) => ({
         id: preset.id,
+        name: preset.name,
+        group: preset.group,
         labelKey: preset.labelKey,
         ledeKey: preset.ledeKey,
+        promptSuffix: preset.promptSuffix,
+        negativePrompt: preset.negativePrompt,
+        colourGradeHint: preset.colourGradeHint,
         samples: preset.samplePrompts.length,
+        previewImage: stylePreviews[preset.id]
+          ? thumbnailDataUrl(stylePreviews[preset.id], 480)
+          : null,
       })),
       styles,
       current,
@@ -1388,6 +1398,30 @@ function registerIpc(): void {
     const style = styleStore.save(input);
     logger.info('style saved', { id: style.id });
     return { ok: true, style };
+  });
+
+  handleIpc(CH.lookPaintStyle, async (_event, id: string) => {
+    const preset = getStylePreset(String(id));
+    if (!preset) return { ok: false, error: 'Unknown style.' };
+    try {
+      const prompt = stylePrompt('a calm landscape with a single tree', preset, { aspect: '16:9' });
+      const image = await ai.stylePreview(prompt, preset.negativePrompt);
+      const dir = path.join(settings.get().outputDir, 'style-previews');
+      await fsp.mkdir(dir, { recursive: true });
+      const ext = image.mime === 'image/jpeg' ? '.jpg' : image.mime === 'image/webp' ? '.webp' : '.png';
+      const file = path.join(dir, `${preset.id}${ext}`);
+      await fsp.writeFile(file, image.bytes);
+      stylePreviews[preset.id] = file;
+      await fsp.writeFile(
+        path.join(paths.configDir, 'style-previews.json'),
+        JSON.stringify(stylePreviews, null, 2),
+        'utf8',
+      );
+      const preview = thumbnailDataUrl(file, 480);
+      return preview ? { ok: true, previewImage: preview } : { ok: false, error: 'Preview could not be read.' };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
   });
 
   handleIpc(CH.lookRemoveStyle, (_event, id: string) => {
@@ -2303,6 +2337,14 @@ async function bootstrap(): Promise<void> {
   });
   hardwareReport = await hardwareProfiler.detect(paths.dataRoot);
   const envTier = String(process.env.LOWEND_GPU_TIER ?? '');
+  try {
+    const previewFile = path.join(paths.configDir, 'style-previews.json');
+    stylePreviews = existsSync(previewFile)
+      ? (JSON.parse(await fsp.readFile(previewFile, 'utf8')) as Record<string, string>)
+      : {};
+  } catch {
+    stylePreviews = {};
+  }
   const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(envTier)
     ? envTier
     : hardwareReport.tier) as HardwareTier;

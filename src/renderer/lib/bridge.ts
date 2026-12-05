@@ -288,6 +288,7 @@ const fallbackApi: LowendApi = {
     addReferences: async () => ({ ok: false, error: 'Running outside Electron.' }),
     matchFrame: async () => ({ ok: false, error: 'Running outside Electron.' }),
     saveStyle: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    paintStyle: async () => ({ ok: false, error: 'Running outside Electron.' }),
     removeStyle: async () => ({ ok: false }),
     chooseLogo: async () => ({ ok: false, error: 'Running outside Electron.' }),
     preview: async () => ({ ok: false, error: 'Running outside Electron.' }),
