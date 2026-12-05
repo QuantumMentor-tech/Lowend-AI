@@ -634,6 +634,20 @@ stylised motion-from-stills. Sequence-chunked resumable render orchestration and
 batch export still need to be wired to the existing job/batch engines; the current UI routes to the
 storyboard/build flow.
 
+## D85. Timeline editor is a declarative view over the same render timeline
+
+**Why:** the renderer already consumes a declarative timeline with pictures, voice, music, SFX and
+captions. The editor introduces a UI model over that structure (plus clip audio) with snapping,
+zoom, drag/trim, undo/redo, check-and-fix, per-line voice text, link/unlink, media import/replace and
+a playhead preview. Watermark stays in the existing Look pipeline, so videos, Shorts and exports use
+one watermark implementation.
+
+Shorts and dubbing are planning surfaces with hard gates (clip count, multilingual voice and voice
+consent). Optional exports generate SRT, FCPXML 1.9, Premiere xmeml v4 and CMX 3600 EDL from the
+editor timeline; Apple/Adobe documentation endpoints were blocked here, so these use the stable
+published schema versions. Re-record, imported media persistence and language TTS execution remain to
+be wired into the narration/visual stores and provider workers.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

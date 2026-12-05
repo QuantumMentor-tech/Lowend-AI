@@ -12,6 +12,8 @@ import Button from '../../components/Button';
 import { Card, CardTitle, ProgressBar, StatusPill } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import type { ScriptWorkspace } from '../script/useScriptWorkspace';
+import TimelineEditor from './TimelineEditor';
+import ShortsPanel from './ShortsPanel';
 
 const BUILD_JOB_ID = 'render.build';
 const FIELD =
@@ -109,7 +111,9 @@ export default function RenderPanel({ workspace }: { workspace: ScriptWorkspace 
   const previewCount = Math.min(PREVIEW_SCENES, scenes.length);
 
   return (
-    <Card>
+    <div className="space-y-4">
+      <TimelineEditor workspace={workspace} />
+      <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('render.title')}</CardTitle>
@@ -293,6 +297,8 @@ export default function RenderPanel({ workspace }: { workspace: ScriptWorkspace 
           </Button>
         </div>
       )}
-    </Card>
+      </Card>
+      <ShortsPanel projectTitle={workspace.project.title} />
+    </div>
   );
 }

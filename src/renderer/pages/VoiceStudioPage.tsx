@@ -10,6 +10,7 @@ import { suggestVoicesFor } from '../../core/narration/voices';
 import { NARRATION_TEMPLATES } from '../../core/narration/templates';
 import type { ScriptWorkspace } from '../features/script/useScriptWorkspace';
 import type { SettingsController } from '../hooks/useSettings';
+import DubbingPanel from '../features/narration/DubbingPanel';
 import { DEFAULT_NARRATION, DEFAULT_WHISPER } from '../../core/settings/schema';
 import { getApi } from '../lib/bridge';
 import { formatDuration, t } from '../i18n';
@@ -163,7 +164,7 @@ export default function VoiceStudioPage({
   const options = (current: { provider: string; voice: string } | null) => {
     const list = allVoices.map((entry) => ({
       value: voiceValue(entry.provider, entry.voice.id),
-      label: entry.voice.label + ' — ' + entry.provider,
+      label: entry.voice.label + ' â€” ' + entry.provider,
     }));
     const currentValue = current ? voiceValue(current.provider, current.voice) : '';
     if (currentValue && !list.some((option) => option.value === currentValue)) {
@@ -254,7 +255,7 @@ export default function VoiceStudioPage({
             </label>
 
             <label className={LABEL}>
-              {t('voice.speed')}: {narration.storyteller.speed.toFixed(2)}×
+              {t('voice.speed')}: {narration.storyteller.speed.toFixed(2)}Ã—
               <input
                 type="range"
                 data-testid="storyteller-speed"
@@ -357,7 +358,7 @@ export default function VoiceStudioPage({
                                 : 'rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                             }
                           >
-                            {index === 0 ? '★ ' : ''}
+                            {index === 0 ? 'â˜… ' : ''}
                             {suggestion.label}
                           </button>
                         ))}
@@ -478,7 +479,7 @@ export default function VoiceStudioPage({
                   </span>
                   <span className="font-mono tabular-nums">{formatDuration(scene.durationSec)}</span>
                   <span className="flex-1 truncate text-slate-500 dark:text-slate-400">
-                    {scene.segments.length} segments · {scene.voiceMode}
+                    {scene.segments.length} segments Â· {scene.voiceMode}
                   </span>
                   <button
                     type="button"
@@ -495,6 +496,7 @@ export default function VoiceStudioPage({
             </ul>
           )}
         </Card>
+        <DubbingPanel narratorVoice={settings?.narration.storyteller.voice ?? ''} />
       </div>
     </div>
   );
