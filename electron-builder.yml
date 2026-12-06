@@ -23,6 +23,7 @@ win:
     signingHashAlgorithms:
       - sha256
   signAndEditExecutable: true
+  requestedExecutionLevel: asInvoker
   verifyUpdateCodeSignature: true
 nsis:
   oneClick: false

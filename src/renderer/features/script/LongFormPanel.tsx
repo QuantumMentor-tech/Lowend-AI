@@ -68,7 +68,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
   const previewSequence = (sequenceIndex: number) => {
     const sequence = structure.acts.flatMap((act) => act.sequences)[sequenceIndex];
     if (!sequence) return;
-    loadScenes(scenes.slice(sequence.firstScene, sequence.lastScene + 1), `${form.title || 'Preview'} â€” ${sequence.title}`);
+    loadScenes(scenes.slice(sequence.firstScene, sequence.lastScene + 1), `${form.title || 'Preview'} — ${sequence.title}`);
     setView('board');
   };
 
@@ -124,7 +124,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
           </label>
           <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800" data-testid="screenplay-structure">
             <p className="font-medium">
-              {structure.acts.length} acts Â· {structure.acts.reduce((sum, act) => sum + act.sequences.length, 0)} sequences Â· {structure.sceneCount} scenes
+              {structure.acts.length} acts · {structure.acts.reduce((sum, act) => sum + act.sequences.length, 0)} sequences · {structure.sceneCount} scenes
             </p>
             {structure.acts.map((act) => (
               <div key={act.title} className="mt-2">
@@ -132,8 +132,8 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
                 {act.sequences.map((sequence, sequenceIndex) => (
                   <div key={sequence.title} className="mt-1 flex flex-wrap items-center justify-between gap-2 pl-3">
                     <span>
-                      {sequence.title} Â· {sequence.sceneCount} scenes Â· estimate $
-                      {estimateSequenceCost(sequence.sceneCount).low.toFixed(2)}â€“$
+                      {sequence.title} · {sequence.sceneCount} scenes · estimate $
+                      {estimateSequenceCost(sequence.sceneCount).low.toFixed(2)}–$
                       {estimateSequenceCost(sequence.sceneCount).high.toFixed(2)}
                     </span>
                     <Button
@@ -149,7 +149,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
               </div>
             ))}
             <p className="mt-2 text-slate-500 dark:text-slate-400">
-              Total estimate: ${filmEstimate.low.toFixed(2)}â€“${filmEstimate.high.toFixed(2)} Â· cap $
+              Total estimate: ${filmEstimate.low.toFixed(2)}–${filmEstimate.high.toFixed(2)} · cap $
               {state.film.costCapUsd.toFixed(2)}. Chunked sequence builds resume from the last completed sequence.
             </p>
           </div>
@@ -160,7 +160,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
         <Card>
           <CardTitle>Micro-drama series</CardTitle>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Vertical 9:16, 60â€“120 second episodes, dialogue-heavy scenes, big captions and fast cuts.
+            Vertical 9:16, 60–120 second episodes, dialogue-heavy scenes, big captions and fast cuts.
             The hook must land in the first 3 seconds; every episode ends on a cliffhanger.
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -173,11 +173,11 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
               <input className={FIELD} value={state.micro.thumbnail} onChange={(e) => patchMicro({ thumbnail: e.target.value })} />
             </label>
             <label className={LABEL}>
-              Season episodes (10â€“60)
+              Season episodes (10–60)
               <input type="number" min={10} max={60} className={FIELD} value={state.micro.episodeCount} onChange={(e) => patchMicro({ episodeCount: Number(e.target.value) })} />
             </label>
             <label className={LABEL}>
-              Episode seconds (60â€“120)
+              Episode seconds (60–120)
               <input type="number" min={60} max={120} className={FIELD} value={state.micro.episodeSeconds} onChange={(e) => patchMicro({ episodeSeconds: Number(e.target.value) })} />
             </label>
             <label className={LABEL}>
@@ -206,7 +206,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
             </ul>
           )}
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            Estimate for {state.micro.episodeCount} episodes: ${microEstimate.low.toFixed(2)}â€“$
+            Estimate for {state.micro.episodeCount} episodes: ${microEstimate.low.toFixed(2)}–$
             {microEstimate.high.toFixed(2)}. Recurring season cast and places come from Characters;
             per-scene source overrides live in Storyboard &gt; Visuals.
           </p>

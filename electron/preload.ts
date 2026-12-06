@@ -5,6 +5,7 @@ import { BRIDGE_NAME } from '../src/shared/api-name';
 import { CH } from '../src/shared/channels';
 import type { ModelsApi } from '../src/shared/models';
 import type { InstallMode, SetupApi } from '../src/shared/setup';
+import type { LicenseApi, LicenseStatus } from '../src/shared/license';
 import type { DataFolderId, StorageApi } from '../src/shared/paths';
 import type {
   AiResult,
@@ -405,6 +406,11 @@ const api: LowendApi = {
     remove: (itemId: string) => ipcRenderer.invoke(CH.batchRemove, itemId) as Promise<BatchState>,
     clear: () => ipcRenderer.invoke(CH.batchClear) as Promise<BatchState>,
   } satisfies BatchApi,
+  license: {
+    status: () => ipcRenderer.invoke(CH.licenseStatus) as Promise<LicenseStatus>,
+    activate: (key: string) => ipcRenderer.invoke(CH.licenseActivate, key) as Promise<LicenseStatus>,
+    deactivate: () => ipcRenderer.invoke(CH.licenseDeactivate) as Promise<LicenseStatus>,
+  } satisfies LicenseApi,
   setup: {
     snapshot: () => ipcRenderer.invoke(CH.setupSnapshot) as ReturnType<SetupApi['snapshot']>,
     detect: () => ipcRenderer.invoke(CH.setupDetect) as ReturnType<SetupApi['detect']>,

@@ -88,6 +88,7 @@ export const DEFAULT_VIDEO_DEFAULTS: NewVideoDefaults = {
 
 export const DEFAULT_BACKUP: BackupSettings = {
   notifyWhenDone: true,
+  crashReports: false,
 };
 
 export const DEFAULT_COST_GUARD: CostGuardSettings = {
@@ -338,6 +339,10 @@ export function normalizeBackup(raw: unknown): BackupSettings {
     notifyWhenDone: typeof (raw as Record<string, unknown>).notifyWhenDone === 'boolean'
       ? Boolean((raw as Record<string, unknown>).notifyWhenDone)
       : DEFAULT_BACKUP.notifyWhenDone,
+    crashReports:
+      typeof (raw as Record<string, unknown>).crashReports === 'boolean'
+        ? Boolean((raw as Record<string, unknown>).crashReports)
+        : DEFAULT_BACKUP.crashReports,
   };
 }
 

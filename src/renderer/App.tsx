@@ -13,6 +13,7 @@ import BatchPage from './pages/BatchPage';
 import ModelsPage from './pages/ModelsPage';
 import AccountsPage from './pages/AccountsPage';
 import LedgerPage from './pages/LedgerPage';
+import ProPage from './pages/ProPage';
 import FirstRunDialog from './features/storage/FirstRunDialog';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
@@ -32,6 +33,7 @@ const PAGE_LABEL: Record<PageId, string> = {
   models: 'nav.models',
   accounts: 'nav.accounts',
   ledger: 'nav.ledger',
+  pro: 'nav.pro',
   setup: 'nav.setup',
   settings: 'nav.settings',
   'how-to-use': 'nav.howToUse',
@@ -103,6 +105,8 @@ export default function App() {
         return <AccountsPage />;
       case 'ledger':
         return <LedgerPage controller={controller} />;
+      case 'pro':
+        return <ProPage />;
       case 'setup':
         return (
           <SetupPage

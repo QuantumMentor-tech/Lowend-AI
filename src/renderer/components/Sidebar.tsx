@@ -11,6 +11,7 @@ const NAV: { id: PageId; labelKey: string }[] = [
   { id: 'models', labelKey: 'nav.models' },
   { id: 'accounts', labelKey: 'nav.accounts' },
   { id: 'ledger', labelKey: 'nav.ledger' },
+  { id: 'pro', labelKey: 'nav.pro' },
   { id: 'batch', labelKey: 'nav.batch' },
   { id: 'setup', labelKey: 'nav.setup' },
   { id: 'settings', labelKey: 'nav.settings' },

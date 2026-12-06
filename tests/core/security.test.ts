@@ -6,7 +6,7 @@ import { CH } from '../../src/shared/channels';
 import { IPC_SCHEMAS } from '../../electron/ipc-schemas';
 import { PathNotAllowedError, PathPolicy, assertPayloadPaths } from '../../src/core/security/path-policy';
 import { redactSecrets } from '../../src/core/logging/redact';
-import { assertSafeUpdate, isSafeUpdateUrl, isUpgrade } from '../../src/core/security/release-policy';
+import { assertMinimumVersion, assertSafeUpdate, isSafeUpdateUrl, isUpgrade } from '../../src/core/security/release-policy';
 
 const dirs: string[] = [];
 
@@ -90,6 +90,12 @@ describe('release policy', () => {
     expect(isSafeUpdateUrl('http://updates.example.com/v2/app.exe', 'https://updates.example.com')).toBe(false);
     expect(isSafeUpdateUrl('https://evil.example/app.exe', 'https://updates.example.com')).toBe(false);
     expect(isSafeUpdateUrl('https://user:pass@updates.example.com/app.exe', 'https://updates.example.com')).toBe(false);
+  });
+
+  it('enforces the updater minimum-version gate', () => {
+    expect(() => assertMinimumVersion('1.2.3', '1.2.0')).not.toThrow();
+    expect(() => assertMinimumVersion('1.2.0', '1.2.0')).not.toThrow();
+    expect(() => assertMinimumVersion('1.1.9', '1.2.0')).toThrow(/minimum version/i);
   });
 
   it('refuses downgrades and checksum mismatches', () => {

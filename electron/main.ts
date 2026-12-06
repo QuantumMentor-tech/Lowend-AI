@@ -1,7 +1,7 @@
 // Electron main process: window lifecycle, IPC, settings, secret storage and
 // the supervisor for the job worker process. The renderer never touches the
 // database, the filesystem or an API key directly.
-import { app, BrowserWindow, clipboard, dialog, nativeImage, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, crashReporter, dialog, nativeImage, safeStorage, session, shell } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { existsSync, promises as fsp } from 'node:fs';
@@ -43,6 +43,8 @@ import { ProcessSupervisor } from '../src/core/process/supervisor';
 import { createWindowsJobObject, type WindowsJobObject } from '../src/core/process/job-object';
 import { PythonInstaller } from '../src/core/python/installer';
 import { HardwareProfiler } from '../src/core/system/profiler';
+import { cleanupVersionedCache } from '../src/core/paths/versioning';
+import { LicenseService } from '../src/core/license/service';
 import { ComfyUiManager } from '../src/core/comfy/manager';
 import { setComfyManager } from '../src/core/providers/comfy/runtime';
 import type { HardwareReport, InstallMode, SetupSnapshot } from '../src/shared/setup';
@@ -178,6 +180,7 @@ let pathPolicy: PathPolicy;
 let hardwareProfiler: HardwareProfiler;
 let hardwareReport: HardwareReport;
 let comfyManager: ComfyUiManager | null = null;
+let licenseService: LicenseService;
 let stylePreviews: Record<string, string> = {};
 let readDb: Db | null = null;
 let jobStore: JobStore;
@@ -884,6 +887,10 @@ function registerIpc(): void {
     return result;
   });
 
+  handleIpc(CH.licenseStatus, () => licenseService.status());
+  handleIpc(CH.licenseActivate, (_event, key: string) => licenseService.activate(String(key)));
+  handleIpc(CH.licenseDeactivate, () => licenseService.deactivate());
+
   handleIpc(CH.setupSnapshot, () => setupSnapshot());
   handleIpc(CH.setupDetect, async () => {
     hardwareReport = await hardwareProfiler.detect(paths.dataRoot);
@@ -1024,7 +1031,7 @@ function registerIpc(): void {
     const entity = input.entityId ? entityStore.getProfile(input.entityId) : null;
     if (!entity) return { ok: false, error: 'That character or place no longer exists.' };
     if (ai.usableOfferings('image').length === 0) {
-      return { ok: false, error: 'No image provider is configured. Add an image key in Settings â†’ API keys.' };
+      return { ok: false, error: 'No image provider is configured. Add an image key in Settings Ã¢â€ â€™ API keys.' };
     }
     const action = input.action === 'sheet' ? 'sheet' : input.action === 'place-sheet' ? 'place-sheet' : 'portraits';
     const jobId = randomUUID();
@@ -2210,6 +2217,15 @@ async function bootstrap(): Promise<void> {
 
   settings = new SettingsStore(paths.configPath, path.join(videosDir, 'Lowend AI'));
   settings.load();
+  if (settings.get().backup.crashReports) {
+    crashReporter.start({
+      productName: 'Lowend AI Video',
+      companyName: 'Lowend AI',
+      submitURL: '',
+      uploadToServer: false,
+      compress: true,
+    });
+  }
   const loadReport = settings.loadReport();
   if (loadReport.migratedFrom !== null) {
     logger.info('config migrated', { from: loadReport.migratedFrom, to: settings.get().schemaVersion });
@@ -2237,6 +2253,10 @@ async function bootstrap(): Promise<void> {
   visualStore = new VisualStore(readDb);
 
   secrets = new SecretStore(paths.secretsPath, safeStorage);
+  licenseService = new LicenseService({
+    secrets,
+    checkUrl: process.env.LOWEND_LICENSE_CHECK_URL || null,
+  });
 
   comfyManager = new ComfyUiManager({
     folder: () => modelManager.snapshot().comfyUiPath,
@@ -2323,6 +2343,9 @@ async function bootstrap(): Promise<void> {
     log: (message) => logger.info(message),
   });
   if (jobObject) processSupervisor.attachJobObject(jobObject);
+  const removedCache = cleanupVersionedCache(paths.cacheDir, app.getVersion());
+  if (removedCache.length) logger.info(`removed old cache versions: ${removedCache.join(', ')}`);
+
   hardwareProfiler = new HardwareProfiler({
     supervisor: processSupervisor,
     logDir: path.join(paths.logsDir, 'engines'),
@@ -2348,7 +2371,7 @@ async function bootstrap(): Promise<void> {
   const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(envTier)
     ? envTier
     : hardwareReport.tier) as HardwareTier;
-  logger.info(`hardware: ${hardwareReport.class} — ${hardwareReport.message}`);
+  logger.info(`hardware: ${hardwareReport.class} â€” ${hardwareReport.message}`);
   const pythonInstaller = new PythonInstaller({
     rootDir: path.join(paths.enginesDir, 'python'),
     resourcesDir: path.join(app.getAppPath(), 'resources', 'python'),

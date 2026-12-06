@@ -36,6 +36,18 @@ export function isUpgrade(currentVersion: string, nextVersion: string): boolean 
   return false;
 }
 
+export function assertMinimumVersion(currentVersion: string, minimumVersion: string): void {
+  const current = parseVersion(currentVersion);
+  const minimum = parseVersion(minimumVersion);
+  if (!current || !minimum) throw new ReleaseRejectedError('Versions must be semantic versions.');
+  for (let i = 0; i < 3; i += 1) {
+    if (current[i] > minimum[i]) return;
+    if (current[i] < minimum[i]) {
+      throw new ReleaseRejectedError(`This build is older than the required minimum version ${minimumVersion}.`);
+    }
+  }
+}
+
 export function isSafeUpdateUrl(raw: string, pinnedOrigin: string): boolean {
   try {
     const url = new URL(raw);

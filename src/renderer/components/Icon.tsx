@@ -30,6 +30,7 @@ const PATHS: Record<IconName, string> = {
   models: 'M4 7h16v10H4zM8 7v10M16 7v10M2 10h2M2 14h2M20 10h2M20 14h2',
   accounts: 'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21v-1a8 8 0 0 1 16 0v1M17 8h4v4',
   ledger: 'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5',
+  pro: 'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.9z',
   engine: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   check: 'M20 6 9 17l-5-5',
   dot: 'M12 12h.01',

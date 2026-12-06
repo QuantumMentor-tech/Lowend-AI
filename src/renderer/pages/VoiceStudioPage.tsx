@@ -164,7 +164,7 @@ export default function VoiceStudioPage({
   const options = (current: { provider: string; voice: string } | null) => {
     const list = allVoices.map((entry) => ({
       value: voiceValue(entry.provider, entry.voice.id),
-      label: entry.voice.label + ' â€” ' + entry.provider,
+      label: entry.voice.label + ' — ' + entry.provider,
     }));
     const currentValue = current ? voiceValue(current.provider, current.voice) : '';
     if (currentValue && !list.some((option) => option.value === currentValue)) {
@@ -255,7 +255,7 @@ export default function VoiceStudioPage({
             </label>
 
             <label className={LABEL}>
-              {t('voice.speed')}: {narration.storyteller.speed.toFixed(2)}Ã—
+              {t('voice.speed')}: {narration.storyteller.speed.toFixed(2)}×
               <input
                 type="range"
                 data-testid="storyteller-speed"
@@ -479,7 +479,7 @@ export default function VoiceStudioPage({
                   </span>
                   <span className="font-mono tabular-nums">{formatDuration(scene.durationSec)}</span>
                   <span className="flex-1 truncate text-slate-500 dark:text-slate-400">
-                    {scene.segments.length} segments Â· {scene.voiceMode}
+                    {scene.segments.length} segments · {scene.voiceMode}
                   </span>
                   <button
                     type="button"

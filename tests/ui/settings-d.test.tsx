@@ -52,6 +52,13 @@ describe('Settings D', () => {
     expect(screen.getByTestId('settings-save')).toBeDisabled();
   });
 
+  it('lists third-party libraries and catalog models with licences', async () => {
+    await openSettings();
+    expect(await screen.findByText('Third-party licences')).toBeTruthy();
+    expect(screen.getByTestId('licenses-table').textContent).toContain('Electron');
+    expect(screen.getByTestId('licenses-table').textContent).toContain('Caption model');
+  });
+
   it('auto-tunes for the detected GPU and exposes stock/backup controls', async () => {
     await openSettings();
     fireEvent.change(screen.getByTestId('render-resolution-setting'), { target: { value: '2160p' } });

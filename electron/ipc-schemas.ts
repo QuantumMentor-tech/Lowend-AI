@@ -203,6 +203,9 @@ export const IPC_SCHEMAS = {
   [CH.setupCreateReport]: noArgs,
   [CH.modelsDoctor]: noArgs,
   [CH.modelsCheckComfy]: noArgs,
+  [CH.licenseStatus]: noArgs,
+  [CH.licenseActivate]: z.tuple([z.string().min(20).max(20_000)]),
+  [CH.licenseDeactivate]: noArgs,
 } satisfies Record<Channel, z.ZodTypeAny>;
 
 export type IpcSchemas = typeof IPC_SCHEMAS;

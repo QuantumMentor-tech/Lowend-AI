@@ -76,7 +76,7 @@ export const BASE_SETTINGS: AppSettings = {
   },
   audio: { musicVolume: 35, voiceDevice: 'cpu', emotion: 50, pacing: 50, variation: 40, pauseBetweenSentencesSec: 0.2 },
   videoDefaults: { voice: 'en-US-AriaNeural', voiceEffect: 'clean', studioClean: true },
-  backup: { notifyWhenDone: true },
+  backup: { notifyWhenDone: true, crashReports: false },
   costGuard: { autoPauseOverEstimate: false },
 };
 
@@ -799,7 +799,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
           provider: null,
           model: null,
           available: true,
-          note: 'Royalty-free library only Ã¢â‚¬â€ no cost.',
+          note: 'Royalty-free library only ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no cost.',
         },
         library: { tracks: [], roots: [] },
         chapters: [],
@@ -863,6 +863,21 @@ export function createBackend(options: BackendOptions = {}): Backend {
       readUsage: vi.fn(async () => ({ builds: 4, estimatedCostUsd: 1.23, downloads: 2, updatedAt: 1700000000000 })),
       resetUsage: vi.fn(async () => ({ builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 })),
       completeFirstRun: vi.fn(async () => ({ ok: true, dataRoot: 'C:/data' })),
+    },
+    license: {
+      status: vi.fn(async () => ({
+        state: 'free' as const, tier: null, email: null, issued: null, expires: null,
+        machineBound: false, fingerprint: null, message: 'Free features are available.', checkedAt: null,
+      })),
+      activate: vi.fn(async (key: string) => ({
+        state: key.includes('expired') ? 'expired' as const : 'active' as const,
+        tier: 'pro' as const, email: 'user@example.com', issued: '2026-01-01', expires: null,
+        machineBound: false, fingerprint: 'abc', message: 'Licence active.', checkedAt: Date.now(),
+      })),
+      deactivate: vi.fn(async () => ({
+        state: 'free' as const, tier: null, email: null, issued: null, expires: null,
+        machineBound: false, fingerprint: null, message: 'Removed.', checkedAt: null,
+      })),
     },
     setup: {
       snapshot: vi.fn(async () => mockSetupState(settings.installMode)),

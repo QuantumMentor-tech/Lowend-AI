@@ -144,6 +144,9 @@ export const CH = {
   setupCreateReport: 'setup:create-report',
   modelsDoctor: 'models:doctor',
   modelsCheckComfy: 'models:check-comfy',
+  licenseStatus: 'license:status',
+  licenseActivate: 'license:activate',
+  licenseDeactivate: 'license:deactivate',
 } as const;
 
 export type Channel = (typeof CH)[keyof typeof CH];

@@ -7,6 +7,7 @@ export const PAGES = [
   'models',
   'accounts',
   'ledger',
+  'pro',
   'batch',
   'setup',
   'settings',

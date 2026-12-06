@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppSettings, Language, Theme } from '../../shared/types';
 import { LANGUAGES, THEMES } from '../../shared/types';
 import type { HardwareReport } from '../../shared/setup';
@@ -12,6 +12,7 @@ import ApiKeysPanel from '../features/ApiKeysPanel';
 import CostLedgerPanel from '../features/ai/CostLedgerPanel';
 import StoragePanel from '../features/storage/StoragePanel';
 import StockKeysPanel from '../features/StockKeysPanel';
+import LicensesPanel from '../features/LicensesPanel';
 import { defaultSettings, normalizeSettings } from '../../core/settings/schema';
 import { validateSettings } from '../../core/settings/validate';
 import { getApi } from '../lib/bridge';
@@ -102,7 +103,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
     return (
       <div>
         <PageHeader title={t('settings.title')} lede={t('settings.lede')} />
-        <p className="text-sm text-slate-400">Loading settingsâ€¦</p>
+        <p className="text-sm text-slate-400">Loading settings…</p>
       </div>
     );
   }
@@ -199,7 +200,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
       )}
       {errors.length > 0 && (
         <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200">
-          {errors.join(' Â· ')}
+          {errors.join(' · ')}
         </p>
       )}
 
@@ -380,7 +381,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
                 }`}
               >
                 {probe.available
-                  ? `FFmpeg ${probe.version ?? 'found'} Â· encoder ${probe.encoder ?? 'libx264'}`
+                  ? `FFmpeg ${probe.version ?? 'found'} · encoder ${probe.encoder ?? 'libx264'}`
                   : (probe.error ?? 'FFmpeg is not available yet.')}
               </p>
             )}
@@ -479,6 +480,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
             <Button variant="ghost" onClick={() => void api.settings.exportSettings().then((r) => setMessage(r.ok ? `Exported to ${r.path}` : r.error ?? 'Export failed.'))}>Export settings</Button>
             <Button variant="ghost" onClick={() => void api.settings.importSettings().then((r) => { if (r.ok && r.settings) { setDraft(r.settings.settings); setMessage('Settings imported.'); } else if (!r.canceled) setMessage(r.error ?? 'Import failed.'); })}>Import settings</Button>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.notifyWhenDone} onChange={(e) => patch({ backup: { ...draft.backup, notifyWhenDone: e.target.checked } })} />Notify when done</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.crashReports} onChange={(e) => patch({ backup: { ...draft.backup, crashReports: e.target.checked } })} />Keep opt-in local crash reports</label>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Exports never include API keys.</p>
         </Card>
@@ -486,6 +488,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
         <ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} />
         <StoragePanel />
         <CostLedgerPanel />
+        <LicensesPanel />
       </div>
     </div>
   );

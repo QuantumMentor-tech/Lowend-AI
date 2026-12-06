@@ -648,6 +648,33 @@ editor timeline; Apple/Adobe documentation endpoints were blocked here, so these
 published schema versions. Re-record, imported media persistence and language TTS execution remain to
 be wired into the narration/visual stores and provider workers.
 
+## D86. In-app guide, licences, packaging and QA are part of the product
+
+**Why:** users should not need a website to learn the app or check licences. The How-to page is a
+searchable two-pane guide with 19 i18n topics, five-step quick start, comparison table and jump links,
+using the real button names. Settings lists third-party libraries and every catalog model.
+
+Packaging stays per-user and unprivileged (`perMachine:false`, `allowElevation:false`, `asInvoker`),
+with read-only program files and the movable data root. Cache folders named for old versions are
+removed at startup. Releases remain signed/Authenticode-checked with fuses; any updater must use the
+HTTPS pinned-origin/SHA/no-downgrade policy plus `assertMinimumVersion`. Crash reports are opt-in and
+local-only. Defender false-positive submission and later macOS notarization are documented operational
+steps. QA covers CPU-only/GPU profiles and the install/resume/network/disk/dead-link checklists.
+
+## D87. Offline licences use Ed25519 and never ship the private key
+
+**Why:** the app must verify a Pro key with no server while keeping signing material offline. The
+developer CLI generates an Ed25519 keypair outside the repo; only the raw 32-byte public key is
+embedded. A licence is URL-safe Base64 of JSON payload bytes plus a 64-byte signature, verified with
+Node `crypto.verify(null, …)`, then tier/expiry/machine/clock checks. Keys are stored through the
+encrypted SecretStore, not config.json. The Pro page shows friendly Free/Active/Expired/Moved/Invalid
+states and never locks free features.
+
+Offline keys can be copied or the client patched; controls are optional machine binding, an admin
+reissue log, an optional online revocation check with offline grace, and keeping expensive paid work
+server-side. Transfer counts cannot be enforced offline. The admin CLI (`scripts/license-admin.mjs`)
+is excluded from packaging.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

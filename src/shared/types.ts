@@ -93,6 +93,8 @@ export interface NewVideoDefaults {
 
 export interface BackupSettings {
   notifyWhenDone: boolean;
+  /** Opt-in local crash dumps; never uploaded automatically. */
+  crashReports: boolean;
 }
 
 export interface CostGuardSettings {
@@ -190,7 +192,7 @@ export interface SettingsState {
 export interface SecretMeta {
   provider: string;
   configured: boolean;
-  /** Masked hint such as "â€¢â€¢â€¢â€¢a1b2"; never the key itself. */
+  /** Masked hint such as "ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢a1b2"; never the key itself. */
   hint: string | null;
   updatedAt: number | null;
 }
@@ -265,7 +267,7 @@ export interface JobEvent {
   step?: JobStepInfo;
   message?: string;
   cached?: boolean;
-  /** 0â€“1 progress inside the current step (long renders report here). */
+  /** 0ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“1 progress inside the current step (long renders report here). */
   progress?: number;
   at: number;
 }
@@ -396,7 +398,7 @@ export interface LookSnapshot {
 export interface LookApi {
   /** Presets, saved styles and the current look. */
   snapshot(projectId?: string): Promise<LookSnapshot>;
-  /** Save 1â€“6 reference images for a style (files copied into the output folder). */
+  /** Save 1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“6 reference images for a style (files copied into the output folder). */
   addReferences(styleId: string | null): Promise<{ ok: boolean; paths?: string[]; error?: string }>;
   /** Choose a reference frame for "match this frame" grading. */
   matchFrame(input?: { styleId?: string | null }): Promise<{
@@ -465,6 +467,7 @@ export interface LowendApi {
   };
   models: import('./models').ModelsApi;
   setup: import('./setup').SetupApi;
+  license: import('./license').LicenseApi;
   ai: AiApi;
   costs: CostsApi;
   narration: NarrationApi;

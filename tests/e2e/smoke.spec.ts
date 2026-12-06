@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { launchApp } from './helpers';
 
 test.describe('app shell', () => {
-  test('opens the window with the twelve sidebar destinations', async ({ browserName: _browserName }, testInfo) => {
+  test('opens the window with the thirteen sidebar destinations', async ({ browserName: _browserName }, testInfo) => {
     const { app, page } = await launchApp(testInfo.outputPath('userData'));
     try {
       await expect(page).toHaveTitle(/Lowend AI Video/);
@@ -16,6 +16,7 @@ test.describe('app shell', () => {
         'models',
         'accounts',
         'ledger',
+        'pro',
         'batch',
         'setup',
         'settings',
@@ -40,6 +41,7 @@ test.describe('app shell', () => {
         ['models', 'Components and models'],
         ['accounts', 'Cloud accounts'],
         ['ledger', 'Cost ledger'],
+        ['pro', 'Pro'],
         ['how-to-use', 'How to use'],
         ['settings', 'Settings'],
         ['setup', 'Setup'],
