@@ -14,6 +14,7 @@ import ModelsPage from './pages/ModelsPage';
 import AccountsPage from './pages/AccountsPage';
 import LedgerPage from './pages/LedgerPage';
 import ProPage from './pages/ProPage';
+import DevUIKitPage from './pages/DevUIKitPage';
 import FirstRunDialog from './features/storage/FirstRunDialog';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
@@ -51,6 +52,12 @@ export default function App() {
   const { state } = controller;
   const [page, setPage] = useState<PageId>('new-video');
   const [setupFocus, setSetupFocus] = useState<string | null>(null);
+  const [devKit, setDevKit] = useState(() => window.location.hash === '#/dev/ui-kit');
+  useEffect(() => {
+    const onHash = () => setDevKit(window.location.hash === '#/dev/ui-kit');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   const theme = state?.settings.theme ?? 'dark';
   const language = state?.settings.language ?? 'en';
@@ -86,6 +93,8 @@ export default function App() {
     setSetupFocus(focus);
     navigate('setup');
   };
+
+  if (devKit) return <DevUIKitPage />;
 
   const content = () => {
     switch (page) {

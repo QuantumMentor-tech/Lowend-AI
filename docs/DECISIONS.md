@@ -675,6 +675,30 @@ reissue log, an optional online revocation check with offline grace, and keeping
 server-side. Transfer counts cannot be enforced offline. The admin CLI (`scripts/license-admin.mjs`)
 is excluded from packaging.
 
+## D88. New screens use semantic tokens and the typed design-system kit
+
+**Why:** pages had grown with hard-coded slate/indigo utilities and inconsistent primitives. The token
+layer now defines semantic colours, spacing, radius, type, elevation, focus and motion (with reduced
+motion) for both themes. The typed kit provides every common primitive and documents the interaction
+rules: one primary action per card/row, overflow menus for secondary actions, icon+text statuses, 36 px
+targets and visible focus rings. Existing screens are not redesigned in this step; they migrate
+gradually. `#/dev/ui-kit` is hidden from navigation and its dark/light Playwright snapshots gate visual
+regressions.
+
+## D89. Models v2 separates presentation data from technical catalog data
+
+**Why:** the Step 12 download engine needs URLs, filenames and checksums, but none of that belongs in the
+list UI. `model_catalog_v2.json` adds plain descriptions, approximate byte sizes, short licences, badges,
+requirements and a developer-notes field while retaining the engine fields. The screen renders only
+presentation fields; developer notes/URLs/filenames are confined to the closed Details drawer.
+
+Rows use the design system with one primary action and an overflow menu. The action column has a fixed
+168 px track at ≥900 px and stacks under the text below that, identically for every row. Download
+opens a Save-to dialog when no folder is remembered; the persisted queue, download engine and model
+manager are unchanged. Playwright snapshots cover 1280/1024/800 in both themes and assert action-column
+alignment, no developer text in the list, and Download → dock behavior. One-off folder overrides and
+automatic HEAD prefetch are explicitly left for later.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

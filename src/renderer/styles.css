@@ -3,6 +3,104 @@
 /* The app defaults to dark; the .dark class on <html> is toggled by Settings. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --ds-bg: #f8fafc;
+  --ds-surface: #ffffff;
+  --ds-surface-raised: #ffffff;
+  --ds-border: #e2e8f0;
+  --ds-text: #0f172a;
+  --ds-text-muted: #64748b;
+  --ds-primary: #4f46e5;
+  --ds-primary-contrast: #ffffff;
+  --ds-success: #047857;
+  --ds-warning: #b45309;
+  --ds-danger: #dc2626;
+  --ds-info: #0369a1;
+  --ds-focus: #6366f1;
+  --ds-radius-sm: 6px;
+  --ds-radius-md: 8px;
+  --ds-radius-lg: 12px;
+  --ds-radius-xl: 16px;
+  --ds-radius-pill: 999px;
+  --ds-shadow-raised: 0 10px 30px rgb(15 23 42 / 0.12);
+  --ds-shadow-overlay: 0 24px 80px rgb(15 23 42 / 0.24);
+  --ds-motion-fast: 120ms;
+  --ds-motion-base: 200ms;
+  --ds-motion-slow: 320ms;
+}
+
+.dark {
+  --ds-bg: #020617;
+  --ds-surface: #0f172a;
+  --ds-surface-raised: #1e293b;
+  --ds-border: #334155;
+  --ds-text: #f8fafc;
+  --ds-text-muted: #94a3b8;
+  --ds-primary: #6366f1;
+  --ds-primary-contrast: #ffffff;
+  --ds-success: #34d399;
+  --ds-warning: #fbbf24;
+  --ds-danger: #fb7185;
+  --ds-info: #38bdf8;
+  --ds-focus: #818cf8;
+  --ds-shadow-raised: 0 14px 40px rgb(0 0 0 / 0.45);
+  --ds-shadow-overlay: 0 30px 100px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-background: var(--ds-bg);
+  --color-surface: var(--ds-surface);
+  --color-surface-raised: var(--ds-surface-raised);
+  --color-border: var(--ds-border);
+  --color-text: var(--ds-text);
+  --color-text-muted: var(--ds-text-muted);
+  --color-primary: var(--ds-primary);
+  --color-primary-contrast: var(--ds-primary-contrast);
+  --color-success: var(--ds-success);
+  --color-warning: var(--ds-warning);
+  --color-danger: var(--ds-danger);
+  --color-info: var(--ds-info);
+  --color-focus: var(--ds-focus);
+
+  --radius-sm: var(--ds-radius-sm);
+  --radius-md: var(--ds-radius-md);
+  --radius-lg: var(--ds-radius-lg);
+  --radius-xl: var(--ds-radius-xl);
+  --radius-pill: var(--ds-radius-pill);
+
+  --shadow-raised: var(--ds-shadow-raised);
+  --shadow-overlay: var(--ds-shadow-overlay);
+
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-section: 1rem;
+  --text-section--line-height: 1.5rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.5rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+
+  --duration-fast: var(--ds-motion-fast);
+  --duration-base: var(--ds-motion-base);
+  --duration-slow: var(--ds-motion-slow);
+
+  --spacing-gutter: 1rem;
+  --spacing-section: 1.5rem;
+
+  --animate-indeterminate: indeterminate 1.2s ease-in-out infinite;
+  --animate-toast-in: toast-in var(--ds-motion-base) ease-out;
+
+  @keyframes indeterminate {
+    0% { transform: translateX(-100%); }
+    50% { transform: translateX(25%); }
+    100% { transform: translateX(100%); }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
 @layer base {
   html,
   body,
@@ -11,15 +109,27 @@
   }
 
   body {
-    @apply bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+    @apply bg-background text-text antialiased;
   }
 
   ::selection {
-    @apply bg-indigo-500/25;
+    @apply bg-primary/25;
   }
 
   *:focus-visible {
-    @apply outline-2 outline-offset-2 outline-indigo-400;
+    outline: 2px solid var(--ds-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 

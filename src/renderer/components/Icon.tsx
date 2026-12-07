@@ -13,7 +13,15 @@ export type IconName =
   | 'play'
   | 'pause'
   | 'stop'
-  | 'refresh';
+  | 'refresh'
+  | 'more'
+  | 'close'
+  | 'search'
+  | 'warning'
+  | 'info'
+  | 'chevron-down'
+  | 'chevron-right'
+  | 'download';
 
 const PATHS: Record<IconName, string> = {
   'new-video': 'M12 5v14M5 12h14',
@@ -43,6 +51,14 @@ const PATHS: Record<IconName, string> = {
   pause: 'M8 5v14M16 5v14',
   stop: 'M6 6h12v12H6z',
   refresh: 'M21 12a9 9 0 1 1-3-6.7M21 3v6h-6',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  close: 'M6 6l12 12M18 6L6 18',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
+  warning: 'M12 3l10 18H2zM12 9v5M12 17h.01',
+  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7h.01',
+  'chevron-down': 'M6 9l6 6 6-6',
+  'chevron-right': 'M9 6l6 6-6 6',
+  download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
 };
 
 export function Icon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {

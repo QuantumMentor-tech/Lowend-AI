@@ -1,103 +1,85 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ModelsPage from '../../src/renderer/pages/ModelsPage';
-import { installBackend, mockModelsSnapshot } from '../ui/mock-backend';
+import { installBackend, mockModelsSnapshot } from './mock-backend';
 
 afterEach(() => {
   vi.restoreAllMocks();
   delete (window as { lowend?: unknown }).lowend;
 });
 
-describe('model manager page', () => {
-  it('lists models, disables unsupported tiers and shows download progress', async () => {
-    const backend = installBackend();
-    render(<ModelsPage />);
-
-    expect(await screen.findByText('Caption model: Tiny')).toBeTruthy();
-    const gated = screen.getByTestId('model-flux2_klein_4b');
-    expect(gated.textContent).toContain('Requires a GPU');
-    expect(screen.getByRole('combobox', { name: 'Hardware' })).toBeTruthy();
-
-    const user = userEvent.setup();
-    await user.click(screen.getAllByRole('button', { name: 'Download' })[0]);
-    await waitFor(() => expect(backend.api.models.download).toHaveBeenCalledWith('whisper_tiny'));
-  });
-
-  it('accepts a Hugging Face token and starts Ollama', async () => {
-    installBackend();
-    render(<ModelsPage />);
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Hugging Face token'), 'hf_secret123');
-    await user.click(screen.getByRole('button', { name: 'Save token' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Done.'));
-
-    await user.click(screen.getByRole('button', { name: 'Start Ollama server' }));
-    await waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
-  });
-
-  it('shows catalog issues from the snapshot', async () => {
-    const backend = installBackend();
-    const snapshot = mockModelsSnapshot();
-    snapshot.issues = ['catalog: bad item'];
-    backend.api.models.snapshot = async () => snapshot;
-    render(<ModelsPage />);
-    expect(await screen.findByText('catalog: bad item')).toBeTruthy();
-  });
-
-  it('shows installed state with open-folder and remove actions', async () => {
-    const backend = installBackend();
-    const snapshot = mockModelsSnapshot();
-    snapshot.installed = ['whisper_tiny'];
-    backend.api.models.snapshot = async () => snapshot;
-    backend.api.models.openFolder = vi.fn(async () => ({ ok: true }));
-    backend.api.models.remove = vi.fn(async () => ({ ok: true }));
-    render(<ModelsPage />);
-    const user = userEvent.setup();
-    expect((await screen.findByTestId('model-state-whisper_tiny')).textContent).toContain('Installed');
-    await user.click(screen.getAllByRole('button', { name: 'Open folder' })[0]);
-    await waitFor(() => expect(backend.api.models.openFolder).toHaveBeenCalledWith('whisper_tiny'));
-    await user.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
-    await waitFor(() => expect(backend.api.models.remove).toHaveBeenCalledWith('whisper_tiny'));
-  });
-
-  it('shows private Python environments and repairs them', async () => {
-    const backend = installBackend();
-    const snapshot = mockModelsSnapshot();
-    snapshot.catalog.items.push({
-      id: 'chatterbox_voice',
-      name: 'Voice: Chatterbox',
-      group: 'voice',
+function setup() {
+  const backend = installBackend();
+  const snapshot = mockModelsSnapshot();
+  snapshot.catalog.items = [
+    {
+      id: 'whisper_tiny',
+      name: 'Caption model: Tiny',
+      description: 'Fast multilingual caption model for quick drafts.',
+      group: 'captions',
       tier: 'cpu',
-      installType: 'files_plus_python_package',
-      files: [{ filename: 've.safetensors', url: 'https://example.test/ve.safetensors' }],
-      python: {
-        engine: 'chatterbox',
-        label: 'Chatterbox voices',
-        requirements: { cpu: 'chatterbox/requirements-cpu.txt', cu124: 'chatterbox/requirements-cu124.txt' },
-        packages: ['chatterbox-tts==0.1.7'],
-      },
-    });
-    snapshot.python.environments = [
-      {
-        engine: 'chatterbox',
-        label: 'Chatterbox voices',
-        state: 'ready',
-        path: 'C:/data/engines/python/envs/chatterbox',
-        pythonVersion: '3.12.10',
-        torchBackend: 'cpu',
-        packages: ['chatterbox-tts 0.1.7'],
-        log: ['ready'],
-      },
-    ];
-    backend.api.models.snapshot = async () => snapshot;
-    backend.api.models.repairPython = vi.fn(async () => ({ ok: true }));
+      installType: 'files',
+      licenceShort: 'MIT',
+      badge: 'Fastest',
+      badgeTone: 'neutral',
+      sizeBytesApprox: 77_000_000,
+      devNotes: 'SECRET-DEV-NOTE-123',
+      requirements: [],
+      files: [{ filename: 'ggml-tiny.bin', url: 'https://example.test/tiny.bin' }],
+    },
+    {
+      id: 'wan22_5b',
+      name: 'Wan 2.2 5B',
+      description: 'Local image-to-video model for short scene clips.',
+      group: 'video',
+      tier: 'gpu8',
+      installType: 'files',
+      licenceShort: 'Apache-2.0',
+      badge: 'Recommended',
+      badgeTone: 'tier',
+      sizeBytesApprox: 17_200_000_000,
+      devNotes: 'SECRET-DEV-NOTE-456',
+      requirements: [{ label: 'Needs ComfyUI engine', itemId: 'comfyui_portable_nvidia' }],
+      files: [{ filename: 'wan.bin', url: 'https://example.test/wan.bin' }],
+    },
+  ];
+  snapshot.installed = [];
+  snapshot.hardwareTier = 'cpu';
+  snapshot.freeSpaceBytes = 50_000_000_000;
+  snapshot.defaultModelsFolder = 'D:/models';
+  backend.api.models.snapshot = async () => snapshot;
+  return backend;
+}
+
+describe('Models v2 screen', () => {
+  it('shows only presentation fields and keeps developer notes out of the list', async () => {
+    setup();
     render(<ModelsPage />);
-    const user = userEvent.setup();
-    expect(await screen.findByText('Voice: Chatterbox')).toBeTruthy();
-    expect(screen.getByText(/Python environment: ready/)).toBeTruthy();
-    const repair = screen.getAllByRole('button', { name: 'Repair environment' });
-    await user.click(repair[0]);
-    await waitFor(() => expect(backend.api.models.repairPython).toHaveBeenCalledWith('chatterbox'));
+    expect(await screen.findByText('Caption model: Tiny')).toBeTruthy();
+    expect(screen.getByText('Fast multilingual caption model for quick drafts.')).toBeTruthy();
+    expect(screen.getByText('77 MB')).toBeTruthy();
+    expect(screen.getByText('MIT')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('SECRET-DEV-NOTE');
+    expect(screen.queryByText('Check link')).toBeNull();
+    expect(screen.queryByText('Report broken link')).toBeNull();
+  });
+
+  it('opens Save to, queues the item and updates the dock', async () => {
+    const backend = setup();
+    backend.api.models.download = vi.fn(async () => ({ ok: true }));
+    render(<ModelsPage />);
+    fireEvent.click(await screen.findByTestId('model-download-whisper_tiny'));
+    expect(await screen.findByRole('dialog', { name: 'Save to' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start download' }));
+    await waitFor(() => expect(backend.api.models.download).toHaveBeenCalledWith('whisper_tiny'));
+    expect(await screen.findByTestId('models-download-dock')).toBeTruthy();
+  });
+
+  it('opens technical notes only in the details drawer', async () => {
+    setup();
+    render(<ModelsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Caption model: Tiny' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
+    expect(await screen.findByText('Technical notes')).toBeTruthy();
   });
 });

@@ -57,6 +57,13 @@ export interface ModelItem {
   license?: string;
   sizeApprox?: string;
   files: CatalogFile[];
+  description?: string;
+  sizeBytesApprox?: number | null;
+  licenceShort?: string;
+  badge?: string;
+  badgeTone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'tier';
+  devNotes?: string;
+  requirements?: { label: string; itemId?: string | null }[];
   alternates?: string[];
   notes?: string;
   source?: string;
@@ -197,6 +204,8 @@ export interface ModelsSnapshot {
   python: PythonRuntimeStatus;
   installed: string[];
   pythonPending: string[];
+  freeSpaceBytes?: number | null;
+  defaultModelsFolder?: string;
 }
 
 export interface MissingModelFile {
@@ -237,6 +246,7 @@ export interface ModelsApi {
   snapshot(): Promise<ModelsSnapshot>;
   checkUrl(url: string): Promise<HeadResult>;
   chooseFolder(group: ModelGroup | 'all'): Promise<{ canceled: boolean; path?: string }>;
+  setFolder(group: ModelGroup | 'all', path: string): Promise<{ ok: boolean; error?: string }>;
   setOllamaModelsPath(path: string): Promise<{ ok: boolean; error?: string }>;
   startOllama(): Promise<{ ok: boolean; error?: string }>;
   download(id: string): Promise<{ ok: boolean; error?: string }>;
@@ -252,6 +262,7 @@ export interface ModelsApi {
   openFolder(id: string): Promise<{ ok: boolean; error?: string }>;
   remove(id: string): Promise<{ ok: boolean; error?: string }>;
   downloadRecommended(): Promise<{ ok: boolean; queued: string[]; error?: string }>;
+  downloadGroup(group: ModelGroup): Promise<{ ok: boolean; queued: string[]; error?: string }>;
   checkModels(): Promise<ModelCheckResult>;
   doctor(): Promise<ModelDoctorResult>;
   checkComfy(): Promise<{ ok: boolean; missing: string[]; hint?: string }>;

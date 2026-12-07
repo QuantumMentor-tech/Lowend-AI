@@ -744,7 +744,15 @@ function registerIpc(): void {
     return { ok: true };
   });
 
-  handleIpc(CH.modelsSnapshot, () => modelManager.snapshot());
+  handleIpc(CH.modelsSnapshot, async () => {
+    const snapshot = modelManager.snapshot();
+    try {
+      const stat = await fsp.statfs(paths.modelsDir);
+      return { ...snapshot, freeSpaceBytes: Number(stat.bavail) * Number(stat.bsize), defaultModelsFolder: paths.modelsDir };
+    } catch {
+      return { ...snapshot, freeSpaceBytes: null, defaultModelsFolder: paths.modelsDir };
+    }
+  });
   handleIpc(CH.modelsCheckUrl, async (_event, url: string) => modelManager.check(String(url)));
   handleIpc(CH.modelsChooseFolder, async (_event, group: ModelGroup | 'all') => {
     if (!mainWindow) return { canceled: true };
@@ -758,6 +766,12 @@ function registerIpc(): void {
     pathPolicy.addRoot(result.filePaths[0]);
     modelManager.setFolder(group, result.filePaths[0]);
     return { canceled: false, path: result.filePaths[0] };
+  });
+  handleIpc(CH.modelsSetFolder, (_event, group: ModelGroup | 'all', folder: string) => {
+    const safe = pathPolicy.assertAllowed(folder, { label: 'model folder', kind: 'dir', allowMissing: true });
+    pathPolicy.addRoot(safe);
+    modelManager.setFolder(group, safe);
+    return { ok: true };
   });
   handleIpc(CH.modelsSetOllamaPath, (_event, folder: string) => {
     const safe = pathPolicy.assertAllowed(folder, { label: 'Ollama folder', kind: 'dir' });
@@ -801,6 +815,7 @@ function registerIpc(): void {
   });
   handleIpc(CH.modelsRemove, (_event, id: string) => modelManager.remove(String(id)));
   handleIpc(CH.modelsDownloadRecommended, () => modelManager.downloadRecommended());
+  handleIpc(CH.modelsDownloadGroup, (_event, group: ModelGroup) => modelManager.downloadGroup(group));
   handleIpc(CH.modelsCheckModels, () => modelManager.checkModels());
   handleIpc(CH.modelsDoctor, () => modelManager.doctorAll());
   handleIpc(CH.modelsCheckComfy, () =>
@@ -1031,7 +1046,7 @@ function registerIpc(): void {
     const entity = input.entityId ? entityStore.getProfile(input.entityId) : null;
     if (!entity) return { ok: false, error: 'That character or place no longer exists.' };
     if (ai.usableOfferings('image').length === 0) {
-      return { ok: false, error: 'No image provider is configured. Add an image key in Settings Ã¢â€ â€™ API keys.' };
+      return { ok: false, error: 'No image provider is configured. Add an image key in Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ API keys.' };
     }
     const action = input.action === 'sheet' ? 'sheet' : input.action === 'place-sheet' ? 'place-sheet' : 'portraits';
     const jobId = randomUUID();
@@ -2371,7 +2386,7 @@ async function bootstrap(): Promise<void> {
   const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(envTier)
     ? envTier
     : hardwareReport.tier) as HardwareTier;
-  logger.info(`hardware: ${hardwareReport.class} â€” ${hardwareReport.message}`);
+  logger.info(`hardware: ${hardwareReport.class} Ã¢â‚¬â€ ${hardwareReport.message}`);
   const pythonInstaller = new PythonInstaller({
     rootDir: path.join(paths.enginesDir, 'python'),
     resourcesDir: path.join(app.getAppPath(), 'resources', 'python'),
@@ -2391,7 +2406,7 @@ async function bootstrap(): Promise<void> {
   });
   modelManager = new ModelManager({
     db: readDb as NonNullable<typeof readDb>,
-    catalogPath: path.join(app.getAppPath(), 'resources', 'model_catalog.json'),
+    catalogPath: path.join(app.getAppPath(), 'resources', 'model_catalog_v2.json'),
     catalogCachePath: path.join(paths.configDir, 'model_catalog.remote.json'),
     catalogUrl: process.env.LOWEND_MODEL_CATALOG_URL ?? null,
     sevenZipPath: process.platform === 'win32' ? bundledResourcePath('tools', '7zip', '7za.exe') : undefined,

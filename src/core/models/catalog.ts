@@ -154,6 +154,20 @@ function parseItem(raw: unknown, issues: string[], seen: Set<string>): ModelItem
     installType,
     license: str(raw.license),
     sizeApprox: str(raw.sizeApprox),
+    description: str(raw.description),
+    sizeBytesApprox: typeof raw.sizeBytesApprox === 'number' ? raw.sizeBytesApprox : null,
+    licenceShort: str(raw.licenceShort),
+    badge: str(raw.badge),
+    badgeTone: ['neutral', 'success', 'warning', 'danger', 'info', 'tier'].includes(String(raw.badgeTone))
+      ? (raw.badgeTone as ModelItem['badgeTone'])
+      : 'neutral',
+    devNotes: str(raw.devNotes),
+    requirements: Array.isArray(raw.requirements)
+      ? raw.requirements
+          .filter((entry): entry is { label: string; itemId?: string | null } =>
+            Boolean(entry) && typeof entry === 'object' && typeof (entry as { label?: unknown }).label === 'string')
+          .map((entry) => ({ label: entry.label, itemId: entry.itemId ?? null }))
+      : [],
     files,
     alternates: Array.isArray(raw.alternates) ? raw.alternates.filter((a): a is string => typeof a === 'string') : undefined,
     notes: str(raw.notes),

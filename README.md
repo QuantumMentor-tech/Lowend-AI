@@ -22,9 +22,10 @@ Current feature set:
 - [Packaging/signing/release](docs/PACKAGING.md)
 - [QA checklist](docs/QA.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
 - [Third-party licences](docs/LICENSES.md)
 - [Security model](SECURITY.md)
-- [Progress and decisions](docs/PROGRESS.md) · [docs/DECISIONS.md](docs/DECISIONS.md)
+- [Progress and decisions](docs/PROGRESS.md) Â· [docs/DECISIONS.md](docs/DECISIONS.md)
 
 The in-app **How to use** page is the searchable primary guide.
 
@@ -62,7 +63,7 @@ seasons/ library/ assets/ examples/
 models/ engines/ tools/ workflows/ downloads/ cache/ logs/ batches/
 ```
 
-Precedence: portable `portable.flag` → `LOWEND_DATA_DIR` → saved pointer → default. Setup Center shows
+Precedence: portable `portable.flag` â†’ `LOWEND_DATA_DIR` â†’ saved pointer â†’ default. Setup Center shows
 and moves the root. Old `vX.Y.Z` cache folders are cleaned at startup.
 
 ## Quality gates
@@ -88,7 +89,7 @@ and licences are data. Cloud keys live in encrypted `SecretStore`; local engines
   vision, Kokoro CPU TTS, whisper.cpp word timings. Missing engines disable only their feature.
 - **Cloud:** OpenRouter, Google AI, Higgsfield, fal.ai, ElevenLabs (accounts page validates keys),
   plus OpenAI/Anthropic/Replicate/Pixabay/Pexels where configured.
-- **Costs:** low–high estimates include retries; every attempt is recorded in the ledger; optional
+- **Costs:** lowâ€“high estimates include retries; every attempt is recorded in the ledger; optional
   auto-pause clamps batch runs to 120% of the projected plan.
 - **Failover:** provider-order retry/failover skips unconnected or unsupported providers.
 
@@ -118,5 +119,5 @@ and licences are data. Cloud keys live in encrypted `SecretStore`; local engines
 
 ## License
 
-Application code is MIT — see [LICENSE](LICENSE). Libraries, models and services keep their own terms;
-see [docs/LICENSES.md](docs/LICENSES.md) and Settings → Third-party licences.
+Application code is MIT â€” see [LICENSE](LICENSE). Libraries, models and services keep their own terms;
+see [docs/LICENSES.md](docs/LICENSES.md) and Settings â†’ Third-party licences.

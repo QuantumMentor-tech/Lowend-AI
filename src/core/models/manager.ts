@@ -339,6 +339,23 @@ export class ModelManager {
     return { ok: true };
   }
 
+  async downloadGroup(group: ModelGroup): Promise<{ ok: boolean; queued: string[]; error?: string }> {
+    const queued: string[] = [];
+    for (const item of this.catalog.items.filter((entry) => entry.group === group)) {
+      if (this.installedIds().includes(item.id)) continue;
+      const existing = this.queue.get(item.id);
+      if (existing && ['queued', 'downloading', 'paused', 'verifying'].includes(existing.status)) continue;
+      this.queue.enqueue(item.id, this.modelRoot(item));
+      const progress = makeProgress(item.id, item.files);
+      progress.status = 'queued';
+      this.progress.set(item.id, progress);
+      queued.push(item.id);
+    }
+    this.emit();
+    void this.pump();
+    return { ok: true, queued };
+  }
+
   async downloadRecommended(): Promise<{ ok: boolean; queued: string[]; error?: string }> {
     const candidates = this.catalog.items.filter(
       (item) =>

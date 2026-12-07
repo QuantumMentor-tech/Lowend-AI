@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import { CH, type Channel } from '../src/shared/channels';
 
 const noArgs = z.tuple([]);
@@ -168,6 +168,7 @@ export const IPC_SCHEMAS = {
   [CH.modelsSnapshot]: noArgs,
   [CH.modelsCheckUrl]: urlArg,
   [CH.modelsChooseFolder]: z.tuple([modelGroup]),
+  [CH.modelsSetFolder]: z.tuple([modelGroup, z.string().min(1).max(4096)]),
   [CH.modelsSetOllamaPath]: stringArg,
   [CH.modelsSetComfyPath]: stringArg,
   [CH.modelsRepairPython]: idArg,
@@ -182,6 +183,7 @@ export const IPC_SCHEMAS = {
   [CH.modelsOpenFolder]: idArg,
   [CH.modelsRemove]: idArg,
   [CH.modelsDownloadRecommended]: noArgs,
+  [CH.modelsDownloadGroup]: z.tuple([modelGroup]),
   [CH.modelsCheckModels]: noArgs,
   [CH.modelsReportBroken]: z.tuple([idValue, urlValue]),
   [CH.modelsProgress]: noArgs,
@@ -209,4 +211,3 @@ export const IPC_SCHEMAS = {
 } satisfies Record<Channel, z.ZodTypeAny>;
 
 export type IpcSchemas = typeof IPC_SCHEMAS;
-

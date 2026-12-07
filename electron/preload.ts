@@ -3,7 +3,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { BRIDGE_NAME } from '../src/shared/api-name';
 import { CH } from '../src/shared/channels';
-import type { ModelsApi } from '../src/shared/models';
+import type { ModelGroup, ModelsApi } from '../src/shared/models';
 import type { InstallMode, SetupApi } from '../src/shared/setup';
 import type { LicenseApi, LicenseStatus } from '../src/shared/license';
 import type { DataFolderId, StorageApi } from '../src/shared/paths';
@@ -148,6 +148,7 @@ const api: LowendApi = {
     snapshot: () => ipcRenderer.invoke(CH.modelsSnapshot) as ReturnType<ModelsApi['snapshot']>,
     checkUrl: (url: string) => ipcRenderer.invoke(CH.modelsCheckUrl, url) as ReturnType<ModelsApi['checkUrl']>,
     chooseFolder: (group) => ipcRenderer.invoke(CH.modelsChooseFolder, group) as ReturnType<ModelsApi['chooseFolder']>,
+    setFolder: (group, path) => ipcRenderer.invoke(CH.modelsSetFolder, group, path) as ReturnType<ModelsApi['setFolder']>,
     setOllamaModelsPath: (folder) =>
       ipcRenderer.invoke(CH.modelsSetOllamaPath, folder) as ReturnType<ModelsApi['setOllamaModelsPath']>,
     setComfyUiPath: (folder) => ipcRenderer.invoke(CH.modelsSetComfyPath, folder) as ReturnType<ModelsApi['setComfyUiPath']>,
@@ -166,6 +167,8 @@ const api: LowendApi = {
     remove: (id: string) => ipcRenderer.invoke(CH.modelsRemove, id) as ReturnType<ModelsApi['remove']>,
     downloadRecommended: () =>
       ipcRenderer.invoke(CH.modelsDownloadRecommended) as ReturnType<ModelsApi['downloadRecommended']>,
+    downloadGroup: (group: ModelGroup) =>
+      ipcRenderer.invoke(CH.modelsDownloadGroup, group) as ReturnType<ModelsApi['downloadGroup']>,
     checkModels: () => ipcRenderer.invoke(CH.modelsCheckModels) as ReturnType<ModelsApi['checkModels']>,
     doctor: () => ipcRenderer.invoke(CH.modelsDoctor) as ReturnType<ModelsApi['doctor']>,
     checkComfy: () => ipcRenderer.invoke(CH.modelsCheckComfy) as ReturnType<ModelsApi['checkComfy']>,
