@@ -182,6 +182,8 @@ export function buildTimeline(input: BuildTimelineInput): Timeline {
           ? Math.min(round(bed.durationSec), durationSec - start)
           : durationSec - start;
       const clip = Math.max(0.2, length);
+      // A fade can never be longer than half the clip, or the two fades overlap.
+      const fadeCap = clip / 2;
       return {
         sceneIdx: null,
         path: bed.path,
@@ -189,8 +191,8 @@ export function buildTimeline(input: BuildTimelineInput): Timeline {
         durationSec: clip,
         gainDb: bed.gainDb,
         loop: bed.loop !== false,
-        fadeInSec: Math.max(0, Math.min(round(bed.fadeInSec ?? 0), clip)),
-        fadeOutSec: Math.max(0, Math.min(round(bed.fadeOutSec ?? 0), clip)),
+        fadeInSec: Math.max(0, Math.min(round(bed.fadeInSec ?? 0), fadeCap)),
+        fadeOutSec: Math.max(0, Math.min(round(bed.fadeOutSec ?? 0), fadeCap)),
       };
     })
     .filter((clip) => clip.startSec < durationSec);
@@ -231,6 +233,7 @@ export function buildTimeline(input: BuildTimelineInput): Timeline {
       burnCaptions: input.burnCaptions,
     },
     ...(input.look ? { look: input.look } : {}),
+    ...(input.mix ? { mix: input.mix } : {}),
     tracks: { pictures, voice, music, sfx, captions },
   };
 }

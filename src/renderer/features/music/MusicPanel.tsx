@@ -31,11 +31,8 @@ export interface MusicPanelProps {
   locked: boolean;
 }
 
-function fileUrl(path: string): string {
-  return /^[a-z]+:\/\//i.test(path) ? path : `file:///${path.replace(/\\/g, '/')}`;
-}
-
 function toInput(scenes: Scene[]) {
+
   return scenes.map((scene) => ({
     idx: scene.idx,
     chapter: scene.chapter,
@@ -97,15 +94,18 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     setMessage(null);
     const merged = {
       ...view.plan,
+      settings: { ...view.plan.settings, ...settings },
       chapters: view.plan.chapters.map((chapter, index) => ({ ...chapter, ...chapterEdits[index] })),
       sfx: view.plan.sfx.map((placement, index) => ({ ...placement, ...sfxEdits[index] })),
     };
     const result = await api.music.save(merged);
     setBusy(null);
+    if (result.ok) setView((prev) => (prev ? { ...prev, plan: merged } : prev));
     setMessage(
       result.ok ? { tone: 'ok', text: t('music.saved') } : { tone: 'error', text: result.error ?? t('music.failed') },
     );
   };
+
 
   const clear = async () => {
     setBusy('clear');
@@ -128,30 +128,56 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     setBusy(null);
   };
 
-  const preview = (index: number) => {
+  const preview = async (index: number) => {
     const chapter = view?.plan.chapters[index];
     const track = musicTracks.find((entry) => entry.id === chapter?.trackId);
     if (!track?.path) {
-      setMessage({ tone: 'error', text: 'Choose a track on disk before previewing.' });
+      setMessage({ tone: 'error', text: t('music.previewNoTrack') });
       return;
     }
     previewRef.current?.pause();
-    const audio = new Audio(fileUrl(track.path));
-    previewRef.current = audio;
-    setPreviewing(true);
-    void audio.play().catch(() => undefined);
-    setTimeout(() => {
-      audio.pause();
-      setPreviewing(false);
-    }, 30_000);
+    previewRef.current = null;
+    setBusy('preview');
+    setMessage(null);
+    try {
+      const mix = await api.music.previewMix({ projectId, seconds: 30 });
+      if (!mix.ok || !mix.audioDataUrl) {
+        setMessage({ tone: 'error', text: mix.error ?? t('music.previewFailed') });
+        return;
+      }
+      const audio = new Audio(mix.audioDataUrl);
+      previewRef.current = audio;
+      setPreviewing(true);
+      audio.addEventListener('ended', () => setPreviewing(false), { once: true });
+      audio.addEventListener('error', () => setPreviewing(false), { once: true });
+      void audio.play().catch(() => setPreviewing(false));
+      setMessage({ tone: 'ok', text: t('music.previewPlaying', { seconds: Math.round(mix.durationSec) }) });
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('music.previewFailed') });
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const importFile = (file: File | undefined) => {
+  const importFile = async (file: File | undefined) => {
     if (!file) return;
-    setMessage({
-      tone: 'ok',
-      text: `${file.name} selected. Licence note: ${licenceNote || 'add a licence note before publishing.'}`,
-    });
+    setBusy('import');
+    setMessage(null);
+    try {
+      const result = await api.music.importFile({ projectId, kind: 'music', licenceNote });
+      if (!result.ok) {
+        setMessage({ tone: 'error', text: result.error ?? t('music.importFailed') });
+        return;
+      }
+      const library = await api.music.library();
+      setView((prev) => (prev ? { ...prev, library } : prev));
+      setMessage({ tone: 'ok', text: t('music.imported', { title: result.title ?? file.name }) });
+    } catch (err) {
+      setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('music.importFailed') });
+    } finally {
+      setBusy(null);
+      if (fileInput.current) fileInput.current.value = '';
+    }
   };
 
   const exportAttribution = () => {
@@ -202,7 +228,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
             >
               {view.estimate.available && view.estimate.amount > 0
                 ? view.estimate.high && view.estimate.high > view.estimate.amount
-                  ? `â‰ˆ ${(view.estimate.low ?? view.estimate.amount).toFixed(3)}â€“${view.estimate.high.toFixed(3)}`
+                  ? `≈ ${(view.estimate.low ?? view.estimate.amount).toFixed(3)}–${view.estimate.high.toFixed(3)}`
                   : t('music.estimate', { amount: view.estimate.amount.toFixed(3) })
                 : t('music.estimateFree')}
             </span>
@@ -314,9 +340,17 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
           </Button>
           <Button data-testid="music-auto-pick" disabled={busy !== null} onClick={() => void autoPick()}>{t('music.autoPick')}</Button>
           <Button data-testid="music-generate" disabled={busy !== null || (settings.source !== 'cloud' && settings.source !== 'local_ai')} onClick={() => void plan()}>{t('music.generate')}</Button>
-          <input ref={fileInput} type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" className="hidden" onChange={(e) => importFile(e.target.files?.[0])} />
-          <Button variant="ghost" onClick={() => fileInput.current?.click()}>{t('music.import')}</Button>
-          <Button variant="ghost" data-testid="music-preview30" disabled={!view} onClick={() => preview(0)}>{previewing ? 'Playing preview…' : t('music.preview30')}</Button>
+          <input ref={fileInput} type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" className="hidden" onChange={(e) => void importFile(e.target.files?.[0])} />
+          <Button variant="ghost" disabled={busy !== null} onClick={() => fileInput.current?.click()}>{t('music.import')}</Button>
+          <Button
+            variant="ghost"
+            data-testid="music-preview30"
+            disabled={!view || busy !== null}
+            onClick={() => void preview(0)}
+          >
+            {busy === 'preview' ? t('music.previewRendering') : previewing ? t('music.previewPlayingShort') : t('music.preview30')}
+          </Button>
+
           <Button
             variant="primary"
             data-testid="music-save"
@@ -421,7 +455,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
                   <select className={FIELD} value={chapterEdits[index]?.source ?? chapter.source ?? (settings.source === 'my_files' ? 'my_files' : settings.source)} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], source: e.target.value as MusicChapterPlan['source'] } }))}>
                     {(['my_files', 'library', 'local_ai', 'cloud'] as const).map((source) => <option key={source} value={source}>{t(`music.source.${source}`)}</option>)}
                   </select>
-                  <Button variant="ghost" className="px-2 py-1 text-[11px]" data-testid={`music-preview-${index}`} onClick={() => preview(index)}>{t('music.preview30')}</Button>
+                  <Button variant="ghost" className="px-2 py-1 text-[11px]" data-testid={`music-preview-${index}`} disabled={busy !== null} onClick={() => void preview(index)}>{t('music.preview30')}</Button>
                   <label className={LABEL}>{t('music.gain')}<input type="number" min={-40} max={0} className={FIELD + ' w-16'} value={chapterEdits[index]?.volumeDb ?? chapter.volumeDb ?? settings.gainDb} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], volumeDb: Number(e.target.value) } }))} /></label>
                   <label className={LABEL}>{t('music.fadeIn')}<input type="number" min={0} max={5} step={0.1} className={FIELD + ' w-14'} value={chapterEdits[index]?.fadeInSec ?? chapter.fadeInSec ?? settings.fadeSec} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], fadeInSec: Number(e.target.value) } }))} /></label>
                   <label className={LABEL}>{t('music.fadeOut')}<input type="number" min={0} max={5} step={0.1} className={FIELD + ' w-14'} value={chapterEdits[index]?.fadeOutSec ?? chapter.fadeOutSec ?? settings.fadeOutSec ?? settings.fadeSec} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], fadeOutSec: Number(e.target.value) } }))} /></label>
@@ -493,7 +527,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
               </div>
             ) : (
               <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-                {t('music.chapters')}: {musicTracks.length} Â· {formatDuration(totalSec)}
+                {t('music.chapters')}: {musicTracks.length} · {formatDuration(totalSec)}
               </p>
             )}
           </div>

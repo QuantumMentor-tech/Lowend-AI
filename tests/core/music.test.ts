@@ -352,19 +352,47 @@ describe('timed cues', () => {
 
   it('produces scene-anchored bed cues for the timeline builder', () => {
     const result = planToBedCues(plan(), resolve);
-    expect(result.beds).toEqual([{ sceneIdx: 0, path: '/m1.mp3', gainDb: DEFAULT_MUSIC_SETTINGS.gainDb }]);
+    expect(result.beds).toEqual([
+      {
+        sceneIdx: 0,
+        path: '/m1.mp3',
+        gainDb: DEFAULT_MUSIC_SETTINGS.gainDb,
+        fadeInSec: DEFAULT_MUSIC_SETTINGS.fadeSec,
+        fadeOutSec: DEFAULT_MUSIC_SETTINGS.fadeOutSec,
+        loop: true,
+      },
+    ]);
     expect(result.sfx[0]).toMatchObject({ sceneIdx: 0, path: '/s1.mp3', durationSec: 2 });
+    expect(result.mix).toEqual({ duckUnderVoice: true, duckStrength: 50, loudnessTargetLufs: -14 });
     expect(result.warnings).toEqual([]);
   });
 
   it('skips disabled music and unresolved tracks in bed cues', () => {
     const p = plan({ musicEnabled: false, sfxEnabled: false });
-    expect(planToBedCues(p, resolve)).toEqual({ beds: [], sfx: [], warnings: [] });
+    const empty = planToBedCues(p, resolve);
+    expect(empty.beds).toEqual([]);
+    expect(empty.sfx).toEqual([]);
+    expect(empty.warnings).toEqual([]);
     const p2 = plan();
     p2.chapters[0].trackId = 'gone';
     p2.sfx[0].trackId = 'gone';
     const result = planToBedCues(p2, resolve);
     expect(result.warnings).toHaveLength(2);
+  });
+
+  it('carries per-chapter gain, fades, loop mode and disabled effects', () => {
+    const p = plan();
+    p.chapters[0] = {
+      ...p.chapters[0],
+      volumeDb: -30,
+      fadeInSec: 0.5,
+      fadeOutSec: 2,
+      loopMode: 'trim',
+    };
+    p.sfx[0] = { ...p.sfx[0], enabled: false };
+    const result = planToBedCues(p, resolve);
+    expect(result.beds[0]).toMatchObject({ gainDb: -30, fadeInSec: 0.5, fadeOutSec: 2, loop: false });
+    expect(result.sfx).toEqual([]);
   });
 });
 

@@ -103,19 +103,33 @@ export function placeMusic(
   scenes: { idx: number; durationSec: number }[],
   durationSec: number,
 ): {
-  music: { path: string; gainDb: number; startSec: number; durationSec: number }[];
-  sfx: { path: string; startSec: number; durationSec: number; gainDb: number }[];
+  music: {
+    path: string;
+    gainDb: number;
+    startSec: number;
+    durationSec: number;
+    fadeInSec: number;
+    fadeOutSec: number;
+    loop: boolean;
+  }[];
+  sfx: { path: string; startSec: number; durationSec: number; gainDb: number; fadeOutSec: number }[];
 } {
   const starts = new Map<number, number>();
-  const lengths = new Map<number, number>();
   let cursor = 0;
   for (const scene of scenes) {
     starts.set(scene.idx, cursor);
-    lengths.set(scene.idx, scene.durationSec);
     cursor += Math.max(0.6, scene.durationSec);
   }
 
-  const beds: { path: string; gainDb: number; startSec: number; durationSec: number }[] = [];
+  const beds: {
+    path: string;
+    gainDb: number;
+    startSec: number;
+    durationSec: number;
+    fadeInSec: number;
+    fadeOutSec: number;
+    loop: boolean;
+  }[] = [];
   const orderedBeds = [...cues.beds]
     .filter((bed) => Boolean(bed.path))
     .sort((a, b) => (a.sceneIdx ?? 0) - (b.sceneIdx ?? 0));
@@ -132,15 +146,20 @@ export function placeMusic(
       }
     }
     const span = Math.max(0.2, Math.min(end, durationSec) - start);
+    // A fade can never be longer than half the bed, or the two fades overlap.
+    const fadeCap = span / 2;
     beds.push({
       path: bed.path,
       gainDb: bed.gainDb,
       startSec: Math.round(start * 1000) / 1000,
       durationSec: Math.round(span * 1000) / 1000,
+      fadeInSec: Math.round(Math.max(0, Math.min(bed.fadeInSec ?? 0, fadeCap)) * 1000) / 1000,
+      fadeOutSec: Math.round(Math.max(0, Math.min(bed.fadeOutSec ?? 0, fadeCap)) * 1000) / 1000,
+      loop: bed.loop !== false,
     });
   }
 
-  const sfx: { path: string; startSec: number; durationSec: number; gainDb: number }[] = [];
+  const sfx: { path: string; startSec: number; durationSec: number; gainDb: number; fadeOutSec: number }[] = [];
   for (const cue of cues.sfx) {
     if (!cue.path) continue;
     const start = starts.get(cue.sceneIdx);
@@ -148,11 +167,13 @@ export function placeMusic(
     const offset = Math.max(0, cue.offsetSec ?? 0);
     const at = start + offset;
     if (at >= durationSec) continue;
+    const length = Math.max(0.05, Math.min(cue.durationSec, durationSec - at));
     sfx.push({
       path: cue.path,
       startSec: Math.round(at * 1000) / 1000,
-      durationSec: Math.round(Math.max(0.05, Math.min(cue.durationSec, durationSec - at)) * 1000) / 1000,
+      durationSec: Math.round(length * 1000) / 1000,
       gainDb: cue.gainDb,
+      fadeOutSec: Math.round(Math.max(0, Math.min(cue.fadeOutSec ?? 0.15, length)) * 1000) / 1000,
     });
   }
 
@@ -172,7 +193,8 @@ export function buildProjectTimeline(deps: BuildTimelineDeps, options: TimelineO
     .filter((clip): clip is { sceneIdx: number; path: string; durationSec: number } => clip !== null);
 
   const durationSec = scenes.reduce((sum, scene) => sum + Math.max(0.6, scene.durationSec), 0);
-  const placed = deps.music ? placeMusic(deps.music(options.projectId), scenes, durationSec) : { music: [], sfx: [] };
+  const cuePlan = deps.music ? deps.music(options.projectId) : null;
+  const placed = cuePlan ? placeMusic(cuePlan, scenes, durationSec) : { music: [], sfx: [] };
   // The karaoke plan (a rhyme) supplies its own word timings; otherwise the
   // measured whisper words are used.
   const words = deps.words?.(options.projectId) ?? deps.sceneAudio.getCaptionWords(options.projectId);
@@ -193,6 +215,7 @@ export function buildProjectTimeline(deps: BuildTimelineDeps, options: TimelineO
     sfx: placed.sfx,
     words,
     look: options.look !== undefined ? options.look : (deps.look?.(options.projectId) ?? null),
+    mix: cuePlan?.mix ?? null,
     limit: options.limit,
   });
 }

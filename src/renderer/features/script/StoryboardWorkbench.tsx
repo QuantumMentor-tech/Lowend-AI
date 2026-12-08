@@ -207,7 +207,7 @@ export default function StoryboardWorkbench({
               options={PACINGS.map((pacing) => ({ value: pacing, label: pacing[0].toUpperCase() + pacing.slice(1) }))}
             />
             <Badge icon="dot">{pictureCountFor(scenes.length, settings.pacing)} pictures</Badge>
-            <Badge tone="tier" icon="info">{estimate ? `${formatUsd(estimate.low ?? estimate.amount)}â€“${formatUsd(estimate.high ?? estimate.amount)}` : 'costâ€¦'}</Badge>
+            <Badge tone="tier" icon="info">{estimate ? `${formatUsd(estimate.low ?? estimate.amount)}–${formatUsd(estimate.high ?? estimate.amount)}` : 'cost…'}</Badge>
             <span className="text-caption text-text-muted">{formatTime(total)}</span>
             <span className="flex-1" />
             <Button variant="secondary" size="sm" onClick={() => void run('director', async () => api.shots.direct({ projectId: workspace.projectId, scenes: inputs, style: settings.mood }))} icon={<Icon name="shots" />}>Auto Director</Button>
@@ -290,7 +290,7 @@ export default function StoryboardWorkbench({
         </div>
 
         <Card className="p-3">
-          <div className="flex items-center justify-between"><p className="text-caption text-text-muted">Filmstrip Â· {formatTime(total)}</p><Button variant="ghost" size="sm" onClick={() => setPlaying((v) => !v)} icon={<Icon name={playing ? 'pause' : 'play'} />}>{playing ? 'Pause' : 'Play'}</Button></div>
+          <div className="flex items-center justify-between"><p className="text-caption text-text-muted">Filmstrip · {formatTime(total)}</p><Button variant="ghost" size="sm" onClick={() => setPlaying((v) => !v)} icon={<Icon name={playing ? 'pause' : 'play'} />}>{playing ? 'Pause' : 'Play'}</Button></div>
           <div className="relative mt-2 flex h-14 overflow-hidden rounded-md">
             {scenes.map((scene) => (
               <button key={scene.idx} type="button" onClick={() => select(scene.idx)} className={`relative min-w-6 border-r border-surface ${scene.idx === selectedIdx ? 'bg-primary/30' : 'bg-surface-raised'}`} style={{ width: `${(scene.estDurationSec / Math.max(1, total)) * 100}%` }} title={`Scene ${scene.idx + 1}`} />
@@ -312,7 +312,7 @@ export default function StoryboardWorkbench({
                 {selected.placeId && <Badge icon="place">{project.places.find((p) => p.id === selected.placeId)?.name ?? selected.placeId}</Badge>}
               </div>
               <div className="mt-2 grid gap-1">
-                <select className={FIELD} value="" onChange={(e) => e.target.value && updateSelected({ characterIds: [...selected.characterIds, e.target.value] })}><option value="">Add characterâ€¦</option>{project.cast.filter((c) => !selected.characterIds.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                <select className={FIELD} value="" onChange={(e) => e.target.value && updateSelected({ characterIds: [...selected.characterIds, e.target.value] })}><option value="">Add character…</option>{project.cast.filter((c) => !selected.characterIds.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
                 <select className={FIELD} value={selected.placeId ?? ''} onChange={(e) => updateSelected({ placeId: e.target.value || null })}><option value="">No place</option>{project.places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
               </div>
             </Card>
@@ -325,7 +325,7 @@ export default function StoryboardWorkbench({
             <Card className="p-3">
               <h3 className="text-section">Source</h3>
               <SegmentedControl label="This scene source" value={variantSource[selected.idx] ?? settings.source} onChange={(value) => setVariantSource((current) => ({ ...current, [selected.idx]: value as VisualSource }))} options={SOURCES.map((source) => ({ value: source, label: source }))} />
-              <p className="mt-1 text-caption text-text-muted">{snapshot?.estimate.provider ?? 'No provider'} Â· {snapshot?.estimate.model ?? 'â€”'} Â· {formatUsd(snapshot?.estimate.amount ?? 0)}</p>
+              <p className="mt-1 text-caption text-text-muted">{snapshot?.estimate.provider ?? 'No provider'} · {snapshot?.estimate.model ?? '—'} · {formatUsd(snapshot?.estimate.amount ?? 0)}</p>
               <div className="mt-2 flex flex-wrap gap-1">
                 {(['Generate image', 'Generate clip', 'Regenerate', 'Copy prompt', 'Split', 'Merge', 'Delete', 'Lock'] as const).map((label) => (
                   <Button key={label} variant={label === 'Delete' ? 'danger' : 'secondary'} size="sm" onClick={() => void actionFor(label)}>{label}</Button>

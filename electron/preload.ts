@@ -78,7 +78,16 @@ import type {
   TrailerPlan,
 } from '../src/shared/formats';
 import type { HookAnalysis, HookDetectInput } from '../src/shared/hooks';
-import type { MusicApi, MusicLibraryView, MusicPlan, MusicPlanInput, MusicPlanView } from '../src/shared/music';
+import type {
+  MusicApi,
+  MusicImportResult,
+  MusicLibraryView,
+  MusicMixPreview,
+  MusicPlan,
+  MusicPlanInput,
+  MusicPlanView,
+} from '../src/shared/music';
+
 import type { BatchApi, BatchImportResult, BatchPlan, BatchRunSettings, BatchState } from '../src/shared/batch';
 
 const api: LowendApi = {
@@ -394,7 +403,12 @@ const api: LowendApi = {
     save: (plan: MusicPlan) => ipcRenderer.invoke(CH.musicSave, plan) as Promise<{ ok: boolean; error?: string }>,
     clear: (projectId: string) => ipcRenderer.invoke(CH.musicClear, projectId) as Promise<{ ok: boolean }>,
     library: () => ipcRenderer.invoke(CH.musicLibrary) as Promise<MusicLibraryView>,
+    importFile: (input: { projectId: string; kind?: 'music' | 'sfx'; licenceNote?: string }) =>
+      ipcRenderer.invoke(CH.musicImport, input) as Promise<MusicImportResult>,
+    previewMix: (input: { projectId: string; seconds?: number }) =>
+      ipcRenderer.invoke(CH.musicPreviewMix, input) as Promise<MusicMixPreview>,
   } satisfies MusicApi,
+
   batch: {
     parse: (input: { format: 'txt' | 'csv' | 'json'; text: string }) =>
       ipcRenderer.invoke(CH.batchParse, input) as Promise<BatchImportResult>,

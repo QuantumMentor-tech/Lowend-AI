@@ -1,5 +1,5 @@
 ﻿// Music and sound effects: the local library, the per-chapter plan, and the
-// cloud estimate. The renderer sees only these shapes â€” no FFmpeg, no provider.
+// cloud estimate. The renderer sees only these shapes — no FFmpeg, no provider.
 export type MusicMood = 'calm' | 'kids' | 'story' | 'horror' | 'epic' | 'fun' | 'sad' | 'mysterious';
 
 export const MUSIC_MOODS: readonly MusicMood[] = ['calm', 'kids', 'story', 'horror', 'epic', 'fun', 'sad', 'mysterious'];
@@ -167,7 +167,10 @@ export interface SfxCue {
 export interface MusicCuePlan {
   beds: MusicBedCue[];
   sfx: SfxCue[];
+  /** Ducking / loudness the plan asked for; absent means the renderer defaults. */
+  mix?: { duckUnderVoice: boolean; duckStrength: number; loudnessTargetLufs: number };
 }
+
 
 /** A scene as the music planner sees it (text + measured duration). */
 export interface MusicSceneInput {
@@ -183,7 +186,7 @@ export interface MusicPlanInput {
   projectId: string;
   settings: MusicSettings;
   scenes: MusicSceneInput[];
-  /** Per-chapter manual track choice (chapter index â†’ track id, or null for auto). */
+  /** Per-chapter manual track choice (chapter index → track id, or null for auto). */
   overrides?: Record<number, string | null>;
 }
 
@@ -194,6 +197,24 @@ export interface MusicPlanView {
   chapters: { chapter: string; sceneIdx: number; scenes: number[]; mood: MusicMood; text: string }[];
   /** True when a cloud provider with a key can be used right now. */
   cloudReady: boolean;
+}
+
+export interface MusicImportResult {
+  ok: boolean;
+  /** Library track id once the file is in the library folder. */
+  trackId?: string;
+  title?: string;
+  /** Why the file was rejected (wrong type, too large, not copied). */
+  error?: string;
+}
+
+/** A rendered 30-second audio mix of the plan, for the panel's preview button. */
+export interface MusicMixPreview {
+  ok: boolean;
+  /** `data:` URL the renderer can play, or null when the mix could not be made. */
+  audioDataUrl: string | null;
+  durationSec: number;
+  error?: string;
 }
 
 export interface MusicApi {
@@ -207,7 +228,12 @@ export interface MusicApi {
   clear(projectId: string): Promise<{ ok: boolean }>;
   /** The on-disk library on its own, for the panel's track list. */
   library(): Promise<MusicLibraryView>;
+  /** Pick an audio file and copy it into the library folder. */
+  importFile(input: { projectId: string; kind?: AudioAssetKind; licenceNote?: string }): Promise<MusicImportResult>;
+  /** Render a short audio-only mix (fades, ducking, loudness) of the saved plan. */
+  previewMix(input: { projectId: string; seconds?: number }): Promise<MusicMixPreview>;
 }
+
 
 
 

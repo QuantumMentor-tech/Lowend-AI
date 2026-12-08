@@ -405,7 +405,10 @@ const fallbackApi: LowendApi = {
     save: async () => ({ ok: false, error: 'Running outside Electron.' }),
     clear: async () => ({ ok: false }),
     library: async () => ({ tracks: [], roots: [] }),
+    importFile: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    previewMix: async () => ({ ok: false, audioDataUrl: null, durationSec: 0, error: 'Running outside Electron.' }),
   },
+
   batch: {
     parse: async () => ({ items: [], issues: [{ row: 0, message: 'Running outside Electron.' }], truncated: false }),
     import: async () => ({ ok: false, error: 'Running outside Electron.' }),

@@ -425,3 +425,179 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
     cwd: outputDirOf(timeline.output.mp4Path),
   };
 }
+
+export interface CompiledAudioPreview {
+  args: string[];
+  filterGraph: string;
+  command: string;
+  durationSec: number;
+  cwd: string;
+}
+
+/**
+ * Compile only the audio half of a timeline to a short MP3, so the music panel
+ * can play the real mix (fades, ducking, loudness) without rendering video.
+ * Fades and ducking come from the same clips the full render uses.
+ */
+export function compileAudioPreview(
+  timeline: Timeline,
+  outputPath: string,
+  limitSec: number,
+): CompiledAudioPreview {
+  const duration = Math.max(0.1, Math.min(limitSec, timeline.durationSec));
+  const args: string[] = ['-y', '-hide_banner', '-nostdin'];
+  const filters: string[] = [];
+  let inputIndex = 0;
+
+  const voiceLabels: string[] = [];
+  for (const clip of timeline.tracks.voice) {
+    if (clip.startSec >= duration) continue;
+    args.push('-i', clip.path);
+    const label = 'vo' + voiceLabels.length;
+    filters.push(
+      '[' +
+        inputIndex +
+        ':a]' +
+        AUDIO_FORMAT +
+        ',' +
+        audioDelay(clip) +
+        gainFilter(clip) +
+        ',asetpts=PTS-STARTPTS[' +
+        label +
+        ']',
+    );
+    voiceLabels.push(label);
+    inputIndex += 1;
+  }
+
+  const musicLabels: string[] = [];
+  for (const clip of timeline.tracks.music) {
+    if (clip.startSec >= duration) continue;
+    if (clip.loop) args.push('-stream_loop', '-1');
+    args.push('-t', fixed(Math.min(clip.durationSec, duration)), '-i', clip.path);
+    const label = 'mu' + musicLabels.length;
+    filters.push(
+      '[' +
+        inputIndex +
+        ':a]' +
+        AUDIO_FORMAT +
+        ',atrim=0:' +
+        fixed(Math.min(clip.durationSec, duration)) +
+        ',asetpts=PTS-STARTPTS' +
+        fadeFilter(clip) +
+        audioDelay(clip) +
+        gainFilter(clip) +
+        '[' +
+        label +
+        ']',
+    );
+    musicLabels.push(label);
+    inputIndex += 1;
+  }
+
+  const sfxLabels: string[] = [];
+  for (const clip of timeline.tracks.sfx) {
+    if (clip.startSec >= duration) continue;
+    args.push('-i', clip.path);
+    const label = 'sf' + sfxLabels.length;
+    filters.push(
+      '[' +
+        inputIndex +
+        ':a]' +
+        AUDIO_FORMAT +
+        ',atrim=0:' +
+        fixed(clip.durationSec) +
+        ',asetpts=PTS-STARTPTS' +
+        fadeFilter(clip) +
+        audioDelay(clip) +
+        gainFilter(clip) +
+        '[' +
+        label +
+        ']',
+    );
+    sfxLabels.push(label);
+    inputIndex += 1;
+  }
+
+  let voiceBus: string | null = null;
+  if (voiceLabels.length === 1) {
+    voiceBus = 'voice';
+    filters.push('[' + voiceLabels[0] + ']anull[' + voiceBus + ']');
+  } else if (voiceLabels.length > 1) {
+    voiceBus = 'voice';
+    filters.push(
+      voiceLabels.map((label) => '[' + label + ']').join('') +
+        'amix=inputs=' +
+        voiceLabels.length +
+        ':duration=longest:normalize=0[' +
+        voiceBus +
+        ']',
+    );
+  }
+
+  const mix = timeline.mix;
+  const ducking = mix ? mix.duckUnderVoice : true;
+  const duckStrength = Math.max(0, Math.min(100, mix?.duckStrength ?? 50));
+  const loudness = Math.max(-30, Math.min(-5, mix?.loudnessTargetLufs ?? -16));
+
+  let musicOut: string | null = null;
+  if (musicLabels.length > 0) {
+    if (musicLabels.length > 1) {
+      musicOut = 'music';
+      filters.push(
+        musicLabels.map((label) => '[' + label + ']').join('') +
+          'amix=inputs=' +
+          musicLabels.length +
+          ':duration=longest:normalize=0[music]',
+      );
+    } else {
+      musicOut = musicLabels[0];
+    }
+    if (voiceBus && ducking) {
+      const threshold = (0.01 + (duckStrength / 100) * 0.06).toFixed(3);
+      const ratio = (2 + (duckStrength / 100) * 10).toFixed(1);
+      filters.push(
+        '[' +
+          musicOut +
+          '][' +
+          voiceBus +
+          ']sidechaincompress=threshold=' +
+          threshold +
+          ':ratio=' +
+          ratio +
+          ':attack=5:release=250[musicduck]',
+      );
+      musicOut = 'musicduck';
+    }
+  }
+
+  const mixInputs: string[] = [];
+  if (voiceBus) mixInputs.push('[' + voiceBus + ']');
+  if (musicOut) mixInputs.push('[' + musicOut + ']');
+  for (const label of sfxLabels) mixInputs.push('[' + label + ']');
+  if (mixInputs.length === 0) throw new Error('This plan has no audio to preview.');
+
+  if (mixInputs.length === 1) filters.push(mixInputs[0] + 'anull[aout]');
+  else filters.push(mixInputs.join('') + 'amix=inputs=' + mixInputs.length + ':duration=longest:normalize=0[aout]');
+  filters.push(
+    '[aout]apad,atrim=0:' +
+      fixed(duration) +
+      ',asetpts=PTS-STARTPTS,' +
+      AUDIO_FORMAT +
+      ',loudnorm=I=' +
+      loudness.toFixed(1) +
+      ':TP=-1.5:LRA=11[aoutnorm]',
+  );
+
+  const filterGraph = filters.join(';');
+  args.push('-filter_complex', filterGraph, '-map', '[aoutnorm]');
+  args.push('-c:a', 'libmp3lame', '-b:a', '160k', '-t', fixed(duration), outputPath);
+
+  return {
+    args,
+    filterGraph,
+    command: ['ffmpeg', ...args].map(quote).join(' '),
+    durationSec: duration,
+    cwd: outputDirOf(outputPath),
+  };
+}

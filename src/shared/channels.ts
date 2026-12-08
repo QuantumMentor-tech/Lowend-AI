@@ -95,6 +95,9 @@ export const CH = {
   musicSave: 'music:save',
   musicClear: 'music:clear',
   musicLibrary: 'music:library',
+  musicImport: 'music:import',
+  musicPreviewMix: 'music:preview-mix',
+
   batchParse: 'batch:parse',
   batchImport: 'batch:import',
   batchState: 'batch:state',

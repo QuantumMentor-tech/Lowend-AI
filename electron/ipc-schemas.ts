@@ -154,6 +154,9 @@ export const IPC_SCHEMAS = {
   [CH.musicSave]: jsonObject,
   [CH.musicClear]: stringArg,
   [CH.musicLibrary]: noArgs,
+  [CH.musicImport]: jsonObject,
+  [CH.musicPreviewMix]: jsonObject,
+
   [CH.batchParse]: jsonObject,
   [CH.batchImport]: jsonObject,
   [CH.batchState]: noArgs,

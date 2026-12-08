@@ -305,7 +305,7 @@ export class PythonInstaller {
       packages: marker?.packages ?? persisted?.packages ?? [],
       error:
         state === 'failed' && persisted?.state === 'installing'
-          ? 'The Python install was interrupted. Use â€œRepair environmentâ€ to rebuild it.'
+          ? 'The Python install was interrupted. Use “Repair environment” to rebuild it.'
           : persisted?.error,
       log: this.logs.get(spec.engine) ?? persisted?.log ?? [],
     };

@@ -43,7 +43,7 @@ export interface PictureGroup {
 export interface VisualPlan {
   groups: PictureGroup[];
   pictureCount: number;
-  /** Every scene index â†’ the picture that covers it. Never missing. */
+  /** Every scene index → the picture that covers it. Never missing. */
   sceneMap: Record<number, { group: number; variant: PictureVariant; camera: CameraMove }>;
 }
 

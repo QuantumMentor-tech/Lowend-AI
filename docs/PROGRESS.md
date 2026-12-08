@@ -962,6 +962,29 @@ format.
       the packaged `win-unpacked` fuses were verified (local unsigned NSIS build is blocked by the
       Windows symlink privilege, so the signed CI workflow is the release path)
 
+## Music and sound stage — **DONE, VERIFIED**
+
+- [x] Music tab plans one bed per chapter plus sound effects from the saved chapter plan, honouring
+      per-chapter `volumeDb`, fade in/out, loop mode, placement on/off, `gainDb` and `offsetSec`
+- [x] Mix settings are real: `duckUnderVoice` with a scaled strength, `loudnessTargetLufs`, and
+      per-cue fade in/out that the FFmpeg compiler applies (`afade` before `adelay`, capped at half
+      the clip so a fade can never exceed the bed)
+- [x] Ducking compiles to `sidechaincompress` keyed off the narration bus and normalises to the
+      requested LUFS target (`loudnorm`), so previews and the final MP4 share one chain
+- [x] 30-second mix preview renders audio-only MP3 (`libmp3lame`, 160k) over the same fades,
+      ducking and loudness chain, and returns a `data:` URL because the renderer CSP forbids
+      `file://` media
+- [x] Import own music/SFX through the native picker: files are copied into
+      `<libraryDir>/audio/{music|sfx}/`, an optional `<file>.license.json` is kept, the target is
+      approved through `pathPolicy.addFile`, and the library refreshes after import
+- [x] Licence note and attribution export stay visible for library and imported tracks
+- [x] Tests: bed cue planning (per-chapter fields, disabled placements, offsets), timeline/build fade
+      and loop mapping with the half-span cap, duck-strength scaling, LUFS target, audio preview
+      compile, import rules (extensions, size cap, safe names) and the panel's preview/import flow
+- [x] Typecheck, ESLint, 855 unit/DOM tests (+1 opt-in), build, worker smoke and 14 Playwright e2e are
+      green. Repaired 52 mojibake strings in `en.json` and 22 source lines that had been
+      double-encoded; UI-kit snapshots were regenerated to match the corrected glyphs
+
 ## Next
 
 - Provide the Windows signing certificate/secrets and run the signed-release workflow

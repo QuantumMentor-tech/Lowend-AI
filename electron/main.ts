@@ -19,6 +19,9 @@ import { CharacterService } from '../src/core/characters/service';
 import { planVisuals } from '../src/core/visuals/pacing';
 import { RenderStore } from '../src/core/render/store';
 import { renderOutputDir } from '../src/core/render/build';
+import { placeMusic } from '../src/core/render/build';
+import { buildTimeline } from '../src/core/render/timeline';
+import { compileAudioPreview } from '../src/core/render/compiler';
 import { createFfmpegToolchain } from '../src/core/render/ffmpeg';
 import { probeFfmpeg } from './worker/ffmpeg-run';
 import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
@@ -89,7 +92,9 @@ import { planDoodle, planRhyme, planTrailer } from '../src/core/formats/plan';
 import { writeExplainer, writeRhyme } from '../src/core/formats/writer';
 import { analyzeHook } from '../src/core/hooks/analyze';
 import { MusicPlanStore } from '../src/core/music/store';
-import { chapterView, estimateMusic, planFromLibrary } from '../src/core/music/service';
+import { chapterView, estimateMusic, planFromLibrary, planToBedCues } from '../src/core/music/service';
+import { planImport } from '../src/core/music/import';
+
 import { BatchStore } from '../src/core/batch/store';
 import { parseBatchImport } from '../src/core/batch/import';
 import { planBatch } from '../src/core/batch/plan';
@@ -1046,7 +1051,7 @@ function registerIpc(): void {
     const entity = input.entityId ? entityStore.getProfile(input.entityId) : null;
     if (!entity) return { ok: false, error: 'That character or place no longer exists.' };
     if (ai.usableOfferings('image').length === 0) {
-      return { ok: false, error: 'No image provider is configured. Add an image key in Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ API keys.' };
+      return { ok: false, error: 'No image provider is configured. Add an image key in Settings → API keys.' };
     }
     const action = input.action === 'sheet' ? 'sheet' : input.action === 'place-sheet' ? 'place-sheet' : 'portraits';
     const jobId = randomUUID();
@@ -2001,6 +2006,129 @@ function registerIpc(): void {
     return { ok: true };
   });
 
+  handleIpc(CH.musicImport, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    if (!mainWindow) return { ok: false, error: 'No window.' };
+    const kind = input.kind === 'sfx' ? 'sfx' : 'music';
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: kind === 'sfx' ? 'Choose a sound effect' : 'Choose a music file',
+      properties: ['openFile'],
+      filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'] }],
+    });
+    const source = result.canceled ? undefined : result.filePaths[0];
+    if (!source) return { ok: false, error: 'No file chosen.' };
+
+    const stat = await fsp.stat(source).catch(() => null);
+    const planned = planImport({ path: source, kind, sizeBytes: stat?.size });
+    if (!planned.ok) return { ok: false, error: planned.error };
+
+    const root = path.join(paths.libraryDir, 'audio');
+    const target = path.join(root, planned.plan.relative);
+    try {
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      if (path.resolve(target) !== path.resolve(source)) await fsp.copyFile(source, target);
+      const note = typeof input.licenceNote === 'string' ? input.licenceNote.trim() : '';
+      if (note) {
+        await fsp.writeFile(
+          target + '.license.json',
+          JSON.stringify({ name: 'My own file', url: '', attribution: note }, null, 2),
+          'utf8',
+        );
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+    pathPolicy.addFile(target);
+    logger.info('music imported', { kind, file: planned.plan.relative });
+    return { ok: true, trackId: planned.plan.id, title: planned.plan.title };
+  });
+
+  handleIpc(CH.musicPreviewMix, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const projectId = String(input.projectId ?? '');
+    const seconds = Math.max(1, Math.min(120, Number(input.seconds) || 30));
+    const plan = projectId ? musicStore.get(projectId) : null;
+    if (!plan) return { ok: false, audioDataUrl: null, durationSec: 0, error: 'Save a music plan first.' };
+
+    const { deps } = musicDeps();
+    const library = await loadLibrary(deps);
+    const cues = planToBedCues(plan, (trackId) => {
+      const track = library.tracks.find((entry) => entry.id === trackId);
+      return track?.path ? { path: track.path, durationSec: track.durationSec } : null;
+    });
+    if (cues.beds.length === 0 && cues.sfx.length === 0) {
+      return { ok: false, audioDataUrl: null, durationSec: 0, error: 'Nothing in this plan has a file on disk.' };
+    }
+
+    // Scene lengths come from the measured narration; a missing one falls back
+    // to a short cue so the preview still plays in the right order.
+    const measured = sceneAudioStore.list(projectId);
+    const scenes =
+      measured.length > 0
+        ? measured.map((info) => ({ idx: info.sceneIdx, durationSec: Math.max(0.6, info.durationSec) }))
+        : [{ idx: 0, durationSec: seconds }];
+    const total = Math.max(seconds, scenes.reduce((sum, scene) => sum + scene.durationSec, 0));
+    const placed = placeMusic(cues, scenes, total);
+
+    let ffmpeg: string;
+    try {
+      ffmpeg = (await ffmpegToolchain.info()).path;
+    } catch (err) {
+      return {
+        ok: false,
+        audioDataUrl: null,
+        durationSec: 0,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const outDir = path.join(paths.cacheDir, 'music-preview');
+    await fsp.mkdir(outDir, { recursive: true }).catch(() => undefined);
+    const outFile = path.join(outDir, `preview-${randomUUID()}.mp3`);
+    const timeline = buildTimeline({
+      projectId,
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      aspect: '16:9',
+      crossfadeSec: 0,
+      burnCaptions: false,
+      outputDir: outDir,
+      scenes,
+      groups: scenes.map((scene) => ({
+        sceneIdx: scene.idx,
+        scenes: [scene.idx],
+        path: '',
+        media: 'still' as const,
+        camera: 'none' as const,
+      })),
+      voice: [],
+      music: placed.music,
+      sfx: placed.sfx,
+      words: [],
+      mix: cues.mix ?? null,
+    });
+    const compiled = compileAudioPreview(timeline, outFile, seconds);
+    const run = await probeFfmpeg(ffmpeg, compiled.args, processSupervisor);
+    if (run.code !== 0) {
+      logger.warn('music preview failed', { code: run.code, stderr: run.stderr.slice(-800) });
+      return { ok: false, audioDataUrl: null, durationSec: 0, error: 'The mix preview could not be rendered.' };
+    }
+    try {
+      const bytes = await fsp.readFile(outFile);
+      return {
+        ok: true,
+        audioDataUrl: 'data:audio/mpeg;base64,' + bytes.toString('base64'),
+        durationSec: compiled.durationSec,
+      };
+    } catch {
+      return { ok: false, audioDataUrl: null, durationSec: 0, error: 'The preview file could not be read.' };
+    } finally {
+      await fsp.rm(outFile, { force: true }).catch(() => undefined);
+    }
+  });
+
+
   // ----- batch -----
   handleIpc(CH.batchParse, (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
@@ -2386,7 +2514,7 @@ async function bootstrap(): Promise<void> {
   const hardwareTier = (['cpu', 'gpu4', 'gpu8', 'gpu16'].includes(envTier)
     ? envTier
     : hardwareReport.tier) as HardwareTier;
-  logger.info(`hardware: ${hardwareReport.class} Ã¢â‚¬â€ ${hardwareReport.message}`);
+  logger.info(`hardware: ${hardwareReport.class} — ${hardwareReport.message}`);
   const pythonInstaller = new PythonInstaller({
     rootDir: path.join(paths.enginesDir, 'python'),
     resourcesDir: path.join(app.getAppPath(), 'resources', 'python'),

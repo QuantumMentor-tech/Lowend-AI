@@ -49,7 +49,7 @@ function normalizeSize(value: string): string {
 }
 
 function speed(value: number | null): string {
-  if (!value) return 'â€”';
+  if (!value) return '—';
   return value >= 1e6 ? `${(value / 1e6).toFixed(1)} MB/s` : `${Math.round(value / 1e3)} KB/s`;
 }
 

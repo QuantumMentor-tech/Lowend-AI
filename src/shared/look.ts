@@ -159,7 +159,7 @@ export interface MyStyle {
   description: string;
   /** Extra prompt language applied to every scene prompt. */
   promptSuffix: string;
-  /** 1â€“6 reference images (absolute paths). */
+  /** 1–6 reference images (absolute paths). */
   referenceImages: string[];
   grade: LookGrade;
   effects: LookEffects;

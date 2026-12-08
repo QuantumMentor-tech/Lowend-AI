@@ -358,7 +358,7 @@ export default function VoiceStudioPage({
                                 : 'rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                             }
                           >
-                            {index === 0 ? 'â˜… ' : ''}
+                            {index === 0 ? '★ ' : ''}
                             {suggestion.label}
                           </button>
                         ))}

@@ -78,7 +78,7 @@ export default function DevUIKitPage() {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-title">{t('uiKit.demo.title')}</h1>
-          <p className="text-body text-text-muted">/dev/ui-kit Â· hidden developer gallery</p>
+          <p className="text-body text-text-muted">/dev/ui-kit · hidden developer gallery</p>
         </div>
         <Button
           data-testid="ui-kit-theme"

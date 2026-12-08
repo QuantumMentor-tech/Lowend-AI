@@ -7,7 +7,7 @@ import {
   parseFfmpegVersion,
   resolveFfmpeg,
 } from '../../src/core/render/ffmpeg';
-import { compileTimeline } from '../../src/core/render/compiler';
+import { compileAudioPreview, compileTimeline } from '../../src/core/render/compiler';
 import {
   PREVIEW_SCENES,
   buildTimeline,
@@ -442,6 +442,83 @@ describe('compiler', () => {
     const compiled = compileTimeline(timeline, X264);
     expect(compiled.filterGraph).toContain('adelay=2500|2500');
     expect(compiled.filterGraph).toContain('volume=-6.0dB');
+  });
+
+  it('applies fades, loop mode and a custom loudness target', () => {
+    const timeline = buildTimeline(
+      timelineInput({
+        music: [
+          {
+            path: 'C:/m/theme.mp3',
+            gainDb: -20,
+            fadeInSec: 2,
+            fadeOutSec: 1.5,
+            loop: false,
+          },
+        ],
+        mix: { duckUnderVoice: false, duckStrength: 70, loudnessTargetLufs: -20 },
+      }),
+    );
+    expect(timeline.tracks.music[0]).toMatchObject({ loop: false, fadeInSec: 2, fadeOutSec: 1.5 });
+    const compiled = compileTimeline(timeline, X264);
+    const graph = compiled.filterGraph;
+    expect(graph).toContain('afade=t=in:st=0:d=2.000');
+    expect(graph).toContain('afade=t=out:st=8.500:d=1.500');
+    expect(graph).toContain('loudnorm=I=-20.0');
+    // Ducking is off, so no sidechain compressor sits on the music bus.
+    expect(graph).not.toContain('sidechaincompress');
+    expect(compiled.args).not.toContain('-stream_loop');
+  });
+
+  it('caps a fade at half the bed so the two fades never overlap', () => {
+    const timeline = buildTimeline(
+      timelineInput({
+        music: [{ path: 'C:/m/theme.mp3', gainDb: -20, startSec: 0, durationSec: 2, fadeInSec: 5, fadeOutSec: 5 }],
+      }),
+    );
+    expect(timeline.tracks.music[0].fadeInSec).toBe(1);
+    expect(timeline.tracks.music[0].fadeOutSec).toBe(1);
+  });
+
+  it('scales the ducking depth with the strength setting', () => {
+    const light = compileTimeline(
+      buildTimeline(
+        timelineInput({
+          music: [{ path: 'C:/m/theme.mp3', gainDb: -20 }],
+          mix: { duckUnderVoice: true, duckStrength: 0, loudnessTargetLufs: -14 },
+        }),
+      ),
+      X264,
+    );
+    const heavy = compileTimeline(
+      buildTimeline(
+        timelineInput({
+          music: [{ path: 'C:/m/theme.mp3', gainDb: -20 }],
+          mix: { duckUnderVoice: true, duckStrength: 100, loudnessTargetLufs: -14 },
+        }),
+      ),
+      X264,
+    );
+    expect(light.filterGraph).toContain('threshold=0.010:ratio=2.0');
+    expect(heavy.filterGraph).toContain('threshold=0.070:ratio=12.0');
+  });
+
+  it('compiles a short audio-only mix preview with fades and loudness', () => {
+    const timeline = buildTimeline(
+      timelineInput({
+        music: [{ path: 'C:/m/theme.mp3', gainDb: -20, fadeInSec: 1, fadeOutSec: 1 }],
+        mix: { duckUnderVoice: true, duckStrength: 50, loudnessTargetLufs: -14 },
+      }),
+    );
+    const preview = compileAudioPreview(timeline, 'C:/out/p1/music-preview.mp3', 8);
+    expect(preview.durationSec).toBe(8);
+    expect(preview.args).toContain('libmp3lame');
+    expect(preview.args.some((arg) => arg.endsWith('music-preview.mp3'))).toBe(true);
+    expect(preview.filterGraph).toContain('sidechaincompress');
+    expect(preview.filterGraph).toContain('loudnorm=I=-14.0');
+    expect(preview.filterGraph).toContain('afade=t=in:st=0:d=1.000');
+    expect(preview.args).not.toContain('-c:v');
+    expect(preview.cwd).toBe(path.dirname('C:/out/p1/music-preview.mp3'));
   });
 
   it('produces no audio map when the timeline has no audio at all', () => {

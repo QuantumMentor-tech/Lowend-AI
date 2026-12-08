@@ -801,7 +801,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
           provider: null,
           model: null,
           available: true,
-          note: 'Royalty-free library only ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â no cost.',
+          note: 'Royalty-free library only ÃÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â no cost.',
         },
         library: { tracks: [], roots: [] },
         chapters: [],
@@ -811,7 +811,10 @@ export function createBackend(options: BackendOptions = {}): Backend {
       save: vi.fn(async () => ({ ok: true })),
       clear: vi.fn(async () => ({ ok: true })),
       library: vi.fn(async () => ({ tracks: [], roots: [] })),
+      importFile: vi.fn(async () => ({ ok: true, trackId: 'local/imported', title: 'Imported' })),
+      previewMix: vi.fn(async () => ({ ok: true, audioDataUrl: 'data:audio/mpeg;base64,', durationSec: 30 })),
     },
+
     batch: {
       parse: vi.fn(async () => ({ items: [], issues: [], truncated: false })),
       import: vi.fn(async () => ({ ok: false, error: 'not configured' })),

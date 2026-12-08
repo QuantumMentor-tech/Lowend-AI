@@ -288,6 +288,12 @@ export function planToBedCues(
 ): MusicCuePlan & { warnings: string[] } {
   const warnings: string[] = [];
   const beds: MusicBedCue[] = [];
+  const mix = {
+    duckUnderVoice: plan.settings.duckUnderVoice !== false,
+    duckStrength: Math.max(0, Math.min(100, plan.settings.duckStrength ?? 50)),
+    loudnessTargetLufs: Math.max(-30, Math.min(-5, plan.settings.loudnessTargetLufs ?? -14)),
+  };
+
 
   if (plan.settings.musicEnabled) {
     for (const chapter of [...plan.chapters].sort((a, b) => a.sceneIdx - b.sceneIdx)) {
@@ -297,7 +303,14 @@ export function planToBedCues(
         warnings.push('Music for "' + (chapter.chapter || 'the opening') + '" is not on disk.');
         continue;
       }
-      beds.push({ sceneIdx: chapter.sceneIdx, path: resolved.path, gainDb: plan.settings.gainDb });
+      beds.push({
+        sceneIdx: chapter.sceneIdx,
+        path: resolved.path,
+        gainDb: chapter.volumeDb ?? plan.settings.gainDb,
+        fadeInSec: chapter.fadeInSec ?? plan.settings.fadeSec,
+        fadeOutSec: chapter.fadeOutSec ?? plan.settings.fadeOutSec ?? plan.settings.fadeSec,
+        loop: (chapter.loopMode ?? plan.settings.loopMode ?? 'loop') === 'loop',
+      });
     }
   }
 
@@ -305,6 +318,7 @@ export function planToBedCues(
   if (plan.settings.sfxEnabled) {
     for (const placement of plan.sfx) {
       if (!placement.trackId) continue;
+      if (placement.enabled === false) continue;
       const resolved = resolve(placement.trackId);
       if (!resolved) {
         warnings.push('The "' + placement.trigger + '" effect is not on disk.');
@@ -313,14 +327,18 @@ export function planToBedCues(
       sfx.push({
         sceneIdx: placement.sceneIdx,
         path: resolved.path,
-        gainDb: plan.settings.sfxGainDb,
+        gainDb: placement.gainDb ?? plan.settings.sfxGainDb,
         durationSec: resolved.durationSec > 0 ? resolved.durationSec : 1.5,
+        offsetSec: placement.offsetSec,
+        fadeOutSec: 0.15,
       });
     }
   }
 
-  return { beds, sfx, warnings };
+
+  return { beds, sfx, mix, warnings };
 }
+
 
 /** Chapters for the panel: text is included so the UI can explain the mood. */
 export function chapterView(plan: MusicPlan, scenes: MusicSceneInput[]) {
@@ -360,7 +378,7 @@ export function estimateMusic(input: EstimateInput): MusicEstimate {
       provider: null,
       model: null,
       available: true,
-      note: 'Royalty-free library only â€” no cost.',
+      note: 'Royalty-free library only — no cost.',
     };
   }
 
@@ -392,7 +410,7 @@ export function estimateMusic(input: EstimateInput): MusicEstimate {
     available: true,
     note:
       (musicQuote ? musicSeconds + 's of generated music' : 'No generated music') +
-      ' Â· ' +
+      ' · ' +
       (sfxQuote ? sfxCount + ' generated effect(s)' : 'library effects'),
   };
 }

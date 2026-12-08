@@ -726,6 +726,24 @@ flows remain valid until they are migrated. The grid is windowed by fixed row he
 virtualization dependency, keeping 200-scene scenes cheap. Rules (every scene maps to a picture, own
 [IMG:] anchors, per-group regeneration and prompt-hash caching) remain covered by the core tests.
 
+## D92. Music mix is compiled, not faked
+
+**Why:** the music panel previously wrote mix settings into the plan and then ignored them at render
+time, so "duck under voice", fades and loudness were decorative. They now live in one place —
+`Timeline.mix` plus per-cue `fadeInSec`/`fadeOutSec`/`loop` — and both the audio-only preview and the
+final video compile them through the same FFmpeg chain: `afade` in/out before `adelay`,
+`sidechaincompress` keyed off narration (threshold and ratio derived from `duckStrength`), then
+`loudnorm` at `loudnessTargetLufs` (default -16).
+
+Fades are clamped to half the clip/bed length, so a two-second fade on a one-second bed still ends
+cleanly instead of muting the whole cue. `compileAudioPreview` renders the first 30 seconds as a
+160 kbps MP3 and the main process returns it as a `data:` URL, because the renderer CSP blocks
+`file://` media and a second protocol handler for audio was not worth the attack surface.
+
+Imported music and SFX are copies, never references: the picker's result is approved by
+`pathPolicy.addFile`, copied into `<libraryDir>/audio/{music|sfx}/`, and an optional
+`<file>.license.json` is stored beside it so attribution survives later moves.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update
