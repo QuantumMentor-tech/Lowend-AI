@@ -14,7 +14,7 @@ import { DEFAULT_LOOK } from '../../../shared/look';
 import type { RhymeLinesPerPicture, RhymeSettings } from '../../../shared/formats';
 import { getApi } from '../../lib/bridge';
 
-export type WorkspaceView = 'create' | 'board' | 'look' | 'music' | 'build';
+export type WorkspaceView = 'create' | 'voice' | 'cast' | 'places' | 'board' | 'look' | 'music' | 'build';
 
 export interface CreateForm {
   mode: Mode;

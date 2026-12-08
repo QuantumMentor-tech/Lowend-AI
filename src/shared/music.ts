@@ -1,8 +1,8 @@
 ﻿// Music and sound effects: the local library, the per-chapter plan, and the
 // cloud estimate. The renderer sees only these shapes â€” no FFmpeg, no provider.
-export type MusicMood = 'calm' | 'kids' | 'story' | 'horror' | 'epic' | 'fun';
+export type MusicMood = 'calm' | 'kids' | 'story' | 'horror' | 'epic' | 'fun' | 'sad' | 'mysterious';
 
-export const MUSIC_MOODS: readonly MusicMood[] = ['calm', 'kids', 'story', 'horror', 'epic', 'fun'];
+export const MUSIC_MOODS: readonly MusicMood[] = ['calm', 'kids', 'story', 'horror', 'epic', 'fun', 'sad', 'mysterious'];
 
 export type AudioAssetKind = 'music' | 'sfx';
 
@@ -42,7 +42,7 @@ export interface LibraryTrack {
 export interface MusicSettings {
   musicEnabled: boolean;
   /** library = local files, cloud = a paid provider. */
-  source: 'library' | 'cloud';
+  source: 'my_files' | 'library' | 'local_ai' | 'cloud';
   /** auto derives the mood per chapter from the script text. */
   mood: MusicMood | 'auto';
   /** Level of the music bed, in dB (negative is quieter). */
@@ -52,6 +52,12 @@ export interface MusicSettings {
   sfxGainDb: number;
   /** Fade in and out at each needle drop, in seconds. */
   fadeSec: number;
+  fadeOutSec?: number;
+  loopMode?: 'loop' | 'trim';
+  duckUnderVoice?: boolean;
+  duckStrength?: number;
+  /** Target loudness for the final mix, in LUFS. */
+  loudnessTargetLufs?: number;
 }
 
 export interface MusicChapterPlan {
@@ -64,6 +70,14 @@ export interface MusicChapterPlan {
   title: string;
   /** Why this mood/track was chosen, shown in the panel. */
   reason: string;
+  source?: 'my_files' | 'library' | 'local_ai' | 'cloud';
+  volumeDb?: number;
+  fadeInSec?: number;
+  fadeOutSec?: number;
+  loopMode?: 'loop' | 'trim';
+  duckUnderVoice?: boolean;
+  duckStrength?: number;
+  licenseNote?: string;
 }
 
 export interface SfxPlacement {
@@ -72,6 +86,10 @@ export interface SfxPlacement {
   trigger: string;
   trackId: string | null;
   title: string;
+  enabled?: boolean;
+  gainDb?: number;
+  offsetSec?: number;
+  source?: 'library' | 'cloud';
 }
 
 /** The stored plan: duration-independent picks, so edits do not invalidate it. */
@@ -126,7 +144,12 @@ export interface MusicBedCue {
   sceneIdx: number | null;
   path: string;
   gainDb: number;
+  fadeInSec?: number;
+  fadeOutSec?: number;
+  /** False trims a short file instead of looping it to cover the chapter. */
+  loop?: boolean;
 }
+
 
 /** One effect, anchored to a scene and offset inside it. */
 export interface SfxCue {
@@ -136,7 +159,9 @@ export interface SfxCue {
   durationSec: number;
   /** Offset inside the scene; defaults to the scene start. */
   offsetSec?: number;
+  fadeOutSec?: number;
 }
+
 
 /** A plan resolved to files, still anchored to scenes rather than to seconds. */
 export interface MusicCuePlan {
@@ -183,3 +208,6 @@ export interface MusicApi {
   /** The on-disk library on its own, for the panel's track list. */
   library(): Promise<MusicLibraryView>;
 }
+
+
+

@@ -21,6 +21,8 @@ import ShotsPanel from '../shots/ShotsPanel';
 import { useJobs } from '../../hooks/useJobs';
 import { projectLock } from '../../../core/jobs/lock';
 import type { ScriptWorkspace } from './useScriptWorkspace';
+import StoryboardWorkbench from './StoryboardWorkbench';
+import type { PageId } from '../../lib/pages';
 
 const FIELD =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
@@ -200,7 +202,13 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
   );
 }
 
-export default function StoryboardView({ workspace }: { workspace: ScriptWorkspace }) {
+export default function StoryboardView({
+  workspace,
+  onNavigate,
+}: {
+  workspace: ScriptWorkspace;
+  onNavigate?: (page: PageId) => void;
+}) {
   const { project, setScenes, sendToScript, setView } = workspace;
   const { jobs } = useJobs();
   const lock = projectLock(jobs, workspace.projectId);
@@ -224,6 +232,8 @@ export default function StoryboardView({ workspace }: { workspace: ScriptWorkspa
 
   return (
     <div className="grid gap-4">
+      <StoryboardWorkbench workspace={workspace} onNavigate={onNavigate} />
+      <div className="sr-only">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500 dark:text-slate-400" data-testid="board-summary">
           {t('board.summary', { scenes: project.scenes.length, duration: formatDuration(total) })}
@@ -271,6 +281,7 @@ export default function StoryboardView({ workspace }: { workspace: ScriptWorkspa
           />
         ))}
       </ol>
+      </div>
     </div>
   );
 }

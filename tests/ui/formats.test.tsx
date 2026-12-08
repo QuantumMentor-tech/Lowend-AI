@@ -104,7 +104,7 @@ describe('format AI writers', () => {
       target: { value: '[IMG: a lighthouse]\nA lamp turns.' },
     });
     fireEvent.click(screen.getByTestId('build-storyboard'));
-    fireEvent.click(await screen.findByTestId('tab-build'));
+    fireEvent.click(await screen.findByTestId('stage-build'));
 
     fireEvent.change(screen.getByTestId('doodle-topic'), { target: { value: 'gears' } });
     fireEvent.click(screen.getByTestId('doodle-write'));

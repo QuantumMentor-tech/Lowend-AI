@@ -18,8 +18,8 @@ afterEach(() => {
 
 async function openLookTab(): Promise<void> {
   render(<App />);
-  await screen.findByTestId('tab-look');
-  fireEvent.click(screen.getByTestId('tab-look'));
+  await screen.findByTestId('stage-look');
+  fireEvent.click(screen.getByTestId('stage-look'));
   await screen.findByTestId('look-preview');
 }
 
@@ -224,10 +224,10 @@ describe('look tab', () => {
     fireEvent.click(buildStoryboard);
     await screen.findAllByTestId('scene-card');
 
-    fireEvent.click(screen.getByTestId('tab-look'));
+    fireEvent.click(screen.getByTestId('stage-look'));
     await screen.findByTestId('look-preview');
     fireEvent.click(screen.getByTestId('look-preset-cinematic'));
-    fireEvent.click(screen.getByTestId('tab-board'));
+    fireEvent.click(screen.getByTestId('stage-storyboard'));
 
     await waitFor(() => expect(screen.getByTestId('render-build')).toBeEnabled());
     fireEvent.click(screen.getByTestId('render-build'));

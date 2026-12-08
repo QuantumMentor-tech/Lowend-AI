@@ -35,15 +35,16 @@ test('script workspace: doctor, storyboard, merge and send back', async ({ brows
     await expect(page.getByText('No problems found.')).toBeVisible();
 
     await page.getByTestId('build-storyboard').click();
-    await expect(page.getByTestId('scene-card')).toHaveCount(3);
-    await expect(page.getByTestId('scene-card').first()).toContainText('Mara');
-    await expect(page.getByTestId('scene-card').first()).toContainText('Lighthouse');
+    await expect(page.getByTestId('scene-tile-0')).toBeVisible();
+    await page.getByTestId('scene-tile-0').click();
+    await expect(page.getByTestId('scene-inspector')).toContainText('Mara');
+    await expect(page.getByTestId('scene-inspector')).toContainText('Lighthouse');
 
-    await page.getByRole('button', { name: 'Merge with next' }).first().click();
-    await expect(page.getByTestId('scene-card')).toHaveCount(2);
+    await page.getByTestId('scene-inspector').getByRole('button', { name: 'Merge', exact: true }).click();
+    await expect(page.getByTestId('scene-tile-2')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Send back to script' }).click();
-    await page.getByTestId('tab-create').click();
+    await page.getByTestId('storyboard-workbench').getByRole('button', { name: 'Send back to script' }).click();
+    await page.getByTestId('stage-script').click();
     await expect(scriptBox(page)).toHaveValue(/Mara climbed the stairs\. Wind howled\. A boy waited\./);
   } finally {
     await app.close();

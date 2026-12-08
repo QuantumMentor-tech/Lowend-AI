@@ -21,7 +21,11 @@ export type IconName =
   | 'info'
   | 'chevron-down'
   | 'chevron-right'
-  | 'download';
+  | 'download'
+  | 'shots'
+  | 'person'
+  | 'place'
+  | 'lock';
 
 const PATHS: Record<IconName, string> = {
   'new-video': 'M12 5v14M5 12h14',
@@ -59,6 +63,10 @@ const PATHS: Record<IconName, string> = {
   'chevron-down': 'M6 9l6 6 6-6',
   'chevron-right': 'M9 6l6 6-6 6',
   download: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  shots: 'M4 6h16v12H4zM8 6l2-2h4l2 2M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  place: 'M12 22s7-6.4 7-12A7 7 0 0 0 5 10c0 5.6 7 12 7 12zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  lock: 'M6 11h12v10H6zM9 11V8a3 3 0 0 1 6 0v3',
 };
 
 export function Icon({ name, className = 'h-5 w-5' }: { name: IconName; className?: string }) {

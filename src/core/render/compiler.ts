@@ -86,6 +86,20 @@ function gainFilter(clip: AudioClip): string {
   return clip.gainDb ? ',volume=' + clip.gainDb.toFixed(1) + 'dB' : '';
 }
 
+/**
+ * Fades are applied while the clip is still at time zero (before `adelay`), so
+ * the fade-in lands on the clip's first sample however late it starts.
+ */
+function fadeFilter(clip: AudioClip): string {
+  const duration = Math.max(0.01, clip.durationSec);
+  const fadeIn = Math.max(0, Math.min(clip.fadeInSec ?? 0, duration));
+  const fadeOut = Math.max(0, Math.min(clip.fadeOutSec ?? 0, duration));
+  let chain = '';
+  if (fadeIn > 0) chain += ',afade=t=in:st=0:d=' + fixed(fadeIn);
+  if (fadeOut > 0) chain += ',afade=t=out:st=' + fixed(Math.max(0, duration - fadeOut)) + ':d=' + fixed(fadeOut);
+  return chain;
+}
+
 /** Build the FFmpeg arguments for a timeline. Pure: no process is started here. */
 export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): CompiledRender {
   const { width, height, fps } = timeline;
@@ -196,6 +210,7 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
         ',atrim=0:' +
         fixed(clip.durationSec) +
         ',asetpts=PTS-STARTPTS' +
+        fadeFilter(clip) +
         audioDelay(clip) +
         gainFilter(clip) +
         '[' +
@@ -216,11 +231,11 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
         inputIndex +
         ':a]' +
         AUDIO_FORMAT +
-        ',' +
-        audioDelay(clip) +
         ',atrim=0:' +
-        fixed(duration) +
+        fixed(clip.durationSec) +
         ',asetpts=PTS-STARTPTS' +
+        fadeFilter(clip) +
+        audioDelay(clip) +
         gainFilter(clip) +
         '[' +
         label +
@@ -246,7 +261,13 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
     );
   }
 
-  // Music bed, ducked under the voice with a sidechain compressor.
+  // Music bed, ducked under the voice with a sidechain compressor unless the
+  // plan turned ducking off. The strength scales the threshold and ratio.
+  const mix = timeline.mix;
+  const ducking = mix ? mix.duckUnderVoice : true;
+  const duckStrength = Math.max(0, Math.min(100, mix?.duckStrength ?? 50));
+  const loudness = Math.max(-30, Math.min(-5, mix?.loudnessTargetLufs ?? -16));
+
   let musicOut: string | null = null;
   if (musicLabels.length > 0) {
     let musicBus = musicLabels[0];
@@ -259,9 +280,19 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
           ':duration=longest:normalize=0[music]',
       );
     }
-    if (voiceBus) {
+    if (voiceBus && ducking) {
+      const threshold = (0.01 + (duckStrength / 100) * 0.06).toFixed(3);
+      const ratio = (2 + (duckStrength / 100) * 10).toFixed(1);
       filters.push(
-        '[' + musicBus + '][' + voiceBus + ']sidechaincompress=threshold=0.03:ratio=8:attack=5:release=250[musicduck]',
+        '[' +
+          musicBus +
+          '][' +
+          voiceBus +
+          ']sidechaincompress=threshold=' +
+          threshold +
+          ':ratio=' +
+          ratio +
+          ':attack=5:release=250[musicduck]',
       );
       musicOut = 'musicduck';
     } else {
@@ -279,13 +310,15 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
     hasAudio = true;
     if (mixInputs.length === 1) filters.push(mixInputs[0] + 'anull[aout]');
     else filters.push(mixInputs.join('') + 'amix=inputs=' + mixInputs.length + ':duration=longest:normalize=0[aout]');
-    // Pad so the mix always covers the video, then normalise to -16 LUFS.
+    // Pad so the mix always covers the video, then normalise to the plan's LUFS.
     filters.push(
       '[aout]apad,atrim=0:' +
         fixed(duration) +
         ',asetpts=PTS-STARTPTS,' +
         AUDIO_FORMAT +
-        ',loudnorm=I=-16:TP=-1.5:LRA=11[aoutnorm]',
+        ',loudnorm=I=' +
+        loudness.toFixed(1) +
+        ':TP=-1.5:LRA=11[aoutnorm]',
     );
     map.push('-map', '[aoutnorm]');
   }

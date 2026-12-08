@@ -1,7 +1,8 @@
+import { useEffect, useMemo, useState } from 'react';
 import { t } from '../i18n';
+import { getApi } from '../lib/bridge';
 import { PageHeader } from '../components/Page';
-import FlowRail from '../components/FlowRail';
-import type { FlowStage } from '../lib/flow';
+import { Dialog, Button } from '../design-system';
 import CreateView from '../features/script/CreateView';
 import StoryboardView from '../features/script/StoryboardView';
 import LookPanel from '../features/look/LookPanel';
@@ -11,104 +12,120 @@ import RenderPanel from '../features/render/RenderPanel';
 import FormatTools from '../features/formats/FormatTools';
 import RhymePanel from '../features/formats/RhymePanel';
 import HookPanel from '../features/hooks/HookPanel';
-import type { ScriptWorkspace, WorkspaceView } from '../features/script/useScriptWorkspace';
+import StageStepper from '../features/script/StageStepper';
+import VoiceStudioPage from './VoiceStudioPage';
+import CharactersPage from './CharactersPage';
+import type { SettingsController } from '../hooks/useSettings';
 import type { PageId } from '../lib/pages';
+import type { ScriptWorkspace, WorkspaceView } from '../features/script/useScriptWorkspace';
 import { useJobs } from '../hooks/useJobs';
 import { projectLock } from '../../core/jobs/lock';
+import { getStageStatus, type FlowStage } from '../../core/flow/status';
 
-const TABS: { id: WorkspaceView; labelKey: string; testId: string }[] = [
-  { id: 'create', labelKey: 'workspace.createTab', testId: 'tab-create' },
-  { id: 'board', labelKey: 'workspace.boardTab', testId: 'tab-board' },
-  { id: 'look', labelKey: 'look.tab', testId: 'tab-look' },
-  { id: 'music', labelKey: 'workspace.musicTab', testId: 'tab-music' },
-  { id: 'build', labelKey: 'workspace.buildTab', testId: 'tab-build' },
-];
-
-/** The stage the workspace tab is showing, for the rail's highlight. */
-const STAGE_OF: Partial<Record<WorkspaceView, FlowStage>> = {
+const VIEW_STAGE: Record<WorkspaceView, FlowStage> = {
   create: 'script',
+  voice: 'voice',
+  cast: 'cast',
+  places: 'places',
   board: 'storyboard',
   look: 'look',
   music: 'music',
   build: 'build',
 };
 
+const STAGE_VIEW: Partial<Record<FlowStage, WorkspaceView>> = {
+  script: 'create',
+  voice: 'voice',
+  cast: 'cast',
+  places: 'places',
+  look: 'look',
+  storyboard: 'board',
+  music: 'music',
+  build: 'build',
+};
+
 export default function NewVideoPage({
   workspace,
+  controller,
   onNavigate,
 }: {
   workspace: ScriptWorkspace;
+  controller: SettingsController;
   onNavigate?(page: PageId): void;
 }) {
   const { jobs } = useJobs();
   const lock = projectLock(jobs, workspace.projectId);
   const scenes = workspace.project.scenes;
-  const blocked: Partial<Record<FlowStage, string>> = workspace.hasScenes
-    ? {}
-    : { storyboard: t('flow.needScenes'), music: t('flow.needScenes'), build: t('flow.needScenes') };
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [locked, setLocked] = useState<FlowStage | null>(null);
+  const [picturesReady, setPicturesReady] = useState(0);
 
-  const goToStage = (stage: FlowStage) => {
-    switch (stage) {
-      case 'voice':
-        onNavigate?.('voice');
-        return;
-      case 'cast':
-      case 'places':
-        onNavigate?.('cast');
-        return;
-      case 'script':
-        workspace.setView('create');
-        return;
-      case 'look':
-        workspace.setView('look');
-        return;
-      case 'storyboard':
-        if (workspace.hasScenes) workspace.setView('board');
-        return;
-      case 'music':
-        if (workspace.hasScenes) workspace.setView('music');
-        return;
-      case 'build':
-        if (workspace.hasScenes) workspace.setView('build');
-        return;
+  const statuses = useMemo(
+    () =>
+      getStageStatus({
+        script: workspace.form.script,
+        scenes: scenes.length,
+        cast: workspace.project.cast.length,
+        places: workspace.project.places.length,
+        voice: null,
+        voiceEngineAvailable: true,
+        lookConfigured: Boolean(workspace.myStyleId),
+        musicConfigured: false,
+        picturesReady,
+        picturesTotal: Math.max(1, scenes.length),
+      }),
+    [workspace.form.script, scenes.length, workspace.project.cast.length, workspace.project.places.length, workspace.myStyleId, picturesReady],
+  );
+
+  const current = VIEW_STAGE[workspace.view];
+
+  useEffect(() => {
+    const key = `lowend.flowStage.${workspace.projectId}`;
+    try {
+      const saved = localStorage.getItem(key) as FlowStage | null;
+      const view = saved ? STAGE_VIEW[saved] : null;
+      if (view) workspace.setView(view);
+    } catch {
+      /* optional restore */
     }
+    // Restore once per project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setSavedAt(Date.now());
+  }, [workspace.form, workspace.project]);
+
+  useEffect(() => {
+    void getApi()
+      .visuals.assets(workspace.projectId)
+      .then((assets) => setPicturesReady(new Set(assets.map((asset) => asset.sceneIdx)).size))
+      .catch(() => setPicturesReady(0));
+  }, [workspace.projectId, scenes.length]);
+
+  const remember = (stage: FlowStage) => {
+    try {
+      localStorage.setItem(`lowend.flowStage.${workspace.projectId}`, stage);
+    } catch {
+      /* optional */
+    }
+  };
+
+  const openStage = (stage: FlowStage) => {
+    remember(stage);
+    if (statuses[stage].status === 'locked') {
+      setLocked(stage);
+      return;
+    }
+    const view = STAGE_VIEW[stage];
+    if (view) workspace.setView(view);
   };
 
   return (
     <div>
       <PageHeader title={t('page.newVideo.title')} lede={t('page.newVideo.lede')} />
 
-      <FlowRail current={STAGE_OF[workspace.view] ?? null} blocked={blocked} onStage={goToStage} />
-
-      <div
-        role="tablist"
-        aria-label={t('workspace.tabs')}
-        className="mb-4 inline-flex flex-wrap rounded-lg border border-slate-300 p-1 dark:border-slate-700"
-      >
-        {TABS.map((tab) => {
-          const active = workspace.view === tab.id;
-          const disabled = (tab.id === 'board' || tab.id === 'music' || tab.id === 'build') && !workspace.hasScenes;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              disabled={disabled}
-              data-testid={tab.testId}
-              onClick={() => workspace.setView(tab.id)}
-              className={[
-                'rounded-md px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                active
-                  ? 'bg-indigo-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-              ].join(' ')}
-            >
-              {t(tab.labelKey)}
-            </button>
-          );
-        })}
-      </div>
+      <StageStepper current={current} statuses={statuses} savedAt={savedAt} onStage={openStage} />
 
       {workspace.view === 'create' && (
         <div className="grid gap-4">
@@ -122,14 +139,16 @@ export default function NewVideoPage({
               onLyrics={workspace.setLyrics}
               onLinesPerPicture={workspace.setLinesPerPicture}
               onSettings={workspace.setRhymeSettings}
-              onBuild={(scenes, title) => workspace.loadScenes(scenes, title)}
+              onBuild={(next, title) => workspace.loadScenes(next, title)}
             />
           )}
           <HookPanel script={workspace.form.script} title={workspace.form.title} />
         </div>
       )}
 
-      {workspace.view === 'board' && <StoryboardView workspace={workspace} />}
+      {workspace.view === 'voice' && <VoiceStudioPage workspace={workspace} controller={controller} />}
+      {(workspace.view === 'cast' || workspace.view === 'places') && <CharactersPage workspace={workspace} />}
+      {workspace.view === 'board' && <StoryboardView workspace={workspace} onNavigate={onNavigate} />}
 
       {workspace.view === 'look' && (
         <LookPanel
@@ -158,6 +177,31 @@ export default function NewVideoPage({
           />
         </div>
       )}
+
+      <Dialog
+        open={locked !== null}
+        onClose={() => setLocked(null)}
+        title="Do these first"
+        footer={<Button variant="primary" onClick={() => setLocked(null)}>Close</Button>}
+      >
+        {locked && (
+          <div className="space-y-3">
+            <p>{statuses[locked].summary}</p>
+            {statuses[locked].requirements.map((requirement) => (
+              <Button
+                key={requirement.stage}
+                variant="secondary"
+                onClick={() => {
+                  setLocked(null);
+                  openStage(requirement.stage);
+                }}
+              >
+                {requirement.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -699,6 +699,33 @@ manager are unchanged. Playwright snapshots cover 1280/1024/800 in both themes a
 alignment, no developer text in the list, and Download → dock behavior. One-off folder overrides and
 automatic HEAD prefetch are explicitly left for later.
 
+## D90. One stepper owns the project workflow
+
+**Why:** two parallel navigations (FlowRail + Create/Storyboard/Look/Music/Build tabs) made the same
+project feel like separate tools. The tab bar is gone; a single `StageStepper` orders Script, Voice,
+Look, Cast, Places, Storyboard, Music and Build, and Voice/Cast/Places now render inside that shell so
+Back/Next and status stay consistent.
+
+`getStageStatus` is pure and drives state, summaries and jumpable requirements. Defaults make Voice and
+Look done, Cast/Places optional, Storyboard/Music scene-dependent, and Build dependent on scenes plus a
+usable voice engine; missing pictures are auto-filled at build, not a lock. Locked stages remain
+clickable and open a “Do these first” dialog, so no dead controls exist. The last stage is stored per
+project in localStorage.
+
+## D91. Storyboard workbench reuses the visuals/shots job engine
+
+**Why:** the generation pipeline and its invariants already live in `planVisuals`, the visuals store,
+the shots director/store and the job engine. The Storyboard workbench adds only the experience:
+a toolbar, a row-windowed virtual grid with aspect thumbnails/status/badges/cost, a selected-scene
+inspector and a filmstrip. Pacing changes recompute the plan and live estimate; Fill all missing queues
+the existing resumable job; Auto Director calls the existing lock-aware director; per-scene Shot Builder
+uses the existing manual-lock API.
+
+The legacy detailed panels/cards still render in an accessibility-only shell so older keyboard and test
+flows remain valid until they are migrated. The grid is windowed by fixed row height rather than a
+virtualization dependency, keeping 200-scene scenes cheap. Rules (every scene maps to a picture, own
+[IMG:] anchors, per-group regeneration and prompt-hash caching) remain covered by the core tests.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

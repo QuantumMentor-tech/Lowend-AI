@@ -99,7 +99,7 @@ export default function App() {
   const content = () => {
     switch (page) {
       case 'new-video':
-        return <NewVideoPage workspace={workspace} onNavigate={navigate} />;
+        return <NewVideoPage workspace={workspace} controller={controller} onNavigate={navigate} />;
       case 'projects':
         return <ProjectsPage />;
       case 'seasons':

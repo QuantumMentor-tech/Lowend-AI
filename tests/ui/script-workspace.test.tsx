@@ -145,14 +145,14 @@ describe('create page', () => {
     await waitFor(() => expect(screen.getByTestId('build-storyboard')).not.toBeDisabled());
   });
 
-  it('disables the storyboard tab until a storyboard is built', async () => {
+  it('keeps the storyboard stage clickable and unlocks it after a build', async () => {
     await renderCreate();
-    expect(screen.getByTestId('tab-board')).toBeDisabled();
+    expect(screen.getByTestId('stage-storyboard')).toHaveAttribute('data-status', 'locked');
 
     typeScript('[IMG: x]\nSome narration.');
     await waitFor(() => expect(screen.getByTestId('build-storyboard')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('build-storyboard'));
-    await waitFor(() => expect(screen.getByTestId('tab-board')).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByTestId('stage-storyboard')).not.toHaveAttribute('data-status', 'locked'));
   });
 });
 
@@ -207,7 +207,7 @@ describe('storyboard', () => {
 
   it('edits narration, keeps trailing spaces and warns past 25 s', async () => {
     await buildStoryboard('[IMG: x]\nOne.');
-    const box = screen.getByLabelText('Narration');
+    const box = within(screen.getAllByTestId('scene-card')[0]).getByLabelText('Narration');
     const text = Array.from({ length: 75 }, () => 'w').join(' ');
 
     fireEvent.change(box, { target: { value: `${text} ` } });
@@ -217,18 +217,21 @@ describe('storyboard', () => {
 
   it('edits the image prompt and its tags', async () => {
     await buildStoryboard('[CAST: Mara = x]\n[PLACE: Lighthouse = y]\n[IMG: @Mara at @Lighthouse]\nHi.');
-    expect(screen.getByText('Lighthouse')).toBeInTheDocument();
+    const card = screen.getAllByTestId('scene-card')[0];
+    expect(within(card).getByText('Lighthouse')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Image prompt'), { target: { value: 'empty street' } });
-    await waitFor(() => expect(screen.getByLabelText('Image prompt')).toHaveValue('empty street'));
-    expect(screen.queryByText('Lighthouse')).not.toBeInTheDocument();
+    fireEvent.change(within(card).getByLabelText('Image prompt'), { target: { value: 'empty street' } });
+    await waitFor(() =>
+      expect(within(screen.getAllByTestId('scene-card')[0]).getByLabelText('Image prompt')).toHaveValue('empty street'),
+    );
+    expect(within(screen.getAllByTestId('scene-card')[0]).queryByText('Lighthouse')).not.toBeInTheDocument();
   });
 
   it('sends the storyboard back to the script box', async () => {
     await buildStoryboard(SCRIPT);
     fireEvent.change(screen.getAllByLabelText('Narration')[0], { target: { value: 'Changed text.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send back to script' }));
-    fireEvent.click(screen.getByTestId('tab-create'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send back to script' }).at(-1)!);
+    fireEvent.click(screen.getByTestId('stage-script'));
 
     const script = (screen.getByLabelText('Script') as HTMLTextAreaElement).value;
     expect(script).toContain('[IMG: @Mara at the @Lighthouse]\nChanged text.');

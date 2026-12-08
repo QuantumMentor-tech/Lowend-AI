@@ -28,6 +28,9 @@ export interface AudioClip {
   gainDb: number;
   /** Loop the file to cover duration (music beds). */
   loop: boolean;
+  /** Fade in/out at the clip edges, in seconds. */
+  fadeInSec?: number;
+  fadeOutSec?: number;
 }
 
 export interface CaptionWord {
@@ -48,6 +51,8 @@ export interface Timeline {
   output: { mp4Path: string; srtPath: string; assPath: string; burnCaptions: boolean };
   /** Everything the Look tab chose, already resolved to concrete values. */
   look?: TimelineLook;
+  /** How the music bus is mixed under the voice when the plan asked for it. */
+  mix?: TimelineMix;
   tracks: {
     pictures: PictureClip[];
     voice: AudioClip[];
@@ -55,6 +60,15 @@ export interface Timeline {
     sfx: AudioClip[];
     captions: CaptionWord[];
   };
+}
+
+/** Ducking and loudness for the final mix. */
+export interface TimelineMix {
+  duckUnderVoice: boolean;
+  /** 0-100; scales the sidechain compressor's depth. */
+  duckStrength: number;
+  /** Target integrated loudness in LUFS. */
+  loudnessTargetLufs: number;
 }
 
 /** The look, resolved: no modes, no references, only values the compiler can use. */

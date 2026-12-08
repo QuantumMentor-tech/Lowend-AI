@@ -4,7 +4,7 @@
 // content durations so crossfades cannot drift.
 import path from 'node:path';
 import type { CameraMove } from '../../shared/visuals';
-import type { AudioClip, CaptionWord, PictureClip, Timeline, TimelineLook } from '../../shared/timeline';
+import type { AudioClip, CaptionWord, PictureClip, Timeline, TimelineLook, TimelineMix } from '../../shared/timeline';
 
 export interface TimelineScene {
   idx: number;
@@ -35,11 +35,23 @@ export interface BuildTimelineInput {
   groups: TimelineGroup[];
   voice: { sceneIdx: number; path: string; durationSec: number }[];
   /** One or more music beds, each with its own start. */
-  music?: { path: string; gainDb: number; startSec?: number; durationSec?: number }[] | null;
-  sfx?: { path: string; startSec: number; durationSec: number; gainDb: number }[];
+  music?:
+    | {
+        path: string;
+        gainDb: number;
+        startSec?: number;
+        durationSec?: number;
+        fadeInSec?: number;
+        fadeOutSec?: number;
+        loop?: boolean;
+      }[]
+    | null;
+  sfx?: { path: string; startSec: number; durationSec: number; gainDb: number; fadeOutSec?: number }[];
   words?: CaptionWord[];
   /** Resolved look; when absent no grade, effects, watermark or styled captions. */
   look?: TimelineLook | null;
+  /** Ducking and loudness; defaults match the old fixed behaviour. */
+  mix?: TimelineMix | null;
   /** Keep only the first N scenes (a preview build). */
   limit?: number | null;
 }
@@ -169,27 +181,34 @@ export function buildTimeline(input: BuildTimelineInput): Timeline {
         bed.durationSec && bed.durationSec > 0
           ? Math.min(round(bed.durationSec), durationSec - start)
           : durationSec - start;
+      const clip = Math.max(0.2, length);
       return {
         sceneIdx: null,
         path: bed.path,
         startSec: start,
-        durationSec: Math.max(0.2, length),
+        durationSec: clip,
         gainDb: bed.gainDb,
-        loop: true,
+        loop: bed.loop !== false,
+        fadeInSec: Math.max(0, Math.min(round(bed.fadeInSec ?? 0), clip)),
+        fadeOutSec: Math.max(0, Math.min(round(bed.fadeOutSec ?? 0), clip)),
       };
     })
     .filter((clip) => clip.startSec < durationSec);
 
   const sfx: AudioClip[] = (input.sfx ?? [])
     .filter((clip) => clip.path && clip.startSec < durationSec)
-    .map((clip) => ({
-      sceneIdx: null,
-      path: clip.path,
-      startSec: clip.startSec,
-      durationSec: Math.max(0.05, Math.min(clip.durationSec, durationSec - clip.startSec)),
-      gainDb: clip.gainDb,
-      loop: false,
-    }));
+    .map((clip) => {
+      const length = Math.max(0.05, Math.min(clip.durationSec, durationSec - clip.startSec));
+      return {
+        sceneIdx: null,
+        path: clip.path,
+        startSec: clip.startSec,
+        durationSec: length,
+        gainDb: clip.gainDb,
+        loop: false,
+        fadeOutSec: Math.max(0, Math.min(round(clip.fadeOutSec ?? 0), length)),
+      };
+    });
 
   // Words are absolute; a preview build keeps only the part that is rendered.
   const captions = (input.words ?? [])

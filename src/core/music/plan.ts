@@ -50,6 +50,18 @@ const MOOD_RULES: MoodRule[] = [
     pattern:
       /\b(calm|quiet|still|gentle|soft|slow|sleep(y|ing)?|morning|sunrise|sunset|breeze|ocean|waves|rain fell softly|peaceful|rest(ed)?|breathe(d)?|warm|cozy|field(s)?)\b/gi,
   },
+  {
+    mood: 'sad',
+    weight: 2,
+    pattern:
+      /\b(grief|grieving|loss|lost|alone|lonely|tears?|cried|crying|funeral|goodbye|miss(ed)?|heartbroken|sorrow|regret|empty|farewell)\b/gi,
+  },
+  {
+    mood: 'mysterious',
+    weight: 2,
+    pattern:
+      /\b(secret|clue|hidden|unknown|strange|puzzle|riddle|shadowy|whisper(ed|s)?|cipher|enigma|unexplained|vanished|disappeared|conspiracy)\b/gi,
+  },
 ];
 
 function countMatches(text: string, pattern: RegExp): number {

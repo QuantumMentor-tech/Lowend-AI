@@ -1,4 +1,4 @@
-// Planning (chapter moods, needle drops, SFX) and the conversion of a plan into
+﻿// Planning (chapter moods, needle drops, SFX) and the conversion of a plan into
 // absolute-time cues. Everything here is pure apart from the injected library
 // lookup, so the panel preview and the render job cannot disagree.
 import type {
@@ -28,6 +28,11 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   sfxSource: 'library',
   sfxGainDb: -8,
   fadeSec: 1.2,
+  fadeOutSec: 1.2,
+  loopMode: 'loop',
+  duckUnderVoice: true,
+  duckStrength: 50,
+  loudnessTargetLufs: -14,
 };
 
 /** Music a chapter gets when the library has nothing to offer. */
@@ -112,7 +117,7 @@ export function planMusic(input: MusicPlanInput, deps: PlanMusicDeps): MusicPlan
           'No royalty-free music matched mood "' + mood + '" for ' + (group.chapter || 'the opening') + '.',
         );
       }
-    } else if (settings.musicEnabled && settings.source === 'cloud') {
+    } else if (settings.musicEnabled && (settings.source === 'cloud' || settings.source === 'local_ai')) {
       trackId = 'cloud/music/' + mood;
       title = 'Generated ' + mood + ' theme';
       why = reason + ' A cloud model generates the theme for this chapter.';
@@ -340,7 +345,8 @@ export interface EstimateInput {
 /** Cost shown before spending: zero for the local library. */
 export function estimateMusic(input: EstimateInput): MusicEstimate {
   const { plan } = input;
-  const usingMusic = plan.settings.musicEnabled && plan.settings.source === 'cloud';
+  const usingMusic =
+    plan.settings.musicEnabled && (plan.settings.source === 'cloud' || plan.settings.source === 'local_ai');
   const usingSfx = plan.settings.sfxEnabled && plan.settings.sfxSource === 'cloud';
   const sfxCount = usingSfx ? plan.sfx.length : 0;
   const musicSeconds = usingMusic ? Math.max(1, Math.round(input.videoSec)) : 0;
@@ -354,7 +360,7 @@ export function estimateMusic(input: EstimateInput): MusicEstimate {
       provider: null,
       model: null,
       available: true,
-      note: 'Royalty-free library only — no cost.',
+      note: 'Royalty-free library only â€” no cost.',
     };
   }
 
@@ -386,9 +392,11 @@ export function estimateMusic(input: EstimateInput): MusicEstimate {
     available: true,
     note:
       (musicQuote ? musicSeconds + 's of generated music' : 'No generated music') +
-      ' · ' +
+      ' Â· ' +
       (sfxQuote ? sfxCount + ' generated effect(s)' : 'library effects'),
   };
 }
 
 export type { MusicChapterPlan } from '../../shared/music';
+
+
