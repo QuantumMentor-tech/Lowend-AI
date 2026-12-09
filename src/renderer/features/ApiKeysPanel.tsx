@@ -91,18 +91,18 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
   return (
     <Card>
       <CardTitle>{t('keys.title')}</CardTitle>
-      <p className="mt-1 max-w-3xl text-sm text-slate-500 dark:text-slate-400">{t('keys.lede')}</p>
+      <p className="mt-1 max-w-3xl text-sm text-text-muted">{t('keys.lede')}</p>
       {!safeStorage && (
         <p
           role="alert"
-          className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {t('keys.encryptionUnavailable')}
         </p>
       )}
-      <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{t('keys.stubNotice')}</p>
+      <p className="mt-2 text-[11px] text-text-muted">{t('keys.stubNotice')}</p>
 
-      <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+      <ul className="mt-4 divide-y divide-border dark:divide-border">
         {providers.map((provider) => {
           const meta = metas[provider.id];
           const draft = drafts[provider.id] ?? EMPTY_DRAFT;
@@ -115,8 +115,8 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
                   data-testid={`provider-status-${provider.id}`}
                   className={
                     configured
-                      ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                      : 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                      ? 'rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success dark:bg-success/10 dark:text-success'
+                      : 'rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted'
                   }
                 >
                   {configured ? t('keys.statusSaved', { hint: meta?.hint ?? '' }) : t('keys.statusMissing')}
@@ -133,7 +133,7 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
                   placeholder={provider.keyPlaceholder}
                   value={draft.value}
                   onChange={(e) => patchDraft(provider.id, { value: e.target.value, message: null })}
-                  className="min-w-64 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="min-w-64 flex-1 rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text"
                 />
                 <Button
                   variant="primary"
@@ -166,8 +166,8 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
                   data-testid={`key-message-${provider.id}`}
                   className={
                     draft.message.tone === 'ok'
-                      ? 'mt-2 text-xs text-emerald-600 dark:text-emerald-300'
-                      : 'mt-2 text-xs text-rose-600 dark:text-rose-300'
+                      ? 'mt-2 text-xs text-success dark:text-success'
+                      : 'mt-2 text-xs text-danger dark:text-danger'
                   }
                 >
                   {draft.message.text}
@@ -177,7 +177,7 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
           );
         })}
       </ul>
-      <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{t('keys.neverShown')}</p>
+      <p className="mt-2 text-[11px] text-text-muted">{t('keys.neverShown')}</p>
     </Card>
   );
 }

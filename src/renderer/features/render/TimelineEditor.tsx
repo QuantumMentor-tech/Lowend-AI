@@ -170,7 +170,7 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>Timeline</CardTitle>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-text-muted">
             Drag clips to move, drag the right edge to trim, snap and zoom, then check the project before rendering.
           </p>
         </div>
@@ -187,7 +187,7 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
           <input type="range" min={30} max={200} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
         </label>
         <label className="flex items-center gap-1">Snap
-          <select className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-950" value={snap} onChange={(e) => setSnap(Number(e.target.value))}>
+          <select className="rounded border border-border bg-white px-1 py-0.5 text-xs dark:border-border dark:bg-surface" value={snap} onChange={(e) => setSnap(Number(e.target.value))}>
             <option value={0}>Off</option>
             <option value={0.1}>0.1s</option>
             <option value={0.25}>0.25s</option>
@@ -202,10 +202,10 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_220px]">
-        <div className="overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+        <div className="overflow-auto rounded-lg border border-border">
           {TRACKS.map(([track, label]) => (
-            <div key={track} className="flex border-b border-slate-200 last:border-0 dark:border-slate-800">
-              <div className="w-28 shrink-0 bg-slate-50 px-2 py-2 text-[11px] font-medium dark:bg-slate-950">{label}</div>
+            <div key={track} className="flex border-b border-border last:border-0 dark:border-border">
+              <div className="w-28 shrink-0 bg-surface-raised px-2 py-2 text-[11px] font-medium dark:bg-surface">{label}</div>
               <div className="relative h-12 flex-1" style={{ width: timeline.durationSec * zoom + 120, minWidth: '100%' }}>
                 {timeline.clips
                   .filter((clip) => clip.track === track)
@@ -220,54 +220,54 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
                       }}
                       className={`absolute top-1.5 h-9 overflow-hidden rounded border px-1 text-left text-[10px] ${
                         selectedId === clip.id
-                          ? 'border-indigo-500 bg-indigo-100 dark:bg-indigo-500/20'
-                          : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'
+                          ? 'border-primary bg-primary/15 dark:bg-primary/20'
+                          : 'border-border bg-white dark:border-border dark:bg-surface'
                       }`}
                       style={{ left: clip.startSec * zoom, width: Math.max(18, clip.durationSec * zoom) }}
                     >
                       <span className="block truncate">{clip.label}</span>
-                      <span className="block truncate text-[9px] text-slate-400">{stamp(clip.durationSec)}</span>
+                      <span className="block truncate text-[9px] text-text-muted">{stamp(clip.durationSec)}</span>
                       <span
                         role="separator"
                         onPointerDown={(event) => {
                           event.stopPropagation();
                           drag(clip, event, 'trim');
                         }}
-                        className="absolute right-0 top-0 h-full w-1.5 cursor-ew-resize bg-slate-300/70 dark:bg-slate-600/70"
+                        className="absolute right-0 top-0 h-full w-1.5 cursor-ew-resize bg-surface-raised dark:bg-surface-raised"
                       />
                     </button>
                   ))}
-                <span className="pointer-events-none absolute bottom-0 top-0 border-l border-rose-500" style={{ left: playhead * zoom }} />
+                <span className="pointer-events-none absolute bottom-0 top-0 border-l border-danger" style={{ left: playhead * zoom }} />
               </div>
             </div>
           ))}
         </div>
 
-        <div className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800" data-testid="timeline-preview">
-          <p className="text-[11px] uppercase tracking-wide text-slate-400">Live preview</p>
-          <div className="mt-2 flex aspect-video items-center justify-center overflow-hidden rounded bg-slate-950 text-slate-400">
+        <div className="rounded-lg border border-border p-2 text-xs dark:border-border" data-testid="timeline-preview">
+          <p className="text-[11px] uppercase tracking-wide text-text-muted">Live preview</p>
+          <div className="mt-2 flex aspect-video items-center justify-center overflow-hidden rounded bg-black text-text-muted">
             {mediaUrl || activePicture?.previewUrl ? (
               <img src={mediaUrl ?? activePicture?.previewUrl} alt="timeline preview" className="h-full w-full object-cover" />
             ) : (
               <span>{activePicture?.label ?? 'No picture'}</span>
             )}
           </div>
-          <p className="mt-1 line-clamp-3 text-[11px] text-slate-300">{activeVoice?.text ?? 'No voice at playhead.'}</p>
+          <p className="mt-1 line-clamp-3 text-[11px] text-text-muted">{activeVoice?.text ?? 'No voice at playhead.'}</p>
           {selected && (
-            <div className="mt-3 space-y-2 border-t border-slate-200 pt-2 dark:border-slate-800">
+            <div className="mt-3 space-y-2 border-t border-border pt-2 dark:border-border">
               <p className="font-medium">{selected.label}</p>
-              <label className="block text-[10px] uppercase text-slate-400">Start
-                <input type="number" min={0} step={snap || 0.1} className="mt-0.5 w-full rounded border border-slate-300 px-1 py-0.5 dark:border-slate-700 dark:bg-slate-950" value={selected.startSec} onChange={(e) => commit(moveClip(timeline, selected.id, Number(e.target.value), snap))} />
+              <label className="block text-[10px] uppercase text-text-muted">Start
+                <input type="number" min={0} step={snap || 0.1} className="mt-0.5 w-full rounded border border-border px-1 py-0.5 dark:border-border dark:bg-surface" value={selected.startSec} onChange={(e) => commit(moveClip(timeline, selected.id, Number(e.target.value), snap))} />
               </label>
-              <label className="block text-[10px] uppercase text-slate-400">Duration
-                <input type="number" min={0.1} step={snap || 0.1} className="mt-0.5 w-full rounded border border-slate-300 px-1 py-0.5 dark:border-slate-700 dark:bg-slate-950" value={selected.durationSec} onChange={(e) => commit(trimClip(timeline, selected.id, Number(e.target.value), snap))} />
+              <label className="block text-[10px] uppercase text-text-muted">Duration
+                <input type="number" min={0.1} step={snap || 0.1} className="mt-0.5 w-full rounded border border-border px-1 py-0.5 dark:border-border dark:bg-surface" value={selected.durationSec} onChange={(e) => commit(trimClip(timeline, selected.id, Number(e.target.value), snap))} />
               </label>
               {selected.track === 'voice' && (
                 <>
-                  <button type="button" className="rounded border border-slate-300 px-1.5 py-0.5 text-[10px] dark:border-slate-700" onClick={() => commit(setVoiceLinked(timeline, selected.id, !selected.linked))}>
+                  <button type="button" className="rounded border border-border px-1.5 py-0.5 text-[10px] dark:border-border" onClick={() => commit(setVoiceLinked(timeline, selected.id, !selected.linked))}>
                     {selected.linked ? 'Unlink from scene' : 'Link to scene'}
                   </button>
-                  <input className="w-full rounded border border-slate-300 px-1 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-950" value={selected.text ?? ''} onChange={(e) => update({ ...timeline, clips: timeline.clips.map((clip) => clip.id === selected.id ? { ...clip, text: e.target.value } : clip) })} />
+                  <input className="w-full rounded border border-border px-1 py-0.5 text-[11px] dark:border-border dark:bg-surface" value={selected.text ?? ''} onChange={(e) => update({ ...timeline, clips: timeline.clips.map((clip) => clip.id === selected.id ? { ...clip, text: e.target.value } : clip) })} />
                   <Button variant="ghost" onClick={() => setMessage('Line marked for re-record. The voice job will render only this line.')}>Re-record this line</Button>
                 </>
               )}
@@ -276,16 +276,16 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
         </div>
       </div>
 
-      {message && <p role="status" className="mt-2 text-xs text-indigo-600 dark:text-indigo-300">{message}</p>}
+      {message && <p role="status" className="mt-2 text-xs text-primary dark:text-primary">{message}</p>}
 
-      <div className="mt-3 rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-800" data-testid="timeline-check">
+      <div className="mt-3 rounded-lg border border-border p-2 text-xs dark:border-border" data-testid="timeline-check">
         <div className="flex items-center justify-between">
           <p className="font-medium">Check and fix before render</p>
-          <span className={issues.length ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-300'}>{issues.length ? `${issues.length} issue(s)` : 'No issues'}</span>
+          <span className={issues.length ? 'text-warning dark:text-warning' : 'text-success dark:text-success'}>{issues.length ? `${issues.length} issue(s)` : 'No issues'}</span>
         </div>
         {issues.map((issue: TimelineIssue) => (
           <div key={issue.id} className="mt-1 flex items-center justify-between gap-2">
-            <span className={issue.severity === 'error' ? 'text-rose-600 dark:text-rose-300' : 'text-amber-600 dark:text-amber-300'}>{issue.message}</span>
+            <span className={issue.severity === 'error' ? 'text-danger dark:text-danger' : 'text-warning dark:text-warning'}>{issue.message}</span>
             {issue.fix && <Button variant="ghost" onClick={() => commit(applyFix(timeline, issue))}>Fix</Button>}
           </div>
         ))}

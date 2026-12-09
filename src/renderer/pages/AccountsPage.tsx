@@ -8,7 +8,7 @@ import { Card, CardTitle, PageHeader } from '../components/Page';
 import Button from '../components/Button';
 
 const FIELD =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-xs dark:border-border dark:bg-surface dark:text-text';
 
 const NOTES: Record<string, string> = {
   openrouter: 'One account for many text models and some image models. Best when you want a single key for AI writing.',
@@ -127,7 +127,7 @@ export default function AccountsPage() {
         lede="Connect provider accounts, see what each provides, and choose which model serves each task."
       />
       {message && (
-        <p role="status" className="mb-4 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900">
+        <p role="status" className="mb-4 rounded-lg border border-border bg-white px-3 py-2 text-xs dark:border-border dark:bg-surface">
           {message}
         </p>
       )}
@@ -143,20 +143,20 @@ export default function AccountsPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <CardTitle>{provider.label}</CardTitle>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{NOTES[id]}</p>
+                  <p className="mt-1 text-xs text-text-muted">{NOTES[id]}</p>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[11px] ${
                     connected
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                      ? 'bg-success/10 text-success dark:bg-success/10 dark:text-success'
+                      : 'bg-surface-raised text-text-muted dark:bg-surface-raised dark:text-text-muted'
                   }`}
                   data-testid={`account-status-${id}`}
                 >
                   {connected ? 'Connected' : 'Not connected'}
                 </span>
               </div>
-              <label className="mt-3 block text-[11px] uppercase tracking-wide text-slate-400">
+              <label className="mt-3 block text-[11px] uppercase tracking-wide text-text-muted">
                 API key
                 <input
                   type="password"
@@ -167,10 +167,10 @@ export default function AccountsPage() {
                   onChange={(event) => setDrafts((prev) => ({ ...prev, [id]: event.target.value }))}
                 />
               </label>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] text-text-muted">
                 Format: {provider.keyPlaceholder}. {provider.hint}
               </p>
-              {meta?.hint && <p className="mt-1 font-mono text-[11px] text-slate-400">Saved: {meta.hint}</p>}
+              {meta?.hint && <p className="mt-1 font-mono text-[11px] text-text-muted">Saved: {meta.hint}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
                   data-testid={`account-connect-${id}`}
@@ -186,7 +186,7 @@ export default function AccountsPage() {
                 )}
                 {provider.docsUrl && (
                   <a
-                    className="text-xs text-indigo-600 underline dark:text-indigo-300"
+                    className="text-xs text-primary underline dark:text-primary"
                     href={provider.docsUrl}
                     target="_blank"
                     rel="noreferrer"
@@ -202,7 +202,7 @@ export default function AccountsPage() {
 
       <Card className="mt-6">
         <CardTitle>Pick the best model automatically</CardTitle>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs text-text-muted">
           The first connected provider that supports the task is used automatically; the rest are
           failover. Per-scene image and voice overrides are available in Scene Edit.
         </p>
@@ -213,10 +213,10 @@ export default function AccountsPage() {
             const chosen =
               offerings.find((offering) => offering.id === overrides[task.id]) ?? connectedOffering ?? offerings[0];
             return (
-              <div key={task.id} className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[160px_1fr]" data-testid={`model-picker-${task.id}`}>
+              <div key={task.id} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[160px_1fr]" data-testid={`model-picker-${task.id}`}>
                 <div>
                   <p className="text-sm font-medium">{task.label}</p>
-                  <p className="text-[11px] text-slate-400">{connectedOffering ? 'Automatic' : 'No connected model'}</p>
+                  <p className="text-[11px] text-text-muted">{connectedOffering ? 'Automatic' : 'No connected model'}</p>
                 </div>
                 <div>
                   <select
@@ -232,12 +232,12 @@ export default function AccountsPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-1 text-[11px] text-text-muted">
                     {chosen
                       ? `${chosen.provider} · ${chosen.model} · ${priceLabel(chosen)}`
                       : 'No model in the catalog for this task.'}
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-text-muted">
                     Failover:{' '}
                     {offerings
                       .filter((offering) => configured.has(offering.provider) && offering.id !== chosen?.id)

@@ -136,7 +136,14 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex h-screen w-screen overflow-hidden bg-background text-text">
+      <a
+        href="#main"
+        data-testid="skip-link"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-body focus:shadow-raised"
+      >
+        {t('a11y.skipToContent')}
+      </a>
       <Sidebar
         current={page}
         onNavigate={navigate}
@@ -145,27 +152,27 @@ export default function App() {
         restarts={worker.restarts}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white/70 px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60">
-          <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{t(PAGE_LABEL[page])}</span>
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/70 px-6 backdrop-blur">
+          <span className="text-body font-medium text-text-muted">{t(PAGE_LABEL[page])}</span>
           <div className="flex items-center gap-3">
             <SetupPills engines={engines} setup={setup} onOpen={openSetup} />
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            <span className="text-caption text-text-muted">
               v{state?.capabilities.versions.app ?? '0.0.0'}
             </span>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-5xl px-6 py-8 sm:px-8">
             {controller.error && (
               <p
                 role="alert"
-                className="mb-6 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+                className="mb-6 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger dark:bg-danger/10 dark:text-danger"
               >
                 {controller.error}
               </p>
             )}
-            {state ? content() : <p className="text-sm text-slate-500 dark:text-slate-400">{t('common.loading')}</p>}
+            {state ? content() : <p className="text-sm text-text-muted">{t('common.loading')}</p>}
           </div>
         </main>
       </div>

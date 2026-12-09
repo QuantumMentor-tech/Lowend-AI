@@ -1,17 +1,10 @@
-// Durable record of finished renders: which project made which file, and
-// whether it was a preview, so the UI can offer "open the last video".
+// Durable record of finished builds: which project made which file, in which
+// mode, what it cost and which scenes fell back to a placeholder.
 import type { Db } from '../db/sqlite';
+import type { BuildMode } from '../../shared/build';
+import type { RenderSummary } from '../../shared/timeline';
 
-export interface RenderRecord {
-  id: string;
-  projectId: string;
-  mp4Path: string;
-  srtPath: string;
-  durationSec: number;
-  encoder: string;
-  preview: boolean;
-  createdAt: number;
-}
+export type RenderRecord = RenderSummary;
 
 interface RenderRow {
   id: string;
@@ -22,9 +15,26 @@ interface RenderRow {
   encoder: string;
   preview: number;
   created_at: number;
+  mode: string | null;
+  file_size_bytes: number | null;
+  actual_usd: number | null;
+  estimate_low_usd: number | null;
+  estimate_high_usd: number | null;
+  failed_scenes: string | null;
+}
+
+function parseFailed(raw: string | null): number[] {
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((entry): entry is number => typeof entry === 'number') : [];
+  } catch {
+    return [];
+  }
 }
 
 function toRecord(row: RenderRow): RenderRecord {
+  const mode = (row.mode as BuildMode | null) ?? (row.preview === 1 ? 'preview' : 'full');
   return {
     id: row.id,
     projectId: row.project_id,
@@ -34,6 +44,12 @@ function toRecord(row: RenderRow): RenderRecord {
     encoder: row.encoder,
     preview: row.preview === 1,
     createdAt: row.created_at,
+    mode,
+    fileSizeBytes: row.file_size_bytes ?? 0,
+    actualUsd: row.actual_usd ?? 0,
+    estimateLowUsd: row.estimate_low_usd ?? 0,
+    estimateHighUsd: row.estimate_high_usd ?? 0,
+    failedScenes: parseFailed(row.failed_scenes),
   };
 }
 
@@ -43,11 +59,15 @@ export class RenderStore {
   save(record: RenderRecord): void {
     this.db
       .prepare(
-        'INSERT INTO renders (id, project_id, mp4_path, srt_path, duration_sec, encoder, preview, created_at)' +
-          ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)' +
+        'INSERT INTO renders (id, project_id, mp4_path, srt_path, duration_sec, encoder, preview, created_at,' +
+          ' mode, file_size_bytes, actual_usd, estimate_low_usd, estimate_high_usd, failed_scenes)' +
+          ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
           ' ON CONFLICT(id) DO UPDATE SET mp4_path = excluded.mp4_path, srt_path = excluded.srt_path,' +
           '   duration_sec = excluded.duration_sec, encoder = excluded.encoder, preview = excluded.preview,' +
-          '   created_at = excluded.created_at',
+          '   created_at = excluded.created_at, mode = excluded.mode,' +
+          '   file_size_bytes = excluded.file_size_bytes, actual_usd = excluded.actual_usd,' +
+          '   estimate_low_usd = excluded.estimate_low_usd, estimate_high_usd = excluded.estimate_high_usd,' +
+          '   failed_scenes = excluded.failed_scenes',
       )
       .run(
         record.id,
@@ -58,6 +78,12 @@ export class RenderStore {
         record.encoder,
         record.preview ? 1 : 0,
         record.createdAt,
+        record.mode ?? (record.preview ? 'preview' : 'full'),
+        record.fileSizeBytes ?? 0,
+        record.actualUsd ?? 0,
+        record.estimateLowUsd ?? 0,
+        record.estimateHighUsd ?? 0,
+        JSON.stringify(record.failedScenes ?? []),
       );
   }
 

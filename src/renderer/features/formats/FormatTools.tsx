@@ -12,8 +12,8 @@ import { Card, CardTitle } from '../../components/Page';
 import { formatScenes } from './scenes';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'text-[11px] uppercase tracking-wide text-text-muted';
 
 const DOODLE_STYLES: DoodleSettings['style'][] = ['stick', 'doodle', 'whiteboard'];
 
@@ -148,7 +148,7 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
     <div className="grid gap-4">
       <Card>
         <CardTitle>{t('format.doodle.title')}</CardTitle>
-        <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('format.doodle.lede')}</p>
+        <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('format.doodle.lede')}</p>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col">
@@ -249,10 +249,10 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
           </Button>
         </div>
 
-        {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
+        {error && <p className="mt-2 text-xs text-danger dark:text-danger">{error}</p>}
 
         {doodlePlan && (
-          <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400" data-testid="doodle-summary">
+          <p className="mt-2 text-[11px] text-text-muted" data-testid="doodle-summary">
             {t('format.doodle.beats', {
               count: doodlePlan.pictureCount,
               duration: formatDuration(doodlePlan.durationSec),
@@ -260,7 +260,7 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
           </p>
         )}
         {doodlePlan && doodlePlan.warnings.length > 0 && (
-          <ul className="mt-2 list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">
+          <ul className="mt-2 list-disc pl-5 text-[11px] text-warning dark:text-warning">
             {doodlePlan.warnings.map((warning, index) => (
               <li key={index}>{warning}</li>
             ))}
@@ -270,7 +270,7 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
 
       <Card>
         <CardTitle>{t('format.trailer.title')}</CardTitle>
-        <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('format.trailer.lede')}</p>
+        <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('format.trailer.lede')}</p>
 
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2">
@@ -305,8 +305,8 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
                   }
                   className={
                     on
-                      ? 'rounded-md bg-indigo-500 px-2 py-0.5 text-[11px] font-medium text-white'
-                      : 'rounded-md border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                      ? 'rounded-md bg-primary/100 px-2 py-0.5 text-[11px] font-medium text-white'
+                      : 'rounded-md border border-border px-2 py-0.5 text-[11px] text-text-muted dark:border-border dark:text-text-muted'
                   }
                 >
                   {aspect}
@@ -350,7 +350,7 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
         </div>
 
         {trailerPlan && (
-          <div className="mt-2 text-[11px] text-slate-500 dark:text-slate-400" data-testid="trailer-summary">
+          <div className="mt-2 text-[11px] text-text-muted" data-testid="trailer-summary">
             <p>
               {t('format.trailer.cuts', {
                 count: trailerPlan.cuts.length,
@@ -361,7 +361,7 @@ export default function FormatTools({ projectId, title, thumbnail, scenes, onBui
           </div>
         )}
         {trailerPlan && trailerPlan.warnings.length > 0 && (
-          <ul className="mt-2 list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">
+          <ul className="mt-2 list-disc pl-5 text-[11px] text-warning dark:text-warning">
             {trailerPlan.warnings.map((warning, index) => (
               <li key={index}>{warning}</li>
             ))}

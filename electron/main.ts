@@ -1,8 +1,22 @@
 // Electron main process: window lifecycle, IPC, settings, secret storage and
 // the supervisor for the job worker process. The renderer never touches the
 // database, the filesystem or an API key directly.
-import { app, BrowserWindow, clipboard, crashReporter, dialog, nativeImage, safeStorage, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  crashReporter,
+  dialog,
+  nativeImage,
+  net,
+  Notification,
+  protocol,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
 import path from 'node:path';
+import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { existsSync, promises as fsp } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -18,16 +32,22 @@ import { EntityStore } from '../src/core/characters/store';
 import { CharacterService } from '../src/core/characters/service';
 import { planVisuals } from '../src/core/visuals/pacing';
 import { RenderStore } from '../src/core/render/store';
+import { RenderStatsStore } from '../src/core/render/stats';
 import { renderOutputDir } from '../src/core/render/build';
 import { placeMusic } from '../src/core/render/build';
 import { buildTimeline } from '../src/core/render/timeline';
 import { compileAudioPreview } from '../src/core/render/compiler';
 import { createFfmpegToolchain } from '../src/core/render/ffmpeg';
+import { buildPreflight } from '../src/core/build/preflight';
+import { estimateBuild } from '../src/core/build/estimate';
+import { parseScript } from '../src/core/script';
 import { probeFfmpeg } from './worker/ffmpeg-run';
 import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
 import { PROVIDERS } from '../src/core/settings/providers';
 import { CH } from '../src/shared/channels';
 import type { AppSettings, JobEvent, JobStartInput, JobsSnapshot, SettingsState } from '../src/shared/types';
+import type { BuildOutputOverride } from '../src/shared/build';
+import { MEDIA_SCHEME } from '../src/shared/media';
 import type { RenderProbe } from '../src/shared/timeline';
 import { Logger } from './logger';
 import {
@@ -72,7 +92,7 @@ import type {
   NarrationRenderInput,
   ScriptWriterInput,
 } from '../src/shared/providers';
-import type { VisualControls as VisualControlsShape } from '../src/shared/visuals';
+import type { VisualControls as VisualControlsShape, VisualSettings } from '../src/shared/visuals';
 import type { AiResult } from '../src/shared/types';
 import type { LookSettings, MyStyleInput } from '../src/shared/look';
 import { MAX_REFERENCE_IMAGES } from '../src/shared/look';
@@ -160,7 +180,7 @@ function csp(dev: boolean): string {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
-    "media-src 'self' data: blob:",
+    "media-src 'self' data: blob: " + MEDIA_SCHEME + ":",
     "font-src 'self' data:",
     dev
       ? "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"
@@ -176,6 +196,15 @@ function csp(dev: boolean): string {
 // Tests point this at a throwaway folder so they never touch real user data.
 const userDataOverride = process.env.LOWEND_USER_DATA_DIR;
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride));
+
+// The built-in player streams the finished MP4 through this scheme; the
+// renderer never gets a file:// URL. Registered before app ready on purpose.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
+]);
 
 let paths: AppPaths;
 let logger: Logger;
@@ -195,6 +224,7 @@ let visualDeps: VisualDeps;
 let entityStore: EntityStore;
 let characterService: CharacterService;
 let renderStore: RenderStore;
+let renderStats: RenderStatsStore;
 let styleStore: MyStyleStore;
 let shotStore: SceneShotStore;
 let overrideStore: SceneOverrideStore;
@@ -1279,6 +1309,130 @@ function registerIpc(): void {
   // ----- render -----
   handleIpc(CH.renderProbe, () => probeRenderFfmpeg());
 
+  handleIpc(CH.renderPreflight, async (_event, raw: unknown) => {
+    // Test-only seam: Playwright injects a pre-flight result to exercise blocked
+    // and failure states without live providers. Never set outside NODE_ENV=test.
+    if (process.env.NODE_ENV === 'test' && process.env.LOWEND_TEST_PREFLIGHT) {
+      try {
+        return JSON.parse(process.env.LOWEND_TEST_PREFLIGHT);
+      } catch {
+        logger.warn('LOWEND_TEST_PREFLIGHT was not valid JSON; using the real pre-flight');
+      }
+    }
+    const input = (raw ?? {}) as {
+      projectId?: string;
+      scenes?: number;
+      picturesReady?: number;
+      pictureSource?: 'auto' | 'stock' | 'ai';
+      previewScenes?: number;
+      videoDurationSec?: number;
+      script?: string;
+    };
+    const current = settings.get();
+    const script = typeof input.script === 'string' ? input.script : '';
+    const parsed = parseScript(script);
+    const sceneCount = Math.max(0, Number(input.scenes) || parsed.scenes.length);
+    const coverCount =
+      Number(input.previewScenes) > 0 ? Math.min(sceneCount, Number(input.previewScenes)) : sceneCount;
+
+    const coveredParsed = parsed.scenes.slice(0, Math.max(1, coverCount));
+    const planScenes =
+      parsed.scenes.length > 0
+        ? coveredParsed.map((scene) => ({
+            idx: scene.idx,
+            chapter: scene.chapter,
+            narration: scene.narration,
+            imgPrompt: scene.imgPrompt,
+          }))
+        : Array.from({ length: Math.max(1, coverCount) }, (_, idx) => ({
+            idx,
+            chapter: '',
+            narration: 'scene',
+            imgPrompt: '',
+          }));
+    const visual: VisualSettings = {
+      pacing: 'normal',
+      source: input.pictureSource ?? 'auto',
+      aspect: current.render.aspect,
+      mood: '',
+    };
+    const plan = planVisuals(planScenes, visual);
+    const dimensions = renderDimensions(current.render.aspect, current.render.resolution);
+
+    const narration = current.narration;
+    const voiceProvider = narration.storyteller.provider;
+    const localVoice = voiceProvider === 'edge' || voiceProvider === 'kokoro';
+    const voiceReady = localVoice || secrets.has(voiceProvider) || ai.usableOfferings('tts').length > 0;
+    const voiceDetail = localVoice
+      ? `${voiceProvider} voice · ${narration.storyteller.voice}`
+      : voiceReady
+        ? `${voiceProvider} key saved`
+        : `${voiceProvider} has no key`;
+
+    const chars = coveredParsed.reduce(
+      (sum, scene) => sum + scene.narration.length + scene.dialogue.reduce((n, line) => n + line.text.length, 0),
+      0,
+    );
+    const voiceCost = ai.router.estimate({ kind: 'tts', text: 'x'.repeat(Math.max(40, Math.min(80_000, chars))) }, {
+      action: 'build-voice',
+    });
+    const pictureCost = ai.router.estimate(
+      {
+        kind: 'image',
+        prompt: 'x'.repeat(400),
+        count: 1,
+        aspect: current.render.aspect,
+      },
+      { action: 'build-picture' },
+    );
+
+    const fullBuild = coverCount >= sceneCount && sceneCount > 0;
+    const durationSec =
+      Number(input.videoDurationSec) > 0 && fullBuild
+        ? Number(input.videoDurationSec)
+        : Math.max(5, coverCount * 3 + plan.pictureCount * 0.2);
+    const estimate = estimateBuild({
+      sceneCount: Math.max(1, coverCount),
+      pictureCount: plan.pictureCount,
+      voicePerSceneUsd: (voiceCost.estimate?.amount ?? 0) / Math.max(1, coverCount),
+      pictureUsd: pictureCost.estimate?.amount ?? 0,
+      videoDurationSec: durationSec,
+      renderThroughput: renderStats.throughput(os.hostname() || 'this-machine', dimensions.width, dimensions.height),
+    });
+
+    const outDir = (() => {
+      try {
+        return pathPolicy.assertAllowed(current.outputDir, { label: 'output folder', kind: 'dir', allowMissing: true });
+      } catch {
+        return current.outputDir;
+      }
+    })();
+    let freeDiskBytes: number | null = null;
+    try {
+      const stat = await fsp.statfs(outDir);
+      freeDiskBytes = Number(stat.bavail) * Number(stat.bsize);
+    } catch {
+      freeDiskBytes = null;
+    }
+    const requiredDiskBytes = Math.round(durationSec * 1.6 * 1024 * 1024 * 1.15 + plan.pictureCount * 1.5 * 1024 * 1024);
+
+    return buildPreflight({
+      script,
+      sceneCount,
+      picturesReady: Math.max(0, Math.min(sceneCount, Number(input.picturesReady) || 0)),
+      autoFill: true,
+      voice: { ready: voiceReady, detail: voiceDetail },
+      pictureSource: input.pictureSource ?? 'auto',
+      stockReady: ai.usableOfferings('stock').length > 0,
+      aiImagesReady: ai.usableOfferings('image').length > 0,
+      freeDiskBytes,
+      requiredDiskBytes,
+      estimate,
+      weakForLocalVideo: ai.usableOfferings('video').length === 0,
+      wantsLocalVideo: current.installMode === 'local',
+    });
+  });
+
   handleIpc(CH.renderStart, async (_event, raw: unknown) => {
     const input = (raw ?? {}) as Record<string, unknown>;
     const projectId = typeof input.projectId === 'string' ? input.projectId : '';
@@ -1288,6 +1442,18 @@ function registerIpc(): void {
 
     const current = settings.get();
     const jobId = randomUUID();
+    const mode =
+      input.mode === 'preview' || input.mode === 'changed' || input.mode === 'full'
+        ? input.mode
+        : input.preview
+          ? 'preview'
+          : 'full';
+    const preview = mode === 'preview';
+    const override = (input.output ?? {}) as BuildOutputOverride;
+    const aspect = override.aspect ?? current.render.aspect;
+    const dimensions = renderDimensions(aspect, override.resolution ?? current.render.resolution);
+    const fps = Number(override.fps) > 0 ? Number(override.fps) : current.render.fps;
+    const startedAt = Date.now();
 
     // The look is resolved here, once, so the worker never has to guess: the
     // timeline it builds is exactly what the panel previewed.
@@ -1301,56 +1467,62 @@ function registerIpc(): void {
       projectId,
       scenes,
       narration: current.narration,
-      preview: Boolean(input.preview),
-      width:
-        Number(input.width) > 0
-          ? Number(input.width)
-          : renderDimensions(current.render.aspect, current.render.resolution).width,
-      height:
-        Number(input.height) > 0
-          ? Number(input.height)
-          : renderDimensions(current.render.aspect, current.render.resolution).height,
+      mode,
+      preview,
+      width: Number(input.width) > 0 ? Number(input.width) : dimensions.width,
+      height: Number(input.height) > 0 ? Number(input.height) : dimensions.height,
       encoderPreference: current.render.encoder,
       motionStrength: current.render.motionStrength,
       pauseBetweenScenesSec: current.render.pauseBetweenScenesSec,
       endSilenceSec: current.render.endSilenceSec,
       chapterTitles: current.render.chapterTitles,
       titleFontPath: current.render.titleFontPath,
-      fps: current.render.fps,
+      fps,
       crossfadeSec: typeof input.crossfadeSec === 'number' ? input.crossfadeSec : current.render.crossfadeSec,
       burnCaptions: typeof input.burnCaptions === 'boolean' ? input.burnCaptions : current.render.burnCaptions,
       look: resolvedLook.look,
       // Rendering again must not return a stale cached MP4; a resume still caches.
+      // A "changed" build omits the nonce so an unchanged storyboard reuses the
+      // previous MP4 instead of re-encoding it.
       nonce: jobId,
+      startedAt,
+      spendingCapUsd:
+        typeof input.spendingCapUsd === 'number' && input.spendingCapUsd > 0 ? input.spendingCapUsd : null,
+      forceScenes: Array.isArray(input.forceScenes) ? input.forceScenes : [],
+      placeholders: Array.isArray(input.placeholders) ? input.placeholders : [],
+      estimate: input.estimate,
     };
     delete params.ffmpegPath;
     delete params.whisper;
     delete params.outDir;
-    params.outputDir = pathPolicy.assertAllowed(
-      renderOutputDir(settings.get().outputDir, projectId, Boolean(input.preview)),
-      { label: 'render output', allowMissing: true },
-    );
+    params.outputDir = pathPolicy.assertAllowed(renderOutputDir(settings.get().outputDir, projectId, preview), {
+      label: 'render output',
+      allowMissing: true,
+    });
     for (const warning of resolvedLook.warnings) logger.warn('look: ' + warning);
     if (!params.visual) {
       params.visual = {
         pacing: 'normal',
         source: 'auto',
-        aspect: current.render.aspect,
+        aspect,
         mood: '',
       };
+    } else {
+      params.visual = { ...(params.visual as Record<string, unknown>), aspect };
     }
     workerHost?.send({
       type: 'start',
       jobId,
       kind: 'render.build',
       params,
-      title: input.preview ? 'Preview build' : 'Build everything',
+      title: mode === 'preview' ? 'Preview build' : mode === 'changed' ? 'Rebuild changed scenes' : 'Build everything',
     });
     logger.info('render job queued', { jobId, scenes: scenes.length, preview: Boolean(input.preview) });
     return { ok: true, jobId };
   });
 
   handleIpc(CH.renderLast, (_event, projectId: string) => renderStore.latest(String(projectId)));
+  handleIpc(CH.renderHistory, (_event, projectId: string) => renderStore.list(String(projectId)));
 
   // ----- look -----
   handleIpc(CH.lookSnapshot, async (_event, projectId?: string) => {
@@ -2223,9 +2395,26 @@ function registerIpc(): void {
 
 function onWorkerEvent(event: JobEvent): void {
   broadcast(CH.jobsEvent, event);
-  if (event.type === 'job-updated' && event.job.status === 'done' && !countedBuilds.has(event.job.id)) {
-    countedBuilds.add(event.job.id);
-    storageService.bumpUsage({ builds: 1 });
+  if (event.type === 'job-updated' && event.job.status === 'done') {
+    if (!countedBuilds.has(event.job.id)) {
+      countedBuilds.add(event.job.id);
+      storageService.bumpUsage({ builds: 1 });
+    }
+    if (event.job.kind === 'render.build') notifyBuildDone(event.job);
+  }
+}
+
+/** OS notification + optional sound when a build finishes. */
+function notifyBuildDone(job: { title: string }): void {
+  try {
+    const backup = settings.get().backup;
+    if (!backup.notifyWhenDone) return;
+    if (Notification.isSupported()) {
+      new Notification({ title: 'Build finished', body: `${job.title} is ready to watch.` }).show();
+    }
+    if (backup.soundWhenDone) shell.beep();
+  } catch {
+    /* notifications are best effort */
   }
 }
 
@@ -2360,6 +2549,23 @@ async function bootstrap(): Promise<void> {
 
   settings = new SettingsStore(paths.configPath, path.join(videosDir, 'Lowend AI'));
   settings.load();
+
+  // Finished videos stream through our own scheme; only the configured output
+  // folder is served, and traversal is rejected.
+  protocol.handle(MEDIA_SCHEME, async (request) => {
+    try {
+      const target = new URL(request.url).searchParams.get('path') ?? '';
+      const root = path.resolve(settings.get().outputDir);
+      const resolved = path.resolve(target);
+      const relative = path.relative(root, resolved);
+      if (!target || relative.startsWith('..') || path.isAbsolute(relative)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      return await net.fetch(pathToFileURL(resolved).toString());
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
   if (settings.get().backup.crashReports) {
     crashReporter.start({
       productName: 'Lowend AI Video',
@@ -2432,6 +2638,7 @@ async function bootstrap(): Promise<void> {
   });
   entityStore = new EntityStore(readDb);
   renderStore = new RenderStore(readDb);
+  renderStats = new RenderStatsStore(readDb);
   styleStore = new MyStyleStore(readDb);
   shotStore = new SceneShotStore(readDb);
   overrideStore = new SceneOverrideStore(readDb);

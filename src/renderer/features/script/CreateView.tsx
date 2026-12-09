@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import {
   MODES,
   PRESETS,
+  SAMPLE_SCRIPT,
   applyFix,
   buildAiPrompt,
   getPreset,
@@ -23,8 +24,8 @@ import LongFormPanel from './LongFormPanel';
 type CopyStatus = 'idle' | 'copied' | 'failed';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
 
 function Field({ label, className = '', children }: { label: string; className?: string; children: React.ReactNode }) {
   return (
@@ -69,8 +70,8 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
               onClick={() => patchForm({ mode })}
               className={`rounded-lg border px-2.5 py-2 text-left text-xs transition ${
                 form.mode === mode
-                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200'
-                  : 'border-slate-200 text-slate-600 hover:border-indigo-300 dark:border-slate-800 dark:text-slate-300'
+                  ? 'border-primary bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary'
+                  : 'border-border text-text-muted hover:border-primary/35 dark:border-border dark:text-text-muted'
               }`}
             >
               {t(`mode.${mode}`)}
@@ -102,7 +103,7 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
             </select>
           </Field>
         </div>
-        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-2 text-[11px] text-text-muted">
           {t('preset.aspect', { aspect: preset.aspect })} · {t('preset.target', { minutes: preset.targetMinutes })}
         </p>
 
@@ -128,7 +129,7 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
         </div>
 
         {form.mode === 'season' && (
-          <p className="mt-3 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+          <p className="mt-3 rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary dark:bg-primary/10 dark:text-primary">
             {t('create.seasonHint')}
           </p>
         )}
@@ -142,6 +143,11 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
       />
 
       <Card>
+        <div className="mb-2 flex justify-end">
+          <Button data-testid="load-sample" variant="ghost" onClick={() => patchForm({ script: SAMPLE_SCRIPT })}>
+            {t('create.loadSample')}
+          </Button>
+        </div>
         <Field label={t('create.scriptLabel')}>
           <textarea
             rows={16}
@@ -152,7 +158,7 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
             onChange={(e) => patchForm({ script: e.target.value })}
           />
         </Field>
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="stats">
+        <p className="mt-2 text-xs text-text-muted" data-testid="stats">
           {t('create.stats', {
             words: parsed.wordCount,
             duration: formatDuration(parsed.totalDurationSec),
@@ -195,14 +201,14 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
         </div>
 
         {copyStatus === 'copied' && (
-          <p role="status" className="mt-2 text-xs text-emerald-600 dark:text-emerald-300">
+          <p role="status" className="mt-2 text-xs text-success dark:text-success">
             {t('create.copied')}
           </p>
         )}
         {copyStatus === 'failed' && (
           <div role="alert" className="mt-2">
-            <p className="text-xs text-rose-600 dark:text-rose-300">{t('create.copyFailed')}</p>
-            <label className="mt-2 flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-danger dark:text-danger">{t('create.copyFailed')}</p>
+            <label className="mt-2 flex flex-col text-[11px] uppercase tracking-wide text-text-muted">
               {t('create.promptPreview')}
               <textarea
                 readOnly

@@ -44,10 +44,14 @@ export function coveredScenes(
   const ordered = [...options.scenes].sort((a, b) => a.idx - b.idx);
   const scenes = limit && limit > 0 ? ordered.slice(0, limit) : ordered;
   const audio = new Map(deps.sceneAudio.list(options.projectId).map((info) => [info.sceneIdx, info]));
+  const placeholders = new Set(options.placeholderScenes ?? []);
   return scenes.map((scene) => {
     // A hand-set length is an explicit instruction: it wins over the measurement.
     const override = deps.durationOverride?.(options.projectId, scene.idx) ?? null;
     if (override !== null && override > 0) return { idx: scene.idx, durationSec: override };
+    // A placeholder scene has no narration of its own, even if an older take is
+    // still in the store from a previous build.
+    if (placeholders.has(scene.idx)) return { idx: scene.idx, durationSec: 2.5 };
     const measured = audio.get(scene.idx);
     return { idx: scene.idx, durationSec: measured && measured.durationSec > 0 ? measured.durationSec : 2.5 };
   });
@@ -74,23 +78,53 @@ export function plannedGroups(
   );
 
   const shots = deps.shots?.(options.projectId);
+  const placeholders = new Set(options.placeholderScenes ?? []);
+  const placeholderPath = options.placeholderPath ?? null;
   const groups: TimelineGroup[] = [];
   for (const group of plan.groups) {
     const asset = deps.visuals.get(options.projectId, group.index);
-    if (!asset?.path) continue;
-    const media: TimelineGroup['media'] = /\.(mp4|mov|webm|mkv|m4v)$/i.test(asset.path) ? 'video' : 'still';
-    const anchorIdx = group.scenes[0]?.idx ?? 0;
+    const groupScenes = group.scenes.map((scene) => scene.idx);
+    const normal = groupScenes.filter((idx) => !placeholders.has(idx));
+    const held = groupScenes.filter((idx) => placeholders.has(idx));
+    const anchorIdx = normal[0] ?? group.scenes[0]?.idx ?? 0;
     // A directed shot decides the camera move; without one the mood does.
     const shot = shots?.get(anchorIdx);
-    groups.push({
-      sceneIdx: anchorIdx,
-      scenes: group.scenes.map((scene) => scene.idx),
-      path: asset.path,
-      media,
-      camera: shot ? motionToCamera(shot.motion) : (group.scenes[0]?.camera ?? 'none'),
+    if (asset?.path && normal.length > 0) {
+      const media: TimelineGroup['media'] = /\.(mp4|mov|webm|mkv|m4v)$/i.test(asset.path) ? 'video' : 'still';
+      groups.push({
+        sceneIdx: anchorIdx,
+        scenes: normal,
+        path: asset.path,
+        media,
+        camera: shot ? motionToCamera(shot.motion) : (group.scenes[0]?.camera ?? 'none'),
+      });
+    }
+    // Scenes the user accepted as placeholders get the neutral still, even when
+    // they share a planned group with scenes that did render.
+    if (held.length > 0) {
+      groups.push({
+        sceneIdx: held[0],
+        scenes: held,
+        path: placeholderPath ?? asset?.path ?? '',
+        media: 'still',
+        camera: 'none',
+      });
+    }
+  }
+  const usable = groups.filter((group) => Boolean(group.path));
+
+  // Every picture failed (or none was ever rendered): hold the neutral
+  // placeholder over the whole build instead of refusing to render.
+  if (usable.length === 0 && placeholderPath) {
+    usable.push({
+      sceneIdx: scenes[0]?.idx ?? 0,
+      scenes: scenes.map((scene) => scene.idx),
+      path: placeholderPath,
+      media: 'still',
+      camera: 'none',
     });
   }
-  return { plan, groups };
+  return { plan, groups: usable };
 }
 
 /**
@@ -185,7 +219,9 @@ export function buildProjectTimeline(deps: BuildTimelineDeps, options: TimelineO
   const scenes = coveredScenes(deps, options);
   const { groups } = plannedGroups(deps, options);
   const audio = new Map(deps.sceneAudio.list(options.projectId).map((info) => [info.sceneIdx, info]));
+  const placeholders = new Set(options.placeholderScenes ?? []);
   const voice = scenes
+    .filter((scene) => !placeholders.has(scene.idx))
     .map((scene) => {
       const info = audio.get(scene.idx);
       return info?.scenePath ? { sceneIdx: scene.idx, path: info.scenePath, durationSec: info.durationSec } : null;

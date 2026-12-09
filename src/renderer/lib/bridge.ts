@@ -67,7 +67,7 @@ const fallbackSettings = {
     pauseBetweenSentencesSec: 0.2,
   },
   videoDefaults: { voice: 'en-US-AriaNeural', voiceEffect: 'clean', studioClean: true },
-  backup: { notifyWhenDone: true, crashReports: false },
+  backup: { notifyWhenDone: true, soundWhenDone: false, crashReports: false },
   costGuard: { autoPauseOverEstimate: false },
 };
 
@@ -275,7 +275,15 @@ const fallbackApi: LowendApi = {
       error: 'Running outside Electron: FFmpeg cannot be checked.',
     }),
     start: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    preflight: async () => ({
+      checks: [],
+      blocking: ['script'],
+      estimate: { lowUsd: 0, highUsd: 0, lowSec: 0, highSec: 0, currency: 'USD' },
+      warnings: ['Running outside Electron.'],
+      ready: false,
+    }),
     last: async () => null,
+    history: async () => [],
     open: async () => ({ ok: false }),
   },
   look: {

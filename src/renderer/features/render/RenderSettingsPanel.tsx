@@ -9,7 +9,7 @@ import { Card, CardTitle } from '../../components/Page';
 import Button from '../../components/Button';
 
 const FIELD =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm dark:border-border dark:bg-surface dark:text-text';
 
 export default function RenderSettingsPanel({
   settings,
@@ -30,10 +30,10 @@ export default function RenderSettingsPanel({
   return (
     <Card>
       <CardTitle>{t('settings.rendering')}</CardTitle>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('settings.renderingHint')}</p>
+      <p className="mt-1 text-xs text-text-muted">{t('settings.renderingHint')}</p>
 
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <label className="flex flex-col text-[11px] uppercase tracking-wide text-text-muted">
           {t('render.aspect')}
           <select
             data-testid="render-aspect-setting"
@@ -46,7 +46,7 @@ export default function RenderSettingsPanel({
           </select>
         </label>
 
-        <label className="flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <label className="flex flex-col text-[11px] uppercase tracking-wide text-text-muted">
           {t('settings.fps')}
           <select
             data-testid="render-fps-setting"
@@ -62,7 +62,7 @@ export default function RenderSettingsPanel({
           </select>
         </label>
 
-        <label className="flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <label className="flex flex-col text-[11px] uppercase tracking-wide text-text-muted">
           {t('render.crossfade')}
           <input
             type="number"
@@ -76,7 +76,7 @@ export default function RenderSettingsPanel({
           />
         </label>
 
-        <label className="flex items-center gap-2 pt-5 text-sm text-slate-600 dark:text-slate-300">
+        <label className="flex items-center gap-2 pt-5 text-sm text-text-muted">
           <input
             type="checkbox"
             data-testid="render-captions-setting"
@@ -86,7 +86,7 @@ export default function RenderSettingsPanel({
           {t('render.burnCaptions')}
         </label>
 
-        <label className="flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500 sm:col-span-2">
+        <label className="flex flex-col text-[11px] uppercase tracking-wide text-text-muted sm:col-span-2">
           {t('settings.ffmpegPath')}
           <input
             type="text"
@@ -105,8 +105,8 @@ export default function RenderSettingsPanel({
           data-available={probe.available ? 'yes' : 'no'}
           className={
             probe.available
-              ? 'mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mt-3 whitespace-pre-line rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+              ? 'mt-3 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mt-3 whitespace-pre-line rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning'
           }
         >
           {probe.available

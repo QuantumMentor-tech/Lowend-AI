@@ -27,9 +27,9 @@ function draftStore(): Storage | null {
   }
 }
 const FIELD =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
-const RANGE = 'mt-1 w-full accent-indigo-500';
+  'w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
+const RANGE = 'mt-1 w-full accent-primary';
 
 function recommended(base: AppSettings, hardware: HardwareReport | null): AppSettings {
   const next = structuredClone(base);
@@ -103,7 +103,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
     return (
       <div>
         <PageHeader title={t('settings.title')} lede={t('settings.lede')} />
-        <p className="text-sm text-slate-400">Loading settings…</p>
+        <p className="text-sm text-text-muted">Loading settings…</p>
       </div>
     );
   }
@@ -148,7 +148,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
       <PageHeader title={t('settings.title')} lede={t('settings.lede')} />
       <div
         data-testid="settings-apply-notice"
-        className="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/95 px-4 py-3 text-xs text-indigo-900 shadow-sm backdrop-blur dark:border-indigo-900 dark:bg-indigo-950/90 dark:text-indigo-100">
+        className="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10/95 px-4 py-3 text-xs text-primary shadow-sm backdrop-blur dark:border-primary/40 dark:bg-primary/20 dark:text-primary">
         <span>
           Changes apply to <strong>new jobs only</strong>. Drafts autosave locally, but nothing changes until you press Save.
         </span>
@@ -194,12 +194,12 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
       </div>
 
       {message && (
-        <p role="status" className="mb-4 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900">
+        <p role="status" className="mb-4 rounded-lg border border-border bg-white px-3 py-2 text-xs dark:border-border dark:bg-surface">
           {message}
         </p>
       )}
       {errors.length > 0 && (
-        <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200">
+        <p role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger dark:border-danger/40 dark:bg-danger/20 dark:text-danger">
           {errors.join(' · ')}
         </p>
       )}
@@ -209,8 +209,8 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
           <CardTitle>Look and folders</CardTitle>
           <div className="mt-3 flex flex-wrap items-start gap-8">
             <div>
-              <div className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-400">Theme</div>
-              <div className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700" role="group" aria-label="Theme">
+              <div className="mb-1.5 text-[11px] uppercase tracking-wide text-text-muted">Theme</div>
+              <div className="inline-flex rounded-lg border border-border p-1 dark:border-border" role="group" aria-label="Theme">
                 {THEMES.map((option: Theme) => (
                   <button
                     key={option}
@@ -222,7 +222,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
                       void update({ theme: option });
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm ${
-                      draft.theme === option ? 'bg-indigo-500 text-white' : 'text-slate-600 dark:text-slate-300'
+                      draft.theme === option ? 'bg-primary text-primary-contrast' : 'text-text-muted'
                     }`}
                   >
                     <Icon name={option === 'dark' ? 'moon' : 'sun'} className="h-4 w-4" />
@@ -232,7 +232,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
               </div>
             </div>
             <label>
-              <div className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-400">Language</div>
+              <div className="mb-1.5 text-[11px] uppercase tracking-wide text-text-muted">Language</div>
               <select
                 data-testid="language-select"
                 className={FIELD}
@@ -248,8 +248,8 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
             </label>
           </div>
           <div className="mt-4">
-            <div className="mb-1.5 text-[11px] uppercase tracking-wide text-slate-400">Output folder</div>
-            <p data-testid="output-dir" className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs dark:bg-slate-950">
+            <div className="mb-1.5 text-[11px] uppercase tracking-wide text-text-muted">Output folder</div>
+            <p data-testid="output-dir" className="break-all rounded-lg bg-surface-raised px-3 py-2 font-mono text-xs dark:bg-surface">
               {draft.outputDir}
             </p>
             <div className="mt-2 flex gap-2">
@@ -376,8 +376,8 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
                 data-available={probe.available ? 'yes' : 'no'}
                 className={`sm:col-span-2 rounded-lg px-3 py-2 text-xs ${
                   probe.available
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                    : 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300'
+                    ? 'bg-success/10 text-success dark:bg-success/10 dark:text-success'
+                    : 'bg-warning/10 text-warning dark:bg-warning/10 dark:text-warning'
                 }`}
               >
                 {probe.available
@@ -443,7 +443,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
                 type="button"
                 data-testid={`render-aspect-setting-${shape}`}
                 onClick={() => patchRender({ aspect: shape })}
-                className={`rounded-lg border px-4 py-2 text-sm ${draft.render.aspect === shape ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200' : 'border-slate-200 dark:border-slate-800'}`}
+                className={`rounded-lg border px-4 py-2 text-sm ${draft.render.aspect === shape ? 'border-primary bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary' : 'border-border'}`}
               >
                 {shape}
               </button>
@@ -479,10 +479,11 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Button variant="ghost" onClick={() => void api.settings.exportSettings().then((r) => setMessage(r.ok ? `Exported to ${r.path}` : r.error ?? 'Export failed.'))}>Export settings</Button>
             <Button variant="ghost" onClick={() => void api.settings.importSettings().then((r) => { if (r.ok && r.settings) { setDraft(r.settings.settings); setMessage('Settings imported.'); } else if (!r.canceled) setMessage(r.error ?? 'Import failed.'); })}>Import settings</Button>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.notifyWhenDone} onChange={(e) => patch({ backup: { ...draft.backup, notifyWhenDone: e.target.checked } })} />Notify when done</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.notifyWhenDone} onChange={(e) => patch({ backup: { ...draft.backup, notifyWhenDone: e.target.checked } })} />Notify when done</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid="settings-sound-when-done" checked={draft.backup.soundWhenDone} onChange={(e) => patch({ backup: { ...draft.backup, soundWhenDone: e.target.checked } })} />Play a sound when a build finishes</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.crashReports} onChange={(e) => patch({ backup: { ...draft.backup, crashReports: e.target.checked } })} />Keep opt-in local crash reports</label>
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Exports never include API keys.</p>
+          <p className="mt-2 text-xs text-text-muted">Exports never include API keys.</p>
         </Card>
 
         <ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} />

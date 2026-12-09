@@ -29,17 +29,17 @@ export interface SidebarProps {
 export default function Sidebar({ current, onNavigate, engineReady, engineRunning, restarts }: SidebarProps) {
   const state = engineReady ? 'online' : engineRunning ? 'starting' : 'offline';
   const dot =
-    state === 'online' ? 'bg-emerald-500' : state === 'starting' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500';
+    state === 'online' ? 'bg-success/100' : state === 'starting' ? 'bg-warning animate-pulse' : 'bg-danger/100';
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-white dark:border-border dark:bg-surface">
       <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
-        <div className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-500 text-white shadow-sm">
+        <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-contrast shadow-sm">
           <Icon name="play" className="h-4 w-4" />
         </div>
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{t('app.name')}</div>
-          <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{t('app.tagline')}</div>
+          <div className="truncate text-[11px] text-text-muted">{t('app.tagline')}</div>
         </div>
       </div>
 
@@ -56,8 +56,8 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
               className={[
                 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
                 active
-                  ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70',
+                  ? 'bg-primary/10 font-medium text-primary dark:bg-primary/15 dark:text-primary'
+                  : 'text-text-muted hover:bg-surface-raised dark:text-text-muted dark:hover:bg-surface-raised/70',
               ].join(' ')}
             >
               <Icon name={item.id} className="h-[18px] w-[18px] shrink-0" />
@@ -67,8 +67,8 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
         })}
       </nav>
 
-      <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <div className="border-t border-border px-4 py-3 dark:border-border">
+        <div className="flex items-center gap-2 text-xs text-text-muted">
           <span className={`h-2 w-2 rounded-full ${dot}`} />
           <span className="truncate">
             {state === 'online'
@@ -78,7 +78,7 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
                 : t('engine.offline')}
           </span>
         </div>
-        <div className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+        <div className="mt-1 text-[11px] text-text-muted">
           {t('engine.restarts', { count: restarts })}
         </div>
       </div>

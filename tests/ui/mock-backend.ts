@@ -17,6 +17,7 @@ import type { InstallMode, SetupSnapshot } from '../../src/shared/setup';
 import type { StorageSnapshot } from '../../src/shared/paths';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
 import type { CharacterStudioSnapshot } from '../../src/shared/characters';
+import type { BuildPreflight } from '../../src/shared/build';
 import { planVisuals } from '../../src/core/visuals/pacing';
 import type {
   AiAction,
@@ -76,7 +77,7 @@ export const BASE_SETTINGS: AppSettings = {
   },
   audio: { musicVolume: 35, voiceDevice: 'cpu', emotion: 50, pacing: 50, variation: 40, pauseBetweenSentencesSec: 0.2 },
   videoDefaults: { voice: 'en-US-AriaNeural', voiceEffect: 'clean', studioClean: true },
-  backup: { notifyWhenDone: true, crashReports: false },
+  backup: { notifyWhenDone: true, soundWhenDone: false, crashReports: false },
   costGuard: { autoPauseOverEstimate: false },
 };
 
@@ -594,7 +595,22 @@ export function createBackend(options: BackendOptions = {}): Backend {
         error: null,
       })),
       start: vi.fn(async () => ({ ok: true, jobId: 'job-render-1' })),
+      preflight: vi.fn(async (): Promise<BuildPreflight> => ({
+        checks: [
+          { id: 'script', label: 'Script', detail: '3 scenes ready', status: 'pass', fix: null },
+          { id: 'voice', label: 'Voice engine', detail: 'edge voice', status: 'pass', fix: null },
+          { id: 'pictures', label: 'Pictures', detail: 'All 3 scenes have a picture', status: 'pass', fix: null },
+          { id: 'sources', label: 'Models & keys', detail: 'Picture source ready', status: 'pass', fix: null },
+          { id: 'disk', label: 'Disk space', detail: '10.0 GB free', status: 'pass', fix: null },
+          { id: 'estimate', label: 'Estimate', detail: '30 s – 1 min · $0 – $0', status: 'pass', fix: null },
+        ],
+        blocking: [],
+        estimate: { lowUsd: 0, highUsd: 0, lowSec: 20, highSec: 40, currency: 'USD' },
+        warnings: [],
+        ready: true,
+      })),
       last: vi.fn(async () => null),
+      history: vi.fn(async () => []),
       open: vi.fn(async () => ({ ok: true })),
     },
     look: {

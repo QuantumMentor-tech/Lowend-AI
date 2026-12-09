@@ -31,6 +31,8 @@ export interface ScriptWorkspace {
   form: CreateForm;
   project: Project;
   view: WorkspaceView;
+  /** Scene to select when the storyboard opens (e.g. from a Build square). */
+  focusScene: number | null;
   /** Look tab state for this draft; also sent with the build. */
   look: LookSettings;
   /** Saved "My style" applied on top of the look, if any. */
@@ -42,6 +44,7 @@ export interface ScriptWorkspace {
   linesPerPicture: RhymeLinesPerPicture;
   rhymeSettings: RhymeSettings;
   setView(view: WorkspaceView): void;
+  setFocusScene(idx: number | null): void;
   patchForm(patch: Partial<CreateForm>): void;
   setLook(look: LookSettings): void;
   setMyStyle(id: string | null): void;
@@ -91,6 +94,7 @@ export function useScriptWorkspace(): ScriptWorkspace {
   const [form, setForm] = useState<CreateForm>(INITIAL_FORM);
   const [project, setProject] = useState<Project>(EMPTY_PROJECT);
   const [view, setView] = useState<WorkspaceView>('create');
+  const [focusScene, setFocusScene] = useState<number | null>(null);
   const [look, setLook] = useState<LookSettings>(DEFAULT_LOOK);
   const [myStyleId, setMyStyle] = useState<string | null>(null);
   const [lyrics, setLyricsState] = useState('');
@@ -156,6 +160,7 @@ export function useScriptWorkspace(): ScriptWorkspace {
       form,
       project,
       view,
+      focusScene,
       look,
       myStyleId,
       hasScenes: project.scenes.length > 0,
@@ -163,6 +168,7 @@ export function useScriptWorkspace(): ScriptWorkspace {
       linesPerPicture,
       rhymeSettings,
       setView,
+      setFocusScene,
       patchForm,
       setLook,
       setMyStyle,
@@ -179,6 +185,7 @@ export function useScriptWorkspace(): ScriptWorkspace {
       form,
       project,
       view,
+      focusScene,
       look,
       myStyleId,
       lyrics,

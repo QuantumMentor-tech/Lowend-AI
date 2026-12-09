@@ -229,8 +229,8 @@ describe('look tab', () => {
     fireEvent.click(screen.getByTestId('look-preset-cinematic'));
     fireEvent.click(screen.getByTestId('stage-storyboard'));
 
-    await waitFor(() => expect(screen.getByTestId('render-build')).toBeEnabled());
-    fireEvent.click(screen.getByTestId('render-build'));
+    await waitFor(() => expect(screen.getByTestId('build-start')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('build-start'));
 
     await waitFor(() => expect(backend.api.render.start).toHaveBeenCalled());
     const input = vi.mocked(backend.api.render.start).mock.calls[0][0];

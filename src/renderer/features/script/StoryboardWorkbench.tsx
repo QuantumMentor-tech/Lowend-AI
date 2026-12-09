@@ -61,9 +61,11 @@ function sceneInputs(project: ScriptWorkspace['project']) {
 export default function StoryboardWorkbench({
   workspace,
   onNavigate,
+  focusScene,
 }: {
   workspace: ScriptWorkspace;
   onNavigate?(page: PageId): void;
+  focusScene?: number | null;
 }) {
   const api = getApi();
   const { project, setScenes } = workspace;
@@ -73,6 +75,14 @@ export default function StoryboardWorkbench({
   const [assets, setAssets] = useState<VisualAssetInfo[]>([]);
   const [shots, setShots] = useState<ShotsSnapshot | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(scenes[0]?.idx ?? 0);
+
+  // A stage can ask the board to open on a specific scene (e.g. a Build square).
+  useEffect(() => {
+    if (focusScene !== null && focusScene !== undefined && scenes.some((scene) => scene.idx === focusScene)) {
+      setSelectedIdx(focusScene);
+    }
+  }, [focusScene, scenes]);
+
   const [multi, setMulti] = useState<Set<number>>(new Set());
   const [lockedScenes, setLockedScenes] = useState<Set<number>>(new Set());
   const [playing, setPlaying] = useState(false);

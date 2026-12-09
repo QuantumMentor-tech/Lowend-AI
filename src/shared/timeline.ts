@@ -117,6 +117,8 @@ export interface RenderSceneInput {
 export interface RenderBuildInput {
   projectId: string;
   preview: boolean;
+  /** Preview first / full / rebuild only changed. */
+  mode?: import('./build').BuildMode;
   scenes: RenderSceneInput[];
   /** Picture plan settings (pacing/source/aspect/mood). */
   visual: {
@@ -131,6 +133,16 @@ export interface RenderBuildInput {
   myStyleId?: string | null;
   crossfadeSec?: number;
   burnCaptions?: boolean;
+  /** Per-build overrides on top of Settings > Rendering. */
+  output?: import('./build').BuildOutputOverride;
+  /** Stop once actual spend crosses this; null/0 means no cap. */
+  spendingCapUsd?: number | null;
+  /** Re-record these scenes (their caches are bypassed). */
+  forceScenes?: number[];
+  /** Scenes the user accepted as placeholders. */
+  placeholders?: number[];
+  /** The range the pre-flight panel showed, carried into the history row. */
+  estimate?: { lowUsd: number; highUsd: number };
   /** Overrides; normally the main process fills these from settings. */
   width?: number;
   height?: number;
@@ -159,4 +171,11 @@ export interface RenderSummary {
   encoder: string;
   preview: boolean;
   createdAt: number;
+  /** Build mode; older rows report "full". */
+  mode?: import('./build').BuildMode;
+  fileSizeBytes?: number;
+  actualUsd?: number;
+  estimateLowUsd?: number;
+  estimateHighUsd?: number;
+  failedScenes?: number[];
 }

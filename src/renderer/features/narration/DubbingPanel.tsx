@@ -26,13 +26,13 @@ export default function DubbingPanel({ narratorVoice }: { narratorVoice: string 
   return (
     <Card>
       <CardTitle>Dubbing</CardTitle>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-1 text-xs text-text-muted">
         Translate lines with the LLM, then synthesise them in the narrator’s voice. Requires a
         multilingual voice model.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {LANGUAGES.map(([code, label]) => (
-          <label key={code} className="flex items-center gap-1 rounded-full border border-slate-200 px-2 py-1 text-xs dark:border-slate-800">
+          <label key={code} className="flex items-center gap-1 rounded-full border border-border px-2 py-1 text-xs dark:border-border">
             <input
               type="checkbox"
               checked={selected.includes(code)}
@@ -54,7 +54,7 @@ export default function DubbingPanel({ narratorVoice }: { narratorVoice: string 
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         I have permission from the voice owner to clone this narrator voice.
       </label>
-      <ul className="mt-3 list-disc pl-5 text-xs text-slate-500 dark:text-slate-400">
+      <ul className="mt-3 list-disc pl-5 text-xs text-text-muted">
         {plan.steps.map((step) => <li key={step}>{step}</li>)}
       </ul>
       <Button

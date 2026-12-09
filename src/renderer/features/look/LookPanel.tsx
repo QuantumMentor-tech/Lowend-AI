@@ -29,9 +29,9 @@ import Button from '../../components/Button';
 import { Card, CardTitle } from '../../components/Page';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
-const SECTION = 'mt-4 border-t border-slate-200 pt-4 dark:border-slate-800';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'text-[11px] uppercase tracking-wide text-text-muted';
+const SECTION = 'mt-4 border-t border-border pt-4 dark:border-border';
 
 const FONTS = FONT_CANDIDATES.map((entry) => entry.family);
 
@@ -254,10 +254,10 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('look.title')}</CardTitle>
-          <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('look.lede')}</p>
+          <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('look.lede')}</p>
         </div>
         {gradeReason && (
-          <span data-testid="look-grade-reason" className="text-[11px] text-slate-500 dark:text-slate-400">
+          <span data-testid="look-grade-reason" className="text-[11px] text-text-muted">
             {t('look.gradeReason', { reason: gradeReason })}
           </span>
         )}
@@ -269,8 +269,8 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
           data-testid="look-message"
           className={
             message.tone === 'ok'
-              ? 'mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mt-3 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mt-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
@@ -280,7 +280,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
       {warnings.length > 0 && (
         <ul
           data-testid="look-warnings"
-          className="mt-3 space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mt-3 space-y-1 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
@@ -292,7 +292,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
         <div>
           {/* ----- presets ----- */}
           <h3 className={LABEL}>{t('look.styleSection')}</h3>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('look.styleHint')}</p>
+          <p className="mt-1 text-[11px] text-text-muted">{t('look.styleHint')}</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {presets.map((preset) => {
               const active = look.preset === preset.id;
@@ -306,8 +306,8 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                   className={
                     'rounded-lg border px-3 py-2 text-left transition-colors ' +
                     (active
-                      ? 'border-indigo-400 bg-indigo-50 dark:border-indigo-500/50 dark:bg-indigo-500/10'
-                      : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800')
+                      ? 'border-primary bg-primary/10 dark:border-primary/50 dark:bg-primary/10'
+                      : 'border-border hover:bg-surface-raised dark:border-border dark:hover:bg-surface-raised')
                   }
                 >
                   {preset.previewImage && (
@@ -317,13 +317,13 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                       className="mb-2 aspect-video w-full rounded object-cover"
                     />
                   )}
-                  <span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="block text-xs font-semibold text-text dark:text-text">
                     {preset.name}
                   </span>
-                  <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="mt-0.5 block text-[11px] text-text-muted">
                     {preset.group} · {preset.colourGradeHint}
                   </span>
-                  <span className="mt-1 block text-[10px] uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                  <span className="mt-1 block text-[10px] uppercase tracking-wide text-success dark:text-success">
                     {t('look.samples', { count: preset.samples })}
                   </span>
                 </button>
@@ -334,11 +334,11 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
           {/* ----- my styles ----- */}
           <div className={SECTION}>
             <h3 className={LABEL}>{t('look.myStyles')}</h3>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-[11px] text-text-muted">
               {t('look.myStylesHint', { max: MAX_REFERENCE_IMAGES })}
             </p>
             {styles.length === 0 ? (
-              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">{t('look.noMyStyles')}</p>
+              <p className="mt-2 text-[11px] text-text-muted">{t('look.noMyStyles')}</p>
             ) : (
               <ul className="mt-2 space-y-1" data-testid="look-styles">
                 {styles.map((style) => (
@@ -351,16 +351,16 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                       className={
                         'flex-1 rounded-lg border px-2.5 py-1.5 text-left text-xs ' +
                         (myStyleId === style.id
-                          ? 'border-indigo-400 bg-indigo-50 dark:border-indigo-500/50 dark:bg-indigo-500/10'
-                          : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800')
+                          ? 'border-primary bg-primary/10 dark:border-primary/50 dark:bg-primary/10'
+                          : 'border-border hover:bg-surface-raised dark:border-border dark:hover:bg-surface-raised')
                       }
                     >
                       <span className="font-medium">{style.name}</span>
                       {style.description && (
-                        <span className="ml-2 text-[11px] text-slate-500 dark:text-slate-400">{style.description}</span>
+                        <span className="ml-2 text-[11px] text-text-muted">{style.description}</span>
                       )}
                       {style.referenceImages.length > 0 && (
-                        <span className="ml-2 text-[10px] uppercase tracking-wide text-slate-400">
+                        <span className="ml-2 text-[10px] uppercase tracking-wide text-text-muted">
                           {t('look.referencesCount', {
                             count: style.referenceImages.length,
                             max: MAX_REFERENCE_IMAGES,
@@ -417,7 +417,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 {t('look.addReferences')}
               </Button>
               {references.length > 0 && (
-                <span data-testid="look-references" className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span data-testid="look-references" className="text-[11px] text-text-muted">
                   {t('look.referencesCount', { count: references.length, max: MAX_REFERENCE_IMAGES })}
                 </span>
               )}
@@ -427,7 +427,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
               </Button>
             </div>
             {activeStyle && stylePromptSuffix(activeStyle) && (
-              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="mt-2 text-[11px] text-text-muted">
                 {t('look.promptSuffix')}: {stylePromptSuffix(activeStyle)}
               </p>
             )}
@@ -557,7 +557,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
           <div className={SECTION}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className={LABEL}>{t('look.captions')}</h3>
-              <label className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <label className="flex items-center gap-1.5 text-[11px] text-text-muted">
                 <input
                   type="checkbox"
                   data-testid="look-captions-enabled"
@@ -567,7 +567,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 {t('look.captionsOn')}
               </label>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('look.captionsHint')}</p>
+            <p className="mt-1 text-[11px] text-text-muted">{t('look.captionsHint')}</p>
 
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <label className="flex flex-col gap-1">
@@ -670,7 +670,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                   <input
                     type="color"
                     data-testid={'look-caption-' + key}
-                    className="h-7 w-full rounded border border-slate-300 dark:border-slate-700"
+                    className="h-7 w-full rounded border border-border"
                     value={look.captions[key]}
                     onChange={(event) => setCaptions({ [key]: event.target.value })}
                   />
@@ -690,7 +690,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                   onChange={(event) => setCaptions({ backgroundOpacity: Number(event.target.value) })}
                 />
               </label>
-              <label className="flex items-center gap-1.5 pt-4 text-[11px] text-slate-500 dark:text-slate-400">
+              <label className="flex items-center gap-1.5 pt-4 text-[11px] text-text-muted">
                 <input
                   type="checkbox"
                   data-testid="look-caption-uppercase"
@@ -706,7 +706,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
           <div className={SECTION}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className={LABEL}>{t('look.watermark')}</h3>
-              <label className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <label className="flex items-center gap-1.5 text-[11px] text-text-muted">
                 <input
                   type="checkbox"
                   data-testid="look-watermark-enabled"
@@ -716,7 +716,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 {t('look.watermarkOn')}
               </label>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('look.watermarkHint')}</p>
+            <p className="mt-1 text-[11px] text-text-muted">{t('look.watermarkHint')}</p>
 
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <label className="flex flex-col gap-1">
@@ -823,7 +823,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                   <input
                     type="color"
                     data-testid="look-watermark-color"
-                    className="h-7 w-full rounded border border-slate-300 dark:border-slate-700"
+                    className="h-7 w-full rounded border border-border"
                     value={look.watermark.color}
                     onChange={(event) => setWatermark({ color: event.target.value })}
                   />
@@ -834,7 +834,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 <Button data-testid="look-choose-logo" disabled={busy} onClick={() => void chooseLogo()}>
                   {t('look.chooseLogo')}
                 </Button>
-                <span data-testid="look-logo" className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span data-testid="look-logo" className="text-[11px] text-text-muted">
                   {look.watermark.logoPath
                     ? t('look.logoChosen', { name: look.watermark.logoPath.split(/[\\/]/).pop() ?? '' })
                     : t('look.noLogo')}
@@ -847,10 +847,10 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
         {/* ----- preview ----- */}
         <div>
           <h3 className={LABEL}>{t('look.preview')}</h3>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{t('look.previewHint')}</p>
+          <p className="mt-1 text-[11px] text-text-muted">{t('look.previewHint')}</p>
           <div
             data-testid="look-preview"
-            className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-950 dark:border-slate-800"
+            className="mt-2 overflow-hidden rounded-lg border border-border bg-black dark:border-border"
             style={{ aspectRatio: '16 / 9' }}
           >
             {frame?.imageDataUrl ? (
@@ -870,12 +870,12 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 }}
               />
             ) : (
-              <div className="grid h-full place-items-center px-3 text-center text-[11px] text-slate-500">
+              <div className="grid h-full place-items-center px-3 text-center text-[11px] text-text-muted">
                 {t('look.previewEmpty')}
               </div>
             )}
           </div>
-          <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-2 text-[11px] text-text-muted">
             {t('look.captionStyle')}: {t('look.caption.' + look.captions.style)}
             {look.watermark.enabled ? ' · ' + t('look.watermark') + ': ' + look.watermark.position : ''}
           </p>

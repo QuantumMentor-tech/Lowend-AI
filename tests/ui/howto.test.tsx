@@ -19,7 +19,8 @@ async function openGuide() {
 describe('How-to-use guide', () => {
   it('lists all required topics and the five-step quick start', async () => {
     await openGuide();
-    expect(GUIDE_TOPICS).toHaveLength(19);
+    expect(GUIDE_TOPICS).toHaveLength(20);
+    expect(GUIDE_TOPICS.some((topic) => topic.id === 'build')).toBe(true);
     for (const topic of GUIDE_TOPICS) {
       expect(screen.getByTestId(`howto-topic-${topic.id}`)).toBeTruthy();
     }

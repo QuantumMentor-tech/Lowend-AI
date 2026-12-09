@@ -15,6 +15,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'cast', titleKey: 'howTo.topic.cast.title', bodyKey: 'howTo.topic.cast.body', related: ['places', 'storyboard'] },
   { id: 'places', titleKey: 'howTo.topic.places.title', bodyKey: 'howTo.topic.places.body', related: ['cast', 'storyboard'] },
   { id: 'storyboard', titleKey: 'howTo.topic.storyboard.title', bodyKey: 'howTo.topic.storyboard.body', related: ['timeline', 'output'] },
+  { id: 'build', titleKey: 'howTo.topic.build.title', bodyKey: 'howTo.topic.build.body', related: ['output', 'storyboard', 'music-sound'] },
   { id: 'music-sound', titleKey: 'howTo.topic.music.title', bodyKey: 'howTo.topic.music.body', related: ['timeline', 'voice'] },
   { id: 'timeline', titleKey: 'howTo.topic.timeline.title', bodyKey: 'howTo.topic.timeline.body', related: ['output', 'storyboard'] },
   { id: 'output', titleKey: 'howTo.topic.output.title', bodyKey: 'howTo.topic.output.body', related: ['timeline', 'settings'] },

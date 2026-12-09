@@ -88,6 +88,7 @@ export const DEFAULT_VIDEO_DEFAULTS: NewVideoDefaults = {
 
 export const DEFAULT_BACKUP: BackupSettings = {
   notifyWhenDone: true,
+  soundWhenDone: false,
   crashReports: false,
 };
 
@@ -339,6 +340,10 @@ export function normalizeBackup(raw: unknown): BackupSettings {
     notifyWhenDone: typeof (raw as Record<string, unknown>).notifyWhenDone === 'boolean'
       ? Boolean((raw as Record<string, unknown>).notifyWhenDone)
       : DEFAULT_BACKUP.notifyWhenDone,
+    soundWhenDone:
+      typeof (raw as Record<string, unknown>).soundWhenDone === 'boolean'
+        ? Boolean((raw as Record<string, unknown>).soundWhenDone)
+        : DEFAULT_BACKUP.soundWhenDone,
     crashReports:
       typeof (raw as Record<string, unknown>).crashReports === 'boolean'
         ? Boolean((raw as Record<string, unknown>).crashReports)

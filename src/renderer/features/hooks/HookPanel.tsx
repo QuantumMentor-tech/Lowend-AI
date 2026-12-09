@@ -10,9 +10,9 @@ import Button from '../../components/Button';
 import { Card, CardTitle } from '../../components/Page';
 
 const VERDICT_STYLE: Record<HookAnalysis['verdict'], string> = {
-  weak: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
-  ok: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
-  strong: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  weak: 'bg-danger/10 text-danger dark:bg-danger/10 dark:text-danger',
+  ok: 'bg-warning/10 text-warning dark:bg-warning/10 dark:text-warning',
+  strong: 'bg-success/10 text-success dark:bg-success/10 dark:text-success',
 };
 
 export interface HookPanelProps {
@@ -43,7 +43,7 @@ export default function HookPanel({ script, title }: HookPanelProps) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('hooks.title')}</CardTitle>
-          <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('hooks.lede')}</p>
+          <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('hooks.lede')}</p>
         </div>
         <Button data-testid="hooks-check" disabled={busy || !script.trim()} onClick={() => void check()}>
           {busy ? t('hooks.checking') : t('hooks.check')}
@@ -51,13 +51,13 @@ export default function HookPanel({ script, title }: HookPanelProps) {
       </div>
 
       {!script.trim() && (
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400" data-testid="hooks-empty">
+        <p className="mt-2 text-sm text-text-muted" data-testid="hooks-empty">
           {t('hooks.empty')}
         </p>
       )}
 
       {error && (
-        <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-300">
+        <p role="alert" className="mt-2 text-xs text-danger dark:text-danger">
           {error}
         </p>
       )}
@@ -72,22 +72,22 @@ export default function HookPanel({ script, title }: HookPanelProps) {
             >
               {t('hooks.score', { score: analysis.score })}
             </span>
-            <span className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <span className="text-[11px] uppercase tracking-wide text-text-muted">
               {t(`hooks.verdict.${analysis.verdict}`)} · {analysis.openingSec.toFixed(1)}s / {HOOK_WINDOW_SEC}s
             </span>
           </div>
 
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="text-[11px] uppercase tracking-wide text-text-muted">
               {t('hooks.opening')}
             </p>
-            <blockquote className="mt-1 border-l-2 border-slate-200 pl-3 text-sm italic text-slate-600 dark:border-slate-700 dark:text-slate-300">
+            <blockquote className="mt-1 border-l-2 border-border pl-3 text-sm italic text-text-muted dark:border-border dark:text-text-muted">
               {analysis.opening}
             </blockquote>
           </div>
 
           <div>
-            <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="text-[11px] uppercase tracking-wide text-text-muted">
               {t('hooks.signals')}
             </p>
             <ul data-testid="hooks-signals" className="mt-1 grid gap-1 text-xs">
@@ -100,16 +100,16 @@ export default function HookPanel({ script, title }: HookPanelProps) {
                   <span
                     className={
                       signal.positive
-                        ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                        : 'rounded-full bg-rose-50 px-2 py-0.5 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+                        ? 'rounded-full bg-success/10 px-2 py-0.5 text-[11px] text-success dark:bg-success/10 dark:text-success'
+                        : 'rounded-full bg-danger/10 px-2 py-0.5 text-[11px] text-danger dark:bg-danger/10 dark:text-danger'
                     }
                   >
                     {signal.positive ? '+' : ''}
                     {signal.weight}
                   </span>
-                  <span className="text-slate-700 dark:text-slate-200">{t(signal.labelKey)}</span>
+                  <span className="text-text">{t(signal.labelKey)}</span>
                   {signal.evidence && (
-                    <span className="min-w-0 flex-1 truncate text-slate-400 dark:text-slate-500">
+                    <span className="min-w-0 flex-1 truncate text-text-muted">
                       {signal.evidence}
                     </span>
                   )}
@@ -120,10 +120,10 @@ export default function HookPanel({ script, title }: HookPanelProps) {
 
           {analysis.advice.length > 0 && (
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+              <p className="text-[11px] uppercase tracking-wide text-text-muted">
                 {t('hooks.advice')}
               </p>
-              <ul data-testid="hooks-advice" className="mt-1 list-disc pl-5 text-xs text-slate-600 dark:text-slate-300">
+              <ul data-testid="hooks-advice" className="mt-1 list-disc pl-5 text-xs text-text-muted">
                 {analysis.advice.map((line, index) => (
                   <li key={index}>{line}</li>
                 ))}

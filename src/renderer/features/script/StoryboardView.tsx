@@ -25,8 +25,8 @@ import StoryboardWorkbench from './StoryboardWorkbench';
 import type { PageId } from '../../lib/pages';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
 
 interface SceneCardProps {
   scene: Scene;
@@ -64,8 +64,8 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
   return (
     <li
       data-testid="scene-card"
-      className={`rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900 ${
-        over ? 'border-amber-300 dark:border-amber-500/40' : 'border-slate-200 dark:border-slate-800'
+      className={`rounded-xl border bg-white p-4 shadow-sm dark:bg-surface ${
+        over ? 'border-warning/35 dark:border-warning/40' : 'border-border'
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -73,8 +73,8 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
         <span
           className={`rounded-full px-2 py-0.5 text-[11px] ${
             over
-              ? 'bg-amber-50 font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
-              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+              ? 'bg-warning/10 font-medium text-warning dark:bg-warning/10 dark:text-warning'
+              : 'bg-surface-raised text-text-muted dark:bg-surface-raised dark:text-text-muted'
           }`}
           data-testid="scene-duration"
         >
@@ -88,7 +88,7 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
           title={t('board.moveUp')}
           disabled={index === 0}
           onClick={() => onChange(moveScene(scenes, index, index - 1, ctx))}
-          className="rounded-md border border-slate-300 px-2 py-0.5 text-xs disabled:opacity-40 dark:border-slate-700"
+          className="rounded-md border border-border px-2 py-0.5 text-xs disabled:opacity-40 dark:border-border"
         >
           ↑
         </button>
@@ -98,7 +98,7 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
           title={t('board.moveDown')}
           disabled={index === count - 1}
           onClick={() => onChange(moveScene(scenes, index, index + 1, ctx))}
-          className="rounded-md border border-slate-300 px-2 py-0.5 text-xs disabled:opacity-40 dark:border-slate-700"
+          className="rounded-md border border-border px-2 py-0.5 text-xs disabled:opacity-40 dark:border-border"
         >
           ↓
         </button>
@@ -143,19 +143,19 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
       </div>
 
       <div data-testid="auto-tags" className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+        <span className="rounded bg-surface-raised px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-text-muted dark:bg-surface-raised dark:text-text-muted">
           {t('board.autoTags')}
         </span>
-        <span className="text-slate-400 dark:text-slate-500">{t('board.characters')}:</span>
+        <span className="text-text-muted">{t('board.characters')}:</span>
         {scene.characterIds.length === 0 && (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+          <span className="rounded-full bg-surface-raised px-2 py-0.5 text-text-muted dark:bg-surface-raised dark:text-text-muted">
             {t('board.none')}
           </span>
         )}
         {scene.characterIds.map((id) => (
           <span
             key={id}
-            className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+            className="rounded-full bg-primary/10 px-2 py-0.5 text-primary dark:bg-primary/15 dark:text-primary"
           >
             {castName(id)}
           </span>
@@ -165,17 +165,17 @@ function SceneCard({ scene, index, count, ctx, project, scenes, onChange }: Scen
           .map((d, k) => (
             <span
               key={`unknown-${k}`}
-              className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300"
+              className="rounded-full bg-danger/10 px-2 py-0.5 text-danger dark:bg-danger/10 dark:text-danger"
             >
               {t('board.unknownSpeaker', { name: d.speaker })}
             </span>
           ))}
-        <span className="ml-2 text-slate-400 dark:text-slate-500">{t('board.place')}:</span>
+        <span className="ml-2 text-text-muted">{t('board.place')}:</span>
         <span
           className={
             place
-              ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'rounded-full bg-slate-100 px-2 py-0.5 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
+              ? 'rounded-full bg-success/10 px-2 py-0.5 text-success dark:bg-success/10 dark:text-success'
+              : 'rounded-full bg-surface-raised px-2 py-0.5 text-text-muted dark:bg-surface-raised dark:text-text-muted'
           }
         >
           {place ?? t('board.none')}
@@ -222,7 +222,7 @@ export default function StoryboardView({
   if (project.scenes.length === 0) {
     return (
       <Card>
-        <p className="text-sm text-slate-500 dark:text-slate-400">{t('board.empty')}</p>
+        <p className="text-sm text-text-muted">{t('board.empty')}</p>
         <div className="mt-3">
           <Button onClick={() => setView('create')}>{t('board.back')}</Button>
         </div>
@@ -232,10 +232,10 @@ export default function StoryboardView({
 
   return (
     <div className="grid gap-4">
-      <StoryboardWorkbench workspace={workspace} onNavigate={onNavigate} />
+      <StoryboardWorkbench workspace={workspace} onNavigate={onNavigate} focusScene={workspace.focusScene} />
       <div className="sr-only">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-500 dark:text-slate-400" data-testid="board-summary">
+        <p className="text-sm text-text-muted" data-testid="board-summary">
           {t('board.summary', { scenes: project.scenes.length, duration: formatDuration(total) })}
         </p>
         <div className="flex gap-2">
@@ -255,7 +255,7 @@ export default function StoryboardView({
       {sent && (
         <p
           role="status"
-          className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+          className="rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success"
         >
           {t('board.sentToScript')}
         </p>

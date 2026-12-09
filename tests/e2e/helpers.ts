@@ -25,11 +25,11 @@ function cleanEnv(userDataDir: string): Record<string, string> {
   return env;
 }
 
-export async function launchApp(userDataDir: string): Promise<LaunchResult> {
+export async function launchApp(userDataDir: string, extraEnv: Record<string, string> = {}): Promise<LaunchResult> {
   const app = await electron.launch({
     args: ['.'],
     cwd: process.cwd(),
-    env: cleanEnv(userDataDir),
+    env: { ...cleanEnv(userDataDir), ...extraEnv },
   });
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid="nav-new-video"]', { timeout: 30_000 });

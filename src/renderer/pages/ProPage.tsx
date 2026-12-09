@@ -4,9 +4,9 @@ import { getApi } from '../lib/bridge';
 import { Card, CardTitle, PageHeader } from '../components/Page';
 import Button from '../components/Button';
 
-const FIELD_LABEL = 'block text-[11px] uppercase tracking-wide text-slate-400';
+const FIELD_LABEL = 'block text-[11px] uppercase tracking-wide text-text-muted';
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 font-mono text-xs dark:border-border dark:bg-surface dark:text-text';
 
 const STATE_LABEL: Record<string, string> = {
   free: 'Free',
@@ -45,10 +45,10 @@ export default function ProPage() {
 
   const tone =
     status?.state === 'active'
-      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+      ? 'bg-success/10 text-success dark:bg-success/10 dark:text-success'
       : status?.state === 'free'
-        ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-        : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300';
+        ? 'bg-surface-raised text-text-muted dark:bg-surface-raised dark:text-text-muted'
+        : 'bg-warning/10 text-warning dark:bg-warning/10 dark:text-warning';
 
   return (
     <div>
@@ -61,11 +61,11 @@ export default function ProPage() {
               {STATE_LABEL[status?.state ?? 'free']}
             </span>
           </div>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          <p className="mt-2 text-sm text-text-muted">
             {status?.message ?? 'Checking licence…'}
           </p>
           {status?.email && (
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-text-muted">
               {status.email} · {status.tier} · expires {status.expires ?? 'never'}
               {status.machineBound ? ' · bound to this PC' : ' · not machine-bound'}
             </p>
@@ -104,18 +104,18 @@ export default function ProPage() {
               Get Pro
             </Button>
           </div>
-          {message && <p role="status" className="mt-3 text-xs text-indigo-600 dark:text-indigo-300">{message}</p>}
+          {message && <p role="status" className="mt-3 text-xs text-primary dark:text-primary">{message}</p>}
         </Card>
 
         <Card>
           <CardTitle>Moving to a new PC</CardTitle>
-          <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+          <p className="mt-2 text-sm leading-6 text-text-muted">
             If this key is bound to another PC, the app shows a friendly “moved” message and keeps all
             free features working. Contact support with the purchase email to transfer the licence.
             Offline keys can be copied, so transfers are limited by the admin tool; an optional online
             check can revoke a key when the app is online.
           </p>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-text-muted">
             Free features are never locked. Expensive provider calls stay server-side and are billed by
             the provider; the licence unlocks local Pro conveniences.
           </p>

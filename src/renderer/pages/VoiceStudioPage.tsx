@@ -24,8 +24,8 @@ interface VoicePoolEntry {
 }
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
 
 function voiceValue(provider: string, voice: string): string {
   return provider + '|' + voice;
@@ -183,8 +183,8 @@ export default function VoiceStudioPage({
           data-testid="voice-message"
           className={
             message.tone === 'ok'
-              ? 'mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mb-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mb-4 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mb-4 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
@@ -203,8 +203,8 @@ export default function VoiceStudioPage({
                 onClick={() => save({ storyteller: template.voice, templateId: template.id })}
                 className={
                   narration.templateId === template.id
-                    ? 'rounded-full bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white'
-                    : 'rounded-full border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'rounded-full bg-primary/100 px-3 py-1.5 text-xs font-medium text-white'
+                    : 'rounded-full border border-border px-3 py-1.5 text-xs text-text-muted hover:bg-surface-raised dark:border-border dark:text-text-muted dark:hover:bg-surface-raised'
                 }
               >
                 {t('narration.template.' + template.id)}
@@ -222,8 +222,8 @@ export default function VoiceStudioPage({
                 onClick={() => save({ mode })}
                 className={
                   narration.mode === mode
-                    ? 'rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white'
-                    : 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300'
+                    ? 'rounded-lg bg-primary/100 px-3 py-1.5 text-xs font-medium text-white'
+                    : 'rounded-lg border border-border px-3 py-1.5 text-xs text-text-muted dark:border-border dark:text-text-muted'
                 }
               >
                 {t('voice.mode.' + mode)}
@@ -309,7 +309,7 @@ export default function VoiceStudioPage({
                 ))}
               </select>
             </label>
-            <p className="self-end text-[11px] text-slate-400 dark:text-slate-500">{t('voice.fallbackHint')}</p>
+            <p className="self-end text-[11px] text-text-muted">{t('voice.fallbackHint')}</p>
           </div>
         </Card>
 
@@ -317,7 +317,7 @@ export default function VoiceStudioPage({
           <Card>
             <CardTitle>{t('voice.characters')}</CardTitle>
             {cast.length === 0 ? (
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t('voice.noCast')}</p>
+              <p className="mt-2 text-xs text-text-muted">{t('voice.noCast')}</p>
             ) : (
               <ul className="mt-2 grid gap-3">
                 {cast.map((character) => {
@@ -331,11 +331,11 @@ export default function VoiceStudioPage({
                     <li
                       key={character.id}
                       data-testid={'character-' + character.name}
-                      className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+                      className="rounded-lg border border-border p-3 dark:border-border"
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium">{character.name}</span>
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500">{character.description}</span>
+                        <span className="text-[11px] text-text-muted">{character.description}</span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {suggestions.map((suggestion, index) => (
@@ -354,8 +354,8 @@ export default function VoiceStudioPage({
                             }
                             className={
                               saved?.voice === suggestion.voice && saved?.provider === suggestion.provider
-                                ? 'rounded-full bg-indigo-500 px-2.5 py-1 text-[11px] text-white'
-                                : 'rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                ? 'rounded-full bg-primary/100 px-2.5 py-1 text-[11px] text-white'
+                                : 'rounded-full bg-surface-raised px-2.5 py-1 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted'
                             }
                           >
                             {index === 0 ? '★ ' : ''}
@@ -407,7 +407,7 @@ export default function VoiceStudioPage({
 
         <Card>
           <CardTitle>{t('voice.captions')}</CardTitle>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('voice.captionsHint')}</p>
+          <p className="mt-1 text-xs text-text-muted">{t('voice.captionsHint')}</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <div className={LABEL}>
               {t('voice.whisperBin')}
@@ -467,23 +467,23 @@ export default function VoiceStudioPage({
           </div>
 
           {audio.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="voice-no-audio">
+            <p className="mt-2 text-xs text-text-muted" data-testid="voice-no-audio">
               {t('voice.noAudio')}
             </p>
           ) : (
             <ul className="mt-3 grid gap-1.5">
               {audio.map((scene) => (
                 <li key={scene.sceneIdx} data-testid="voice-scene" className="flex items-center gap-3 text-xs">
-                  <span className="w-16 text-slate-400 dark:text-slate-500">
+                  <span className="w-16 text-text-muted">
                     {t('board.scene', { n: scene.sceneIdx + 1 })}
                   </span>
                   <span className="font-mono tabular-nums">{formatDuration(scene.durationSec)}</span>
-                  <span className="flex-1 truncate text-slate-500 dark:text-slate-400">
+                  <span className="flex-1 truncate text-text-muted">
                     {scene.segments.length} segments · {scene.voiceMode}
                   </span>
                   <button
                     type="button"
-                    className="text-[11px] text-indigo-600 hover:underline dark:text-indigo-300"
+                    className="text-[11px] text-primary hover:underline dark:text-primary"
                     onClick={() => {
                       const first = scene.segments[0];
                       if (first) void audition(first.provider, first.voice, 1);

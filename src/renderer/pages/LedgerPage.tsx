@@ -12,7 +12,7 @@ export default function LedgerPage({ controller }: { controller: SettingsControl
       <PageHeader title={t('ledger.title')} lede={t('ledger.lede')} />
       <Card className="mb-4">
         <CardTitle>Cost guard</CardTitle>
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-xs text-text-muted">
           Estimates show a low–high range including retries. Every attempt is recorded at actual
           provider cost. When enabled, new batch items pause once actual spend exceeds 120% of the
           plan estimate.

@@ -807,8 +807,94 @@ describe('build job', () => {
       'picture-4',
       'timeline',
       'render',
+      'export',
     ]);
     expect(job.id).toBe('render.build');
+  });
+
+  it('turns a scene failure into a result instead of failing the whole build', async () => {
+    const job = createBuildEverythingJob({
+      voiceScene: vi.fn(async () => {
+        throw new Error('offline');
+      }),
+      picture: vi.fn(async () => ({ path: 'C:/p/a.jpg' })),
+      references: () => [],
+      buildTimeline: vi.fn(),
+      render: vi.fn(),
+    });
+    const steps = job.build(params({ scenes: [scenes[0]] }) as unknown as Record<string, unknown>);
+    const voice = steps.find((step) => step.key === 'voice-0');
+    expect(voice).toBeDefined();
+    const result = await voice!.run({
+      jobId: 'j',
+      kind: 'render.build',
+      index: 0,
+      key: 'voice-0',
+      params: {},
+      signal: new AbortController().signal,
+      log: vi.fn(),
+      progress: vi.fn(),
+      sleep: async () => undefined,
+    });
+    expect(result).toMatchObject({ failed: true, error: 'offline' });
+  });
+
+  it('stops the job when the spending cap is crossed', async () => {
+    const job = createBuildEverythingJob({
+      voiceScene: vi.fn(async () => ({ durationSec: 2 })),
+      picture: vi.fn(async () => ({ path: 'C:/p/a.jpg' })),
+      references: () => [],
+      buildTimeline: vi.fn(),
+      render: vi.fn(),
+      spentUsd: () => 5,
+    });
+    const steps = job.build(
+      params({ scenes: [scenes[0]], spendingCapUsd: 1 }) as unknown as Record<string, unknown>,
+    );
+    const voice = steps.find((step) => step.key === 'voice-0');
+    await expect(
+      voice!.run({
+        jobId: 'j',
+        kind: 'render.build',
+        index: 0,
+        key: 'voice-0',
+        params: {},
+        signal: new AbortController().signal,
+        log: vi.fn(),
+        progress: vi.fn(),
+        sleep: async () => undefined,
+      }),
+    ).rejects.toThrow('Spending cap reached');
+  });
+
+  it('enforces the cap even when the paid call fails', async () => {
+    const job = createBuildEverythingJob({
+      voiceScene: vi.fn(async () => {
+        throw new Error('rate limited');
+      }),
+      picture: vi.fn(async () => ({ path: 'C:/p/a.jpg' })),
+      references: () => [],
+      buildTimeline: vi.fn(),
+      render: vi.fn(),
+      spentUsd: () => 5,
+    });
+    const steps = job.build(
+      params({ scenes: [scenes[0]], spendingCapUsd: 1 }) as unknown as Record<string, unknown>,
+    );
+    const voice = steps.find((step) => step.key === 'voice-0');
+    await expect(
+      voice!.run({
+        jobId: 'j',
+        kind: 'render.build',
+        index: 0,
+        key: 'voice-0',
+        params: {},
+        signal: new AbortController().signal,
+        log: vi.fn(),
+        progress: vi.fn(),
+        sleep: async () => undefined,
+      }),
+    ).rejects.toThrow('Spending cap reached');
   });
 
   it('renders a preview with only its own steps', () => {
@@ -974,6 +1060,63 @@ describe('build glue', () => {
     expect(timeline.durationSec).toBe(8);
     expect(timeline.tracks.pictures.map((clip) => clip.path)).toEqual(['C:/v/s0.jpg', 'C:/v/s1.jpg']);
     expect(timeline.tracks.voice.map((clip) => clip.startSec)).toEqual([0, 3]);
+  });
+
+  it('uses the neutral picture and no narration for a scene accepted as a placeholder', () => {
+    const audio = [
+      { sceneIdx: 0, scenePath: 'C:/voice/s0.mp3', durationSec: 4 },
+      { sceneIdx: 1, scenePath: 'C:/voice/s1.mp3', durationSec: 9 },
+    ];
+    const asset = (idx: number): VisualAssetInfo => ({
+      projectId: 'p1',
+      groupIndex: idx,
+      sceneIdx: idx,
+      path: `C:/v/s${idx}.jpg`,
+      source: 'stock',
+      provider: 'pixabay',
+      model: 'photo',
+      license: 'Pixabay Content License',
+      sourceUrl: null,
+      prompt: 'p',
+      promptHash: 'h' + idx,
+      width: 1280,
+      height: 720,
+      camera: 'none',
+      variant: 'wide',
+      createdAt: 1,
+    });
+    const deps = {
+      sceneAudio: {
+        list: () => audio,
+        getCaptionWords: () => [],
+      },
+      visuals: {
+        get: (_projectId: string, group: number) => (group === 0 || group === 1 ? asset(group) : null),
+      },
+    } as unknown as Parameters<typeof buildProjectTimeline>[0];
+
+    const timeline = buildProjectTimeline(deps, {
+      projectId: 'p1',
+      preview: false,
+      scenes: [
+        { idx: 0, chapter: 'One', narration: 'a', dialogue: [], imgPrompt: 'x' },
+        { idx: 1, chapter: 'One', narration: 'b', dialogue: [], imgPrompt: 'y' },
+      ],
+      visual: { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' },
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      crossfadeSec: 0,
+      burnCaptions: false,
+      outputDir: 'C:/out/p1/final',
+      limit: null,
+      placeholderPath: 'C:/out/p1/final/placeholder.png',
+      placeholderScenes: [1],
+    });
+
+    expect(timeline.tracks.pictures.some((clip) => clip.path === 'C:/out/p1/final/placeholder.png')).toBe(true);
+    expect(timeline.tracks.voice.map((clip) => clip.sceneIdx)).toEqual([0]);
+    expect(timeline.durationSec).toBe(6.5);
   });
 
   it('detects imported clips as video media', () => {

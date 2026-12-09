@@ -985,6 +985,69 @@ format.
       green. Repaired 52 mojibake strings in `en.json` and 22 source lines that had been
       double-encoded; UI-kit snapshots were regenerated to match the corrected glyphs
 
+## Build stage — **DONE, VERIFIED**
+
+- [x] Pre-flight checklist with a status icon and Fix button per row: script, voice engine, pictures
+      (or auto-fill), models/keys for the chosen source, free disk, and a time + cost **range** that
+      includes retries. Weak machines that would need local video get an explicit warning
+- [x] Build modes: Preview first (voice + 3 scenes), Full build, and Rebuild only changed scenes. The
+      mode, an optional USD spending cap and a per-build output format (aspect/resolution/FPS that
+      default to Settings) sit next to one primary Start button
+- [x] Start is disabled only by a failing blocking check; the blocked rows are listed with the same
+      Fix buttons, and every Fix deep-links to Script, Voice, Storyboard, Models or Settings
+- [x] During the build: the six stages (Voice, Pictures & clips, Captions, Music & effects, Render,
+      Export) with percent and countdown, a square per scene with a state colour (click opens the
+      storyboard), a collapsible live log, a learned ETA, and Pause / Resume / Stop. Work runs in the
+      job worker, so the UI stays usable and no IPC request is held open
+- [x] Per-scene failures never stop the build: voice and picture steps return a failed result instead
+      of throwing, the timeline falls back to the previous/next picture, and a generated neutral PNG
+      covers a build where every picture failed. Failed scenes list Retry, Switch provider and Use
+      placeholder; the export step records the failed scene indices
+- [x] The spending cap stops the job with a clear message once actual ledger spend crosses it
+- [x] Result: built-in player streamed through the new `lowend-media` scheme (scoped to the output
+      folder), file size, duration and actual spend, plus Open folder, Go to Output and Rebuild
+- [x] History list from the `renders` table (migration 014) shows mode, time, size, actual spend
+      against the estimate and how many scenes used a placeholder
+- [x] Finish toast in the app, an OS notification and an optional system sound (Settings → Notify
+      when done / Play a sound when a build finishes)
+- [x] Tests: pre-flight blocking/warnings, estimate ranges, stage/scene/ETA mapping, per-scene
+      tolerance, spending cap, placeholder PNG, render history round-trip and the panel's
+      pre-flight → start → live → failure → result → history flow
+- [x] Typecheck, ESLint, 876 unit/DOM tests (+1 opt-in), build, worker smoke and 14 Playwright e2e are
+      green
+
+## Polish pass — **DONE**
+
+- [x] Fixed every open Build review finding: the spend cap is enforced on failed paid calls,
+      "Use placeholder" now gives a single scene the neutral still and removes its stale narration,
+      preview pre-flight prices only the covered scenes, migration 014 keeps old previews labelled
+      correctly, zero-cost ranges read `$0`, scene squares open the clicked scene, the media scheme
+      is declared once, and a failed build toast uses danger styling
+- [x] Added a one-minute **Load sample** script ("The Last Ferry") so the journey can be walked
+      without writing a script first
+- [x] Legacy `components/Button` and `components/Page` are now thin wrappers over the design system,
+      so every screen uses the same Card, Badge, ProgressBar, EmptyState and Button; a token sweep
+      replaced about 1,376 ad-hoc slate/indigo/rose/emerald/amber colour classes across 40 renderer
+      files. The Guide page uses the design system search field and translated jump labels, and the
+      unused FlowRail component was removed
+- [x] Copy pass: removed developer wording (SQLite/database/worker process) from Setup, Projects and
+      the guide; added the Build topic and rewrote Storyboard, Music and Output copy; every blocking
+      build row already states what failed and which Fix to use
+- [x] Accessibility: skip link to the main landmark, tokenised focus ring, reduced-motion handling
+      (including the guide's smooth scroll), status/alert roles on build results, and labelled theme
+      controls
+- [x] Performance: a 200-scene test keeps visual planning and build-progress mapping under a frame
+      budget; the guide and project list remain usable with 200 scenes
+- [x] Test pack: a Playwright journey walks Create → Storyboard → Voice → Look → Music → Build with
+      per-stage screenshots in dark and light, a keyboard skip-link test, a developer-wording guard,
+      and three injected failure states (low disk, offline provider, missing pictures)
+- [x] Typecheck, ESLint, 882 unit/DOM tests (+1 opt-in), build, worker smoke and 20 Playwright e2e are
+      green
+
+Not run in this environment: a real CPU-only Budget build and a GPU/cloud build (no provider keys,
+voice service or media on the build machine). The journey, failure states and snapshots use the
+test-only pre-flight injection; the render pipeline itself is covered by the core and worker suites.
+
 ## Next
 
 - Provide the Windows signing certificate/secrets and run the signed-release workflow

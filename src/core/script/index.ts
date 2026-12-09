@@ -7,3 +7,4 @@ export * from './presets';
 export { buildAiPrompt } from './aiPrompt';
 export type { PromptVariant, PromptOptions } from './aiPrompt';
 export { countWords, estimateDurationSec, slugify } from './text';
+export { SAMPLE_SCRIPT } from './sample';

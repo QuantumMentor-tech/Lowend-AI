@@ -129,7 +129,7 @@ export default function SetupPage({
       <PageHeader title={t('setup.title')} lede={t('setup.lede')} />
 
       {message && (
-        <p role="status" className="mb-4 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900">
+        <p role="status" className="mb-4 rounded-lg border border-border bg-white px-3 py-2 text-xs dark:border-border dark:bg-surface">
           {message}
         </p>
       )}
@@ -160,8 +160,8 @@ export default function SetupPage({
 
           {hardware && (
             <>
-              <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{hardware.message}</p>
-              <p className="mt-2 text-xs font-medium text-indigo-600 dark:text-indigo-300">
+              <p className="mt-3 text-sm leading-6 text-text-muted">{hardware.message}</p>
+              <p className="mt-2 text-xs font-medium text-primary dark:text-primary">
                 Recommendation: {hardware.recommendation}
               </p>
               <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
@@ -197,12 +197,12 @@ export default function SetupPage({
               }
               className={`rounded-lg border p-3 text-left transition ${
                 mode === 'local'
-                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10'
-                  : 'border-slate-200 hover:border-indigo-300 dark:border-slate-800'
+                  ? 'border-primary bg-primary/10 dark:bg-primary/10'
+                  : 'border-border hover:border-primary/35 dark:border-border'
               } disabled:cursor-not-allowed disabled:opacity-50`}
             >
               <p className="text-sm font-semibold">Local</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-text-muted">
                 {localAvailable
                   ? 'Runs the supported NVIDIA model set on this PC. No API keys needed for local engines.'
                   : 'Requires a supported NVIDIA GPU. Detect again after installing a driver or GPU.'}
@@ -220,12 +220,12 @@ export default function SetupPage({
               }
               className={`rounded-lg border p-3 text-left transition ${
                 mode === 'cloud'
-                  ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/10'
-                  : 'border-slate-200 hover:border-indigo-300 dark:border-slate-800'
+                  ? 'border-primary bg-primary/10 dark:bg-primary/10'
+                  : 'border-border hover:border-primary/35 dark:border-border'
               }`}
             >
               <p className="text-sm font-semibold">Cloud</p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-text-muted">
                 Small download. Uses API keys for AI, voice and images; local FFmpeg editing still works.
               </p>
             </button>
@@ -234,12 +234,12 @@ export default function SetupPage({
       </div>
 
       {hardware?.limited && (
-        <Card className="mt-4 border-amber-300 dark:border-amber-700">
+        <Card className="mt-4 border-warning/35 dark:border-warning/50">
           <CardTitle>Limited mode</CardTitle>
-          <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+          <p className="mt-2 text-sm text-text">
             Local GPU engines are unavailable on this PC. These features still work:
           </p>
-          <ul className="mt-2 list-disc pl-5 text-xs leading-6 text-slate-600 dark:text-slate-300">
+          <ul className="mt-2 list-disc pl-5 text-xs leading-6 text-text-muted">
             {hardware.limitedWorks.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -253,17 +253,17 @@ export default function SetupPage({
           {setup ? (
             <>
               {setup.plan.items.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                <p className="mt-2 text-sm text-text-muted">
                   No additional local components match this PC.
                 </p>
               ) : (
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                <p className="mt-2 text-sm text-text-muted">
                   {setup.plan.items.length} components fit this PC · {formatBytes(setup.plan.totalBytes)} ·{' '}
                   {formatMinutes(setup.plan.minutes)}
                 </p>
               )}
               {setup.plan.items.length > 0 && (
-                <ul className="mt-2 max-h-32 overflow-auto text-xs text-slate-500 dark:text-slate-400">
+                <ul className="mt-2 max-h-32 overflow-auto text-xs text-text-muted">
                   {setup.plan.items.map((item) => (
                     <li key={item.id}>
                       {item.name} · {item.sizeApprox ?? 'size unknown'}
@@ -286,7 +286,7 @@ export default function SetupPage({
               </Button>
             </>
           ) : (
-            <p className="mt-2 text-sm text-slate-400">Detecting recommended components…</p>
+            <p className="mt-2 text-sm text-text-muted">Detecting recommended components…</p>
           )}
         </Card>
 
@@ -349,8 +349,8 @@ export default function SetupPage({
             </Button>
           </div>
           {doctor && !doctor.ok && (
-            <div className="mt-3 rounded-lg border border-rose-200 p-3 text-xs dark:border-rose-900">
-              <p className="font-medium text-rose-700 dark:text-rose-300">Damaged or missing files</p>
+            <div className="mt-3 rounded-lg border border-danger/30 p-3 text-xs dark:border-danger/40">
+              <p className="font-medium text-danger dark:text-danger">Damaged or missing files</p>
               <ul className="mt-1 list-disc pl-4">
                 {doctor.issues.map((issue) => (
                   <li key={issue.itemId}>
@@ -381,7 +381,7 @@ export default function SetupPage({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle>Style previews</CardTitle>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-text-muted">
                 36 original styles in seven groups. Paint one example per style with the best available image provider.
               </p>
             </div>
@@ -398,8 +398,8 @@ export default function SetupPage({
                 onClick={() => setStyleFilter(group)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] ${
                   styleFilter === group
-                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200'
-                    : 'border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400'
+                    ? 'border-primary bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary'
+                    : 'border-border text-text-muted dark:border-border dark:text-text-muted'
                 }`}
               >
                 {group}
@@ -410,14 +410,14 @@ export default function SetupPage({
             look && look.styles.length > 0 ? (
               <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {look.styles.map((style) => (
-                  <div key={style.id} className="rounded-lg border border-slate-200 p-2 dark:border-slate-800">
+                  <div key={style.id} className="rounded-lg border border-border p-2 dark:border-border">
                     <p className="text-xs font-semibold">{style.name}</p>
-                    <p className="text-[11px] text-slate-400">{style.description || 'Custom style'}</p>
+                    <p className="text-[11px] text-text-muted">{style.description || 'Custom style'}</p>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+              <p className="mt-3 text-sm text-text-muted">
                 No saved styles yet. Create one in the Look tab.
               </p>
             )
@@ -429,19 +429,19 @@ export default function SetupPage({
                   <div
                     key={preset.id}
                     data-testid={`style-preview-${preset.id}`}
-                    className="rounded-lg border border-slate-200 p-2 dark:border-slate-800"
+                    className="rounded-lg border border-border p-2 dark:border-border"
                   >
-                    <div className="aspect-video overflow-hidden rounded bg-slate-100 dark:bg-slate-800">
+                    <div className="aspect-video overflow-hidden rounded bg-surface-raised">
                       {preset.previewImage ? (
                         <img src={preset.previewImage} alt={preset.name} className="h-full w-full object-cover" />
                       ) : (
-                        <div className="flex h-full items-center justify-center text-[11px] text-slate-400">
+                        <div className="flex h-full items-center justify-center text-[11px] text-text-muted">
                           Not painted
                         </div>
                       )}
                     </div>
                     <p className="mt-1 text-xs font-semibold">{preset.name}</p>
-                    <p className="text-[11px] text-slate-400">{preset.colourGradeHint}</p>
+                    <p className="text-[11px] text-text-muted">{preset.colourGradeHint}</p>
                   </div>
                 ))}
             </div>

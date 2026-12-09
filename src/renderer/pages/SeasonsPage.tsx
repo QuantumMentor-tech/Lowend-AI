@@ -12,8 +12,8 @@ import Button from '../components/Button';
 import { Card, CardTitle, PageHeader } from '../components/Page';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
 const SOURCE_LABEL: Record<DetectedCharacter['source'], string> = {
   declared: 'season.source.declared',
   dialogue: 'season.source.dialogue',
@@ -251,8 +251,8 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
           data-testid="season-message"
           className={
             message.tone === 'ok'
-              ? 'mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mb-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mb-4 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mb-4 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
@@ -285,8 +285,8 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                 onChange={(e) => setDescription(e.target.value)}
               />
             </label>
-            <div className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800">
-              <p className="text-[11px] uppercase tracking-wide text-slate-400">{t('season.firstEpisode')}</p>
+            <div className="mt-3 border-t border-border pt-3 dark:border-border">
+              <p className="text-[11px] uppercase tracking-wide text-text-muted">{t('season.firstEpisode')}</p>
               <label className={LABEL + ' mt-2'}>
                 {t('season.episodeTitle')}
                 <input
@@ -325,7 +325,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
               </div>
               {firstDetected && (
                 <div data-testid="season-first-detected" className="mt-2 grid gap-1 text-xs">
-                  <p className="text-[11px] text-slate-400">{t('season.suggestionsHint')}</p>
+                  <p className="text-[11px] text-text-muted">{t('season.suggestionsHint')}</p>
                   {firstDetected.map((entry) => (
                     <div key={entry.name} className="flex flex-wrap items-center gap-2">
                       <label className="flex items-center gap-2">
@@ -374,11 +374,11 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
           <Card>
             <CardTitle>{t('nav.seasons')}</CardTitle>
             {list.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400" data-testid="season-empty">
+              <p className="mt-2 text-sm text-text-muted" data-testid="season-empty">
                 {t('season.empty')}
               </p>
             ) : (
-              <ul data-testid="season-list" className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+              <ul data-testid="season-list" className="mt-2 divide-y divide-border dark:divide-border">
                 {list.map((entry) => (
                   <li key={entry.season.id}>
                     <button
@@ -389,12 +389,12 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                       className={[
                         'w-full rounded-lg px-2 py-2 text-left text-sm',
                         selectedId === entry.season.id
-                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800',
+                          ? 'bg-primary/10 text-primary dark:bg-primary/15 dark:text-primary'
+                          : 'hover:bg-surface-raised dark:hover:bg-surface-raised',
                       ].join(' ')}
                     >
                       <span className="block truncate font-medium">{entry.season.title}</span>
-                      <span className="block text-[11px] text-slate-400 dark:text-slate-500">
+                      <span className="block text-[11px] text-text-muted">
                         {t('season.counts', { cast: entry.castCount, episodes: entry.episodeCount })}
                       </span>
                     </button>
@@ -407,19 +407,19 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                               <button
                                 type="button"
                                 onClick={() => openEpisode(episode.script, episode.title)}
-                                className="w-full rounded px-2 py-1 text-left text-[11px] text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                                className="w-full rounded px-2 py-1 text-left text-[11px] text-text-muted hover:bg-surface-raised dark:text-text-muted dark:hover:bg-surface-raised"
                               >
                                 <span className="flex items-center justify-between gap-2">
                                   <span className="truncate">
                                     {episode.number}. {episode.title || t('season.episodeTitle')}
                                   </span>
-                                  <span className="shrink-0 text-emerald-600 dark:text-emerald-300">
+                                  <span className="shrink-0 text-success dark:text-success">
                                     {scenes > 0 ? `${scenes} scenes` : t('season.draft')}
                                   </span>
                                 </span>
-                                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-surface-raised dark:bg-surface-raised">
                                   <span
-                                    className="block h-full bg-emerald-500"
+                                    className="block h-full bg-success/100"
                                     style={{ width: scenes > 0 ? '100%' : '0%' }}
                                   />
                                 </span>
@@ -438,7 +438,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
 
         {!detail ? (
           <Card>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{t('season.empty')}</p>
+            <p className="text-sm text-text-muted">{t('season.empty')}</p>
           </Card>
         ) : (
           <div className="grid gap-4" data-testid="season-detail">
@@ -447,7 +447,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                 <div>
                   <CardTitle>{detail.season.title}</CardTitle>
                   {detail.season.description && (
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{detail.season.description}</p>
+                    <p className="mt-1 text-xs text-text-muted">{detail.season.description}</p>
                   )}
                 </div>
                 <Button variant="danger" data-testid="season-remove" onClick={() => void removeSeason()}>
@@ -457,13 +457,13 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
 
               <div className="mt-4">
                 <CardTitle>{t('season.cast')}</CardTitle>
-                <p className="mt-1 text-[11px] text-slate-400">{t('season.referenceHint')}</p>
+                <p className="mt-1 text-[11px] text-text-muted">{t('season.referenceHint')}</p>
                 {detail.cast.length === 0 ? (
-                  <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('season.castEmpty')}</p>
+                  <p className="mt-2 text-sm text-text-muted">{t('season.castEmpty')}</p>
                 ) : (
                   <ul
                     data-testid="season-cast"
-                    className="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800"
+                    className="mt-2 divide-y divide-border text-xs dark:divide-border"
                   >
                     {detail.cast.map((member) => (
                       <li
@@ -471,15 +471,15 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         data-testid={`season-cast-item-${member.id}`}
                         className="flex flex-wrap items-center gap-2 py-2"
                       >
-                        <span className="font-medium text-slate-700 dark:text-slate-200">{member.name}</span>
-                        <span className="min-w-0 flex-1 truncate text-slate-500 dark:text-slate-400">
+                        <span className="font-medium text-text">{member.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-text-muted">
                           {member.description}
                         </span>
                         <button
                           type="button"
                           data-testid={`season-remove-cast-${member.id}`}
                           onClick={() => void removeCast(member.id)}
-                          className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                          className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                         >
                           {t('season.removeCast')}
                         </button>
@@ -566,16 +566,16 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
               {detected && (
                 <div
                   data-testid="season-detected"
-                  className="mt-3 border-t border-slate-200 pt-3 dark:border-slate-800"
+                  className="mt-3 border-t border-border pt-3 dark:border-border"
                 >
-                  <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                  <p className="text-[11px] uppercase tracking-wide text-text-muted">
                     {t('season.detected')}
                   </p>
                   {detected.length === 0 ? (
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('season.castEmpty')}</p>
+                    <p className="mt-1 text-sm text-text-muted">{t('season.castEmpty')}</p>
                   ) : (
                     <>
-                      <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+                      <p className="mt-1 text-[11px] text-text-muted">
                         {t('season.suggestionsHint')}
                       </p>
                       <ul className="mt-2 grid gap-1 text-xs">
@@ -588,18 +588,18 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                                 checked={selected.includes(entry.name)}
                                 onChange={() => toggle(entry.name)}
                               />
-                              <span className="font-medium text-slate-700 dark:text-slate-200">{entry.name}</span>
+                              <span className="font-medium text-text">{entry.name}</span>
                             </label>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                            <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted">
                               {t(SOURCE_LABEL[entry.source])}
                             </span>
                             {entry.known && (
-                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                              <span className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] text-success dark:bg-success/10 dark:text-success">
                                 {t('season.known')}
                               </span>
                             )}
                             {entry.description && (
-                              <span className="min-w-0 flex-1 truncate text-slate-400 dark:text-slate-500">
+                              <span className="min-w-0 flex-1 truncate text-text-muted">
                                 {entry.description}
                               </span>
                             )}
@@ -615,9 +615,9 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
             <Card>
               <CardTitle>{t('season.episodes')}</CardTitle>
               {detail.episodes.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('season.episodesEmpty')}</p>
+                <p className="mt-2 text-sm text-text-muted">{t('season.episodesEmpty')}</p>
               ) : (
-                <ol className="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+                <ol className="mt-2 divide-y divide-border text-xs dark:divide-border">
                   {detail.episodes.map((episode) => {
                     const sceneCount = parseScript(episode.script).scenes.length;
                     return (
@@ -626,25 +626,25 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                       data-testid={`season-episode-${episode.id}`}
                       className="flex flex-wrap items-center gap-2 py-2"
                     >
-                      <span className="text-slate-400 dark:text-slate-500">{episode.number}.</span>
-                      <span className="min-w-0 flex-1 truncate font-medium text-slate-700 dark:text-slate-200">
+                      <span className="text-text-muted">{episode.number}.</span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-text">
                         {episode.title || t('season.episodeTitle')}
                       </span>
                       <span
                         data-testid={`season-episode-status-${episode.id}`}
                         data-status={sceneCount > 0 ? 'ready' : 'draft'}
-                        className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                        className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] text-success dark:bg-success/10 dark:text-success"
                       >
                         {sceneCount > 0 ? t('season.scriptReady') : t('season.empty')}
                       </span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-[11px] text-text-muted">
                         {t('season.scenes', { count: sceneCount })}
                       </span>
                       <button
                         type="button"
                         data-testid={`season-open-${episode.id}`}
                         onClick={() => openEpisode(episode.script, episode.title)}
-                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                        className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                       >
                         {t('season.open')}
                       </button>
@@ -652,7 +652,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         type="button"
                         data-testid={`season-trailer-${episode.id}`}
                         onClick={() => openTool(episode.script, episode.title, 'trailer')}
-                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                        className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                       >
                         {t('format.trailer.title')}
                       </button>
@@ -660,7 +660,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         type="button"
                         data-testid={`season-hook-${episode.id}`}
                         onClick={() => openTool(episode.script, episode.title, 'hook')}
-                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                        className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                       >
                         {t('hook.check')}
                       </button>
@@ -668,7 +668,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         type="button"
                         data-testid={`season-rhyme-${episode.id}`}
                         onClick={() => openTool(episode.script, episode.title, 'rhyme')}
-                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                        className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                       >
                         {t('format.rhyme.title')}
                       </button>
@@ -676,7 +676,7 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
                         type="button"
                         data-testid={`season-doodle-${episode.id}`}
                         onClick={() => openTool(episode.script, episode.title, 'doodle')}
-                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                        className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                       >
                         {t('format.doodle.title')}
                       </button>

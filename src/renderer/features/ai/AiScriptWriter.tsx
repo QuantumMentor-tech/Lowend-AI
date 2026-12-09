@@ -10,8 +10,8 @@ import { useAiEstimate } from '../../hooks/useAiEstimate';
 import CostBadge from './CostBadge';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
 
 const TONES = ['calm', 'warm', 'suspenseful', 'playful', 'epic', 'documentary'] as const;
 
@@ -65,7 +65,7 @@ export default function AiScriptWriter({ projectId, presetId, mode, onGenerated 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('writer.title')}</CardTitle>
-          <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">{t('writer.lede')}</p>
+          <p className="mt-1 max-w-2xl text-xs text-text-muted">{t('writer.lede')}</p>
         </div>
         <CostBadge estimate={estimate} testId="cost-badge-writer" />
       </div>
@@ -126,7 +126,7 @@ export default function AiScriptWriter({ projectId, presetId, mode, onGenerated 
           {busy ? t('writer.generating') : t('writer.generate')}
         </Button>
         {estimate?.available === false && (
-          <span className="text-xs text-amber-600 dark:text-amber-300">{t('ai.errorHint')}</span>
+          <span className="text-xs text-warning dark:text-warning">{t('ai.errorHint')}</span>
         )}
       </div>
 
@@ -134,7 +134,7 @@ export default function AiScriptWriter({ projectId, presetId, mode, onGenerated 
         <p
           role="alert"
           data-testid="writer-error"
-          className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+          className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger"
         >
           {error}
         </p>
@@ -143,9 +143,9 @@ export default function AiScriptWriter({ projectId, presetId, mode, onGenerated 
       {result && (
         <div
           data-testid="writer-result"
-          className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-950/60 dark:text-slate-300"
+          className="mt-3 rounded-lg bg-surface-raised p-3 text-xs text-text-muted dark:bg-surface/60 dark:text-text-muted"
         >
-          <p className="font-medium text-emerald-700 dark:text-emerald-300">{t('writer.done')}</p>
+          <p className="font-medium text-success dark:text-success">{t('writer.done')}</p>
           <p className="mt-1">
             {t('ai.providerLine', { provider: result.call.provider, model: result.call.model })} ·{' '}
             {t('ai.actualCost', { amount: formatUsd(result.call.cost.actual) })} ·{' '}
@@ -153,7 +153,7 @@ export default function AiScriptWriter({ projectId, presetId, mode, onGenerated 
           </p>
           {result.repaired && result.repairNote && <p className="mt-1">{result.repairNote}</p>}
           {result.diagnostics.filter((d) => d.severity !== 'info').length > 0 && (
-            <p className="mt-1 text-amber-600 dark:text-amber-300">
+            <p className="mt-1 text-warning dark:text-warning">
               {t('writer.problems', {
                 count: result.diagnostics.filter((d) => d.severity !== 'info').length,
               })}

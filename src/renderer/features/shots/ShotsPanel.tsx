@@ -23,7 +23,7 @@ import Button from '../../components/Button';
 import { Card, CardTitle } from '../../components/Page';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
 
 const SOURCE_LABEL: Record<ShotSource, string> = {
   manual: 'shots.manual',
@@ -100,7 +100,7 @@ function DraftRow({
   );
 
   return (
-    <div className="mt-2 grid gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+    <div className="mt-2 grid gap-2 border-t border-border pt-2 dark:border-border">
       <div className="flex flex-wrap items-center gap-1.5">
         {select('size', SIZE_OPTIONS)}
         {select('angle', ANGLE_OPTIONS)}
@@ -115,7 +115,7 @@ function DraftRow({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <span className="text-[11px] uppercase tracking-wide text-text-muted">
           {t('shots.presets')}
         </span>
         {SHOT_PRESETS.map((preset) => (
@@ -126,7 +126,7 @@ function DraftRow({
             title={t(preset.ledeKey)}
             disabled={busy}
             onClick={() => onPreset(preset.id)}
-            className="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="rounded-full border border-border px-2 py-0.5 text-[11px] text-text-muted hover:bg-surface-raised disabled:opacity-40 dark:border-border dark:text-text-muted dark:hover:bg-surface-raised"
           >
             {t(preset.labelKey)}
           </button>
@@ -208,7 +208,7 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
     return (
       <Card>
         <CardTitle>{t('shots.title')}</CardTitle>
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('board.empty')}</p>
+        <p className="mt-2 text-sm text-text-muted">{t('board.empty')}</p>
       </Card>
     );
   }
@@ -220,14 +220,14 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('shots.title')}</CardTitle>
-          <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('shots.lede')}</p>
+          <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('shots.lede')}</p>
         </div>
         <Button variant="primary" data-testid="shots-direct" disabled={busy !== null} onClick={() => void direct()}>
           {busy === 'direct' ? t('shots.directing') : t('shots.direct')}
         </Button>
       </div>
 
-      <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500" data-testid="shots-summary">
+      <p className="mt-2 text-[11px] text-text-muted" data-testid="shots-summary">
         {t('shots.directHint')} {snapshot && !snapshot.aiReady ? t('shots.aiOff') : ''}
         {directed > 0 ? ` · ${directed}/${scenes.length}` : ''}
       </p>
@@ -235,7 +235,7 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
       {locked && (
         <p
           data-testid="shots-locked"
-          className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {t('shots.locked')}
         </p>
@@ -247,26 +247,26 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
           data-testid="shots-message"
           className={
             message.tone === 'ok'
-              ? 'mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mt-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mt-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
         </p>
       )}
 
-      <ol className="mt-3 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+      <ol className="mt-3 divide-y divide-border text-xs dark:divide-border">
         {scenes.map((scene) => {
           const shot = byScene.get(scene.idx) ?? null;
           const open = openScene === scene.idx;
           return (
             <li key={scene.idx} data-testid={`shot-row-${scene.idx}`} className="py-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="w-16 text-slate-400 dark:text-slate-500">
+                <span className="w-16 text-text-muted">
                   {t('board.scene', { n: scene.idx + 1 })}
                 </span>
                 <span
-                  className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300"
+                  className="min-w-0 flex-1 truncate text-text-muted"
                   data-testid={`shot-desc-${scene.idx}`}
                 >
                   {shot ? describeShot(shot) : t('shots.none')}
@@ -276,8 +276,8 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
                     data-testid={`shot-source-${scene.idx}`}
                     className={
                       shot.source === 'manual' || shot.source === 'preset'
-                        ? 'rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                        : 'rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                        ? 'rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary dark:bg-primary/15 dark:text-primary'
+                        : 'rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted'
                     }
                   >
                     {t(SOURCE_LABEL[shot.source])}
@@ -287,14 +287,14 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
                   type="button"
                   data-testid={`shot-edit-${scene.idx}`}
                   onClick={() => setOpenScene(open ? null : scene.idx)}
-                  className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                  className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                 >
                   {t('shots.edit')}
                 </button>
               </div>
 
               {shot?.reason && (
-                <p className="mt-1 pl-16 text-[11px] text-slate-400 dark:text-slate-500">
+                <p className="mt-1 pl-16 text-[11px] text-text-muted">
                   {t('shots.reason')}: {shot.reason}
                 </p>
               )}

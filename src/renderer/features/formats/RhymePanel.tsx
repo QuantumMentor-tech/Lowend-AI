@@ -16,8 +16,8 @@ import { Card, CardTitle } from '../../components/Page';
 import { formatScenes } from './scenes';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'text-[11px] uppercase tracking-wide text-text-muted';
 
 export interface RhymePanelProps {
   projectId: string;
@@ -109,7 +109,7 @@ export default function RhymePanel({
   return (
     <Card>
       <CardTitle>{t('format.rhyme.title')}</CardTitle>
-      <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('format.rhyme.lede')}</p>
+      <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('format.rhyme.lede')}</p>
 
       <label className="mt-3 flex flex-col">
         <span className={LABEL}>{t('format.rhyme.lyrics')}</span>
@@ -221,7 +221,7 @@ export default function RhymePanel({
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <span className={LABEL}>{t('format.rhyme.linesPerPicture')}</span>
-        <div className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700" role="group">
+        <div className="inline-flex rounded-lg border border-border p-1 dark:border-border" role="group">
           {RHYME_LINES_PER_PICTURE.map((value) => (
             <button
               key={value}
@@ -231,8 +231,8 @@ export default function RhymePanel({
               onClick={() => onLinesPerPicture(value)}
               className={
                 linesPerPicture === value
-                  ? 'rounded-md bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white'
-                  : 'rounded-md px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300'
+                  ? 'rounded-md bg-primary/100 px-2.5 py-1 text-xs font-medium text-white'
+                  : 'rounded-md px-2.5 py-1 text-xs text-text-muted'
               }
             >
               {t(PER_LABEL[value])}
@@ -273,10 +273,10 @@ export default function RhymePanel({
         </Button>
       </div>
 
-      {error && <p className="mt-2 text-xs text-rose-600 dark:text-rose-300">{error}</p>}
+      {error && <p className="mt-2 text-xs text-danger dark:text-danger">{error}</p>}
 
       {plan && (
-        <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400" data-testid="rhyme-summary">
+        <p className="mt-2 text-[11px] text-text-muted" data-testid="rhyme-summary">
           {t('format.rhyme.beats', {
             count: plan.pictureCount,
             duration: formatDuration(plan.estimatedSec),
@@ -284,10 +284,10 @@ export default function RhymePanel({
         </p>
       )}
 
-      {!lyrics.trim() && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t('format.rhyme.empty')}</p>}
+      {!lyrics.trim() && <p className="mt-2 text-xs text-text-muted">{t('format.rhyme.empty')}</p>}
 
       {plan && plan.warnings.length > 0 && (
-        <ul data-testid="rhyme-warnings" className="mt-2 list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">
+        <ul data-testid="rhyme-warnings" className="mt-2 list-disc pl-5 text-[11px] text-warning dark:text-warning">
           {plan.warnings.map((warning, index) => (
             <li key={index}>{warning}</li>
           ))}

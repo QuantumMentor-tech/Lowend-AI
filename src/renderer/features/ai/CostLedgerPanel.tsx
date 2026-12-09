@@ -33,7 +33,7 @@ export default function CostLedgerPanel() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('ledger.title')}</CardTitle>
-          <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">{t('ledger.lede')}</p>
+          <p className="mt-1 max-w-2xl text-xs text-text-muted">{t('ledger.lede')}</p>
         </div>
         <Button data-testid="ledger-refresh" onClick={() => void load()} disabled={loading}>
           {loading ? t('common.loading') : t('ledger.refresh')}
@@ -41,28 +41,28 @@ export default function CostLedgerPanel() {
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-3 text-center">
-        <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-950/60">
-          <div className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <div className="rounded-lg bg-surface-raised p-2 dark:bg-surface/60">
+          <div className="text-[11px] uppercase tracking-wide text-text-muted">
             {t('ledger.calls')}
           </div>
           <div className="text-lg font-semibold tabular-nums" data-testid="ledger-calls">
             {snapshot.totals.calls}
           </div>
         </div>
-        <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-950/60">
-          <div className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <div className="rounded-lg bg-surface-raised p-2 dark:bg-surface/60">
+          <div className="text-[11px] uppercase tracking-wide text-text-muted">
             {t('ledger.estimated')}
           </div>
           <div className="text-lg font-semibold tabular-nums" data-testid="ledger-estimated">
             {formatUsd(snapshot.totals.estimated)}
           </div>
         </div>
-        <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-950/60">
-          <div className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <div className="rounded-lg bg-surface-raised p-2 dark:bg-surface/60">
+          <div className="text-[11px] uppercase tracking-wide text-text-muted">
             {t('ledger.actual')}
           </div>
           <div
-            className="text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-300"
+            className="text-lg font-semibold tabular-nums text-success dark:text-success"
             data-testid="ledger-actual"
           >
             {formatUsd(snapshot.totals.actual)}
@@ -71,13 +71,13 @@ export default function CostLedgerPanel() {
       </div>
 
       {snapshot.rows.length === 0 ? (
-        <p className="mt-4 text-xs text-slate-500 dark:text-slate-400" data-testid="ledger-empty">
+        <p className="mt-4 text-xs text-text-muted" data-testid="ledger-empty">
           {t('ledger.empty')}
         </p>
       ) : (
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-xs" data-testid="ledger-table">
-            <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <thead className="text-[11px] uppercase tracking-wide text-text-muted">
               <tr>
                 <th className="py-1 pr-3 font-medium">{t('ledger.when')}</th>
                 <th className="py-1 pr-3 font-medium">{t('ledger.action')}</th>
@@ -87,14 +87,14 @@ export default function CostLedgerPanel() {
                 <th className="py-1 font-medium">{t('ledger.status')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-border dark:divide-border">
               {snapshot.rows.map((row) => (
                 <tr key={row.id} data-testid="ledger-row" data-status={row.status}>
-                  <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">
+                  <td className="py-1.5 pr-3 text-text-muted">
                     {new Date(row.createdAt).toLocaleTimeString()}
                   </td>
                   <td className="py-1.5 pr-3">{row.action}</td>
-                  <td className="py-1.5 pr-3 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  <td className="py-1.5 pr-3 font-mono text-[11px] text-text-muted">
                     {row.provider} · {row.model}
                   </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{formatUsd(row.estimated)}</td>
@@ -103,8 +103,8 @@ export default function CostLedgerPanel() {
                     <span
                       className={
                         row.status === 'ok'
-                          ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                          : 'rounded-full bg-rose-50 px-2 py-0.5 text-[11px] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+                          ? 'rounded-full bg-success/10 px-2 py-0.5 text-[11px] text-success dark:bg-success/10 dark:text-success'
+                          : 'rounded-full bg-danger/10 px-2 py-0.5 text-[11px] text-danger dark:bg-danger/10 dark:text-danger'
                       }
                     >
                       {row.status === 'ok' ? t('ledger.ok') : (row.errorCode ?? t('ledger.failed'))}

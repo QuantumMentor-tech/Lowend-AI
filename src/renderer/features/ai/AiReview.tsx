@@ -9,7 +9,7 @@ import { useAiEstimate } from '../../hooks/useAiEstimate';
 import CostBadge from './CostBadge';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text';
 
 interface Props {
   projectId: string;
@@ -76,7 +76,7 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('ai.reviewTitle')}</CardTitle>
-          <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-slate-400">{t('ai.reviewLede')}</p>
+          <p className="mt-1 max-w-2xl text-xs text-text-muted">{t('ai.reviewLede')}</p>
         </div>
       </div>
 
@@ -107,29 +107,29 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
         <p
           role="alert"
           data-testid="ai-review-error"
-          className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+          className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger"
         >
           {error}
         </p>
       )}
 
-      {panel === 'hook' && busy && <p className="mt-3 text-xs text-slate-500">{t('hook.checking')}</p>}
+      {panel === 'hook' && busy && <p className="mt-3 text-xs text-text-muted">{t('hook.checking')}</p>}
 
       {hook && (
-        <div data-testid="hook-result" className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+        <div data-testid="hook-result" className="mt-4 rounded-lg border border-border p-3 dark:border-border">
           <div className="flex items-center gap-3">
             <span className="text-2xl font-semibold tabular-nums">{hook.report.score}</span>
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-raised dark:bg-surface-raised">
               <div
-                className={`h-full rounded-full ${hook.report.score >= 70 ? 'bg-emerald-500' : hook.report.score >= 40 ? 'bg-amber-400' : 'bg-rose-500'}`}
+                className={`h-full rounded-full ${hook.report.score >= 70 ? 'bg-success/100' : hook.report.score >= 40 ? 'bg-warning' : 'bg-danger/100'}`}
                 style={{ width: `${hook.report.score}%` }}
               />
             </div>
           </div>
-          <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">{hook.report.verdict}</p>
+          <p className="mt-2 text-sm text-text">{hook.report.verdict}</p>
 
           {hook.report.issues.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-xs text-slate-500 dark:text-slate-400">
+            <ul className="mt-2 list-disc pl-5 text-xs text-text-muted">
               {hook.report.issues.map((issue) => (
                 <li key={issue}>{issue}</li>
               ))}
@@ -138,20 +138,20 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
 
           <ul className="mt-3 grid gap-2">
             {hook.report.hooks.map((suggestion, index) => (
-              <li key={index} className="rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-950/60">
-                <p className="font-medium text-slate-800 dark:text-slate-100">{suggestion.text}</p>
-                {suggestion.why && <p className="mt-0.5 text-slate-500 dark:text-slate-400">{suggestion.why}</p>}
+              <li key={index} className="rounded-lg bg-surface-raised p-2 text-xs dark:bg-surface/60">
+                <p className="font-medium text-text dark:text-text">{suggestion.text}</p>
+                {suggestion.why && <p className="mt-0.5 text-text-muted">{suggestion.why}</p>}
                 <button
                   type="button"
                   onClick={() => void copyHook(suggestion.text, index)}
-                  className="mt-1 text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+                  className="mt-1 text-[11px] font-medium text-primary hover:underline dark:text-primary"
                 >
                   {copied === index ? t('hook.copied') : t('hook.copy')}
                 </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+          <p className="mt-2 text-[11px] text-text-muted">
             {t('ai.providerLine', { provider: hook.call.provider, model: hook.call.model })} ·{' '}
             {t('ai.actualCost', { amount: formatUsd(hook.call.cost.actual) })}
           </p>
@@ -160,7 +160,7 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
 
       {panel === 'improve' && (
         <div className="mt-4">
-          <label className="flex flex-col text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+          <label className="flex flex-col text-[11px] uppercase tracking-wide text-text-muted">
             {t('improve.instructions')}
             <input
               type="text"
@@ -171,16 +171,16 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
             />
           </label>
 
-          {busy && <p className="mt-3 text-xs text-slate-500">{t('improve.running')}</p>}
+          {busy && <p className="mt-3 text-xs text-text-muted">{t('improve.running')}</p>}
 
           {improvement && (
             <div data-testid="improve-result" className="mt-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+              <p className="text-[11px] uppercase tracking-wide text-text-muted">
                 {t('improve.preview')}
               </p>
               <div
                 data-testid="improve-diff"
-                className="mt-1 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2 font-mono text-[11px] leading-5 dark:border-slate-800 dark:bg-slate-950"
+                className="mt-1 max-h-72 overflow-auto rounded-lg border border-border bg-surface-raised p-2 font-mono text-[11px] leading-5 dark:border-border dark:bg-surface"
               >
                 {improvement.diff.map((line, index) => (
                   <div
@@ -188,10 +188,10 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
                     data-type={line.type}
                     className={
                       line.type === 'add'
-                        ? 'whitespace-pre-wrap bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        ? 'whitespace-pre-wrap bg-success/10 text-success dark:text-success'
                         : line.type === 'del'
-                          ? 'whitespace-pre-wrap bg-rose-500/10 text-rose-700 line-through dark:text-rose-300'
-                          : 'whitespace-pre-wrap text-slate-500 dark:text-slate-400'
+                          ? 'whitespace-pre-wrap bg-danger/10 text-danger line-through dark:text-danger'
+                          : 'whitespace-pre-wrap text-text-muted'
                     }
                   >
                     {line.type === 'add' ? '+ ' : line.type === 'del' ? '- ' : '  '}
@@ -220,7 +220,7 @@ export default function AiReview({ projectId, script, onApplyScript }: Props) {
                 >
                   {t('improve.discard')}
                 </Button>
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                <span className="text-[11px] text-text-muted">
                   {t('improve.stats', {
                     added: improvement.diff.filter((l) => l.type === 'add').length,
                     removed: improvement.diff.filter((l) => l.type === 'del').length,

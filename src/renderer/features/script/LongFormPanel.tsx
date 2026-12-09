@@ -20,8 +20,8 @@ import {
 import type { ScriptWorkspace } from './useScriptWorkspace';
 
 const FIELD =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-slate-400';
+  'mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex flex-col text-[11px] uppercase tracking-wide text-text-muted';
 
 const VOICES = ['en-US-AriaNeural', 'en-US-GuyNeural', 'en-US-JennyNeural', 'en-GB-SoniaNeural'];
 
@@ -77,7 +77,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
       {isFilm && (
         <Card>
           <CardTitle>Short film / movie</CardTitle>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-text-muted">
             Acts &gt; Sequences &gt; Scenes. Write in screenplay style (scene headings, action,
             dialogue). Long builds are chunked by sequence, resumable, and can be cost-capped.
           </p>
@@ -122,7 +122,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
               onChange={(e) => patchFilm({ beats: e.target.value.split(/\r?\n/).filter(Boolean) })}
             />
           </label>
-          <div className="mt-3 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-800" data-testid="screenplay-structure">
+          <div className="mt-3 rounded-lg border border-border p-3 text-xs dark:border-border" data-testid="screenplay-structure">
             <p className="font-medium">
               {structure.acts.length} acts · {structure.acts.reduce((sum, act) => sum + act.sequences.length, 0)} sequences · {structure.sceneCount} scenes
             </p>
@@ -148,7 +148,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
                 ))}
               </div>
             ))}
-            <p className="mt-2 text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-text-muted">
               Total estimate: ${filmEstimate.low.toFixed(2)}–${filmEstimate.high.toFixed(2)} · cap $
               {state.film.costCapUsd.toFixed(2)}. Chunked sequence builds resume from the last completed sequence.
             </p>
@@ -159,7 +159,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
       {isMicro && (
         <Card>
           <CardTitle>Micro-drama series</CardTitle>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-text-muted">
             Vertical 9:16, 60–120 second episodes, dialogue-heavy scenes, big captions and fast cuts.
             The hook must land in the first 3 seconds; every episode ends on a cliffhanger.
           </p>
@@ -201,11 +201,11 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
             </Button>
           </div>
           {microIssues.length > 0 && (
-            <ul className="mt-3 list-disc pl-5 text-xs text-amber-700 dark:text-amber-300" data-testid="micro-issues">
+            <ul className="mt-3 list-disc pl-5 text-xs text-warning dark:text-warning" data-testid="micro-issues">
               {microIssues.map((issue) => <li key={issue}>{issue}</li>)}
             </ul>
           )}
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-3 text-xs text-text-muted">
             Estimate for {state.micro.episodeCount} episodes: ${microEstimate.low.toFixed(2)}–$
             {microEstimate.high.toFixed(2)}. Recurring season cast and places come from Characters;
             per-scene source overrides live in Storyboard &gt; Visuals.
@@ -222,7 +222,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
 
       <Card>
         <CardTitle>Style bible</CardTitle>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs text-text-muted">
           Reused by every episode of this project: look, music and colour grade.
         </p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -245,7 +245,7 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
 
       <Card>
         <CardTitle>Cast voices and consent</CardTitle>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-xs text-text-muted">
           Per-character voices reuse the project cast. Voice cloning is only allowed with explicit consent.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -284,9 +284,9 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
       </Card>
 
       {warnings.length > 0 && (
-        <Card className="border-amber-300 dark:border-amber-700">
+        <Card className="border-warning/35 dark:border-warning/50">
           <CardTitle>Content check</CardTitle>
-          <ul className="mt-2 list-disc pl-5 text-xs text-amber-700 dark:text-amber-300" data-testid="content-warnings">
+          <ul className="mt-2 list-disc pl-5 text-xs text-warning dark:text-warning" data-testid="content-warnings">
             {warnings.map((warning) => <li key={warning}>{warning}</li>)}
           </ul>
         </Card>
@@ -294,8 +294,8 @@ export default function LongFormPanel({ workspace }: { workspace: ScriptWorkspac
 
       <Card>
         <CardTitle>What to expect</CardTitle>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{HONEST_EXPECTATIONS}</p>
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-2 text-sm text-text-muted">{HONEST_EXPECTATIONS}</p>
+        <p className="mt-2 text-xs text-text-muted">
           AI-content disclosure reminder: label exports as AI-generated where required. Per-scene source
           override is available in Storyboard &gt; Visuals; character and place consistency use the
           existing reference sheets.

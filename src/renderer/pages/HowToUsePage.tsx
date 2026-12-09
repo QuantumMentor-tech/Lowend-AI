@@ -5,7 +5,7 @@ import Button from '../components/Button';
 import { GUIDE_TOPICS, QUICK_START } from '../features/howto/topics';
 
 const FIELD =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'w-full rounded-lg border border-border bg-surface px-3 py-2 text-body text-text outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
 
 export default function HowToUsePage() {
   const [query, setQuery] = useState('');
@@ -23,22 +23,23 @@ export default function HowToUsePage() {
   const topic = GUIDE_TOPICS.find((entry) => entry.id === selected) ?? GUIDE_TOPICS[0];
 
   const jump = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
   };
 
   return (
     <div>
       <PageHeader title={t('page.howToUse.title')} lede={t('page.howToUse.lede')} />
 
-      <div className="mb-3 flex flex-wrap gap-2 text-xs">
-        <Button variant="ghost" onClick={() => jump('howto-quick-start')}>Quick start</Button>
-        <Button variant="ghost" onClick={() => jump('howto-comparison')}>Free vs Pro / Cloud</Button>
-        <Button variant="ghost" onClick={() => jump('howto-topic')}>Topic</Button>
+      <div className="mb-3 flex flex-wrap gap-2 text-caption">
+        <Button variant="ghost" onClick={() => jump('howto-quick-start')}>{t('howTo.jump.quickStart')}</Button>
+        <Button variant="ghost" onClick={() => jump('howto-comparison')}>{t('howTo.jump.compare')}</Button>
+        <Button variant="ghost" onClick={() => jump('howto-topic')}>{t('howTo.jump.topic')}</Button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[270px_1fr]">
         <Card className="h-fit">
-          <label className="text-[11px] uppercase tracking-wide text-slate-400">
+          <label className="text-[11px] uppercase tracking-wide text-text-muted">
             {t('howTo.search')}
             <input
               className={`${FIELD} mt-1`}
@@ -57,14 +58,14 @@ export default function HowToUsePage() {
                 onClick={() => setSelected(entry.id)}
                 className={`block w-full rounded-lg px-2 py-1.5 text-left text-xs ${
                   selected === entry.id
-                    ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                    ? 'bg-primary/10 font-medium text-primary dark:bg-primary/10 dark:text-primary'
+                    : 'text-text-muted hover:bg-surface-raised dark:text-text-muted dark:hover:bg-surface-raised'
                 }`}
               >
                 {t(entry.titleKey)}
               </button>
             ))}
-            {topics.length === 0 && <p className="text-xs text-slate-400">{t('howTo.noResults')}</p>}
+            {topics.length === 0 && <p className="text-xs text-text-muted">{t('howTo.noResults')}</p>}
           </nav>
         </Card>
 
@@ -73,9 +74,9 @@ export default function HowToUsePage() {
             <CardTitle>{t('howTo.quickStart')}</CardTitle>
             <ol className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {QUICK_START.map((step) => (
-                <li key={step.titleKey} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <li key={step.titleKey} className="rounded-lg border border-border p-3 dark:border-border">
                   <p className="text-sm font-semibold">{t(step.titleKey)}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">{t(step.bodyKey)}</p>
+                  <p className="mt-1 text-xs leading-5 text-text-muted">{t(step.bodyKey)}</p>
                 </li>
               ))}
             </ol>
@@ -86,21 +87,21 @@ export default function HowToUsePage() {
             <div className="mt-3 overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800">
+                  <tr className="border-b border-border">
                     <th className="py-2 pr-3 font-medium">{t('howTo.free')}</th>
                     <th className="py-2 font-medium">{t('howTo.pro')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr className="border-b border-slate-100 dark:border-slate-800/60">
+                  <tr className="border-b border-border dark:border-border/60">
                     <td className="py-2 pr-3">{t('howTo.compareLocal')}</td>
                     <td className="py-2">{t('howTo.compareCloud')}</td>
                   </tr>
-                  <tr className="border-b border-slate-100 dark:border-slate-800/60">
+                  <tr className="border-b border-border dark:border-border/60">
                     <td className="py-2 pr-3">{t('howTo.compareKeys')}</td>
                     <td className="py-2">{t('howTo.compareKeysPro')}</td>
                   </tr>
-                  <tr className="border-b border-slate-100 dark:border-slate-800/60">
+                  <tr className="border-b border-border dark:border-border/60">
                     <td className="py-2 pr-3">{t('howTo.comparePrivacy')}</td>
                     <td className="py-2">{t('howTo.comparePrivacyPro')}</td>
                   </tr>
@@ -115,11 +116,11 @@ export default function HowToUsePage() {
 
           <Card id="howto-topic">
             <CardTitle>{t(topic.titleKey)}</CardTitle>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600 dark:text-slate-300">
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-text-muted">
               {t(topic.bodyKey)}
             </p>
-            <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
-              <p className="text-[11px] uppercase tracking-wide text-slate-400">{t('howTo.related')}</p>
+            <div className="mt-4 border-t border-border pt-3 dark:border-border">
+              <p className="text-[11px] uppercase tracking-wide text-text-muted">{t('howTo.related')}</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {topic.related.map((id) => {
                   const related = GUIDE_TOPICS.find((entry) => entry.id === id);
@@ -129,7 +130,7 @@ export default function HowToUsePage() {
                       key={id}
                       type="button"
                       onClick={() => setSelected(id)}
-                      className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-indigo-600 hover:border-indigo-300 dark:border-slate-800 dark:text-indigo-300"
+                      className="rounded-full border border-border px-2 py-0.5 text-[11px] text-primary hover:border-primary/35 dark:border-border dark:text-primary"
                     >
                       {t(related.titleKey)}
                     </button>

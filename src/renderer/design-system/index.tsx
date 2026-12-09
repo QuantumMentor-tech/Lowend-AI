@@ -210,6 +210,7 @@ export function ProgressBar({
         aria-valuenow={clamped ?? undefined}
         aria-label={label}
         data-testid={testId}
+        data-progress={clamped ?? undefined}
       >
         <div
           className={`h-full rounded-pill bg-primary ${clamped === null ? 'w-1/3 animate-indeterminate' : 'transition-[width] duration-base'}`}

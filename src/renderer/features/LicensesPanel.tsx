@@ -34,13 +34,13 @@ export default function LicensesPanel() {
   return (
     <Card>
       <CardTitle>Third-party licences</CardTitle>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+      <p className="mt-1 text-xs text-text-muted">
         Every bundled library and model in the catalog. Read the linked licence text before redistribution or commercial use.
       </p>
       <div className="mt-3 overflow-auto">
         <table className="w-full text-left text-xs" data-testid="licenses-table">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800">
+            <tr className="border-b border-border">
               <th className="py-1.5 pr-3">Library / model</th>
               <th className="py-1.5 pr-3">Licence</th>
               <th className="py-1.5">Notes</th>
@@ -48,17 +48,17 @@ export default function LicensesPanel() {
           </thead>
           <tbody>
             {LIBRARIES.map(([name, license, notes]) => (
-              <tr key={name} className="border-b border-slate-100 dark:border-slate-800/60">
+              <tr key={name} className="border-b border-border dark:border-border/60">
                 <td className="py-1.5 pr-3 font-medium">{name}</td>
                 <td className="py-1.5 pr-3">{license}</td>
-                <td className="py-1.5 text-slate-500 dark:text-slate-400">{notes}</td>
+                <td className="py-1.5 text-text-muted">{notes}</td>
               </tr>
             ))}
             {models.map((model) => (
-              <tr key={model.id} className="border-b border-slate-100 dark:border-slate-800/60">
+              <tr key={model.id} className="border-b border-border dark:border-border/60">
                 <td className="py-1.5 pr-3">{model.name}</td>
                 <td className="py-1.5 pr-3">{model.license || 'See source page'}</td>
-                <td className="py-1.5 break-all text-slate-500 dark:text-slate-400">{model.source ?? model.id}</td>
+                <td className="py-1.5 break-all text-text-muted">{model.source ?? model.id}</td>
               </tr>
             ))}
           </tbody>

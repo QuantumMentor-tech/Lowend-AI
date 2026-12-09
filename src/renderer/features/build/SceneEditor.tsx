@@ -14,8 +14,8 @@ import Button from '../../components/Button';
 import { Card, CardTitle } from '../../components/Page';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'text-[11px] uppercase tracking-wide text-text-muted';
 
 export interface SceneEditorProps {
   projectId: string;
@@ -172,7 +172,7 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
     return (
       <Card>
         <CardTitle>{t('build.title')}</CardTitle>
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('build.noScenes')}</p>
+        <p className="mt-2 text-sm text-text-muted">{t('build.noScenes')}</p>
       </Card>
     );
   }
@@ -185,7 +185,7 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('build.title')}</CardTitle>
-          <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('build.lede')}</p>
+          <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('build.lede')}</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           <Button data-testid="build-undo" disabled={!canUndo} onClick={undo}>
@@ -200,7 +200,7 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
       {lock.locked && (
         <div
           data-testid="build-lock"
-          className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {lock.paused
             ? t('build.lockPaused', { kind: lock.kind ?? '' })
@@ -212,7 +212,7 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
       )}
 
       {!lock.locked && queued.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary dark:bg-primary/10 dark:text-primary">
           <span>{t('build.queuedCount', { count: queued.length })}</span>
           <Button data-testid="build-flush" onClick={() => void flush()}>
             {t('build.flush')}
@@ -226,29 +226,29 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
           data-testid="build-message"
           className={
             message.tone === 'ok'
-              ? 'mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mt-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mt-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
         </p>
       )}
 
-      <ol className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+      <ol className="mt-3 divide-y divide-border dark:divide-border">
         {history.present.map((scene, index) => {
           const override = overrideFor(scene.idx);
           const hasOverride = Boolean(override.image || override.voice || override.durationSec);
           return (
             <li key={scene.idx} data-testid={`build-scene-${scene.idx}`} className="py-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-200">
+                <span className="font-medium text-text">
                   {t('board.scene', { n: scene.idx + 1 })}
                 </span>
-                <span className="text-slate-400 dark:text-slate-500">{formatDuration(scene.estDurationSec)}</span>
+                <span className="text-text-muted">{formatDuration(scene.estDurationSec)}</span>
                 {hasOverride && (
                   <span
                     data-testid={`build-override-badge-${scene.idx}`}
-                    className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                    className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary dark:bg-primary/15 dark:text-primary"
                   >
                     {t('build.override')}
                   </span>
@@ -260,7 +260,7 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
                     data-testid={`build-clear-override-${scene.idx}`}
                     disabled={busy !== null}
                     onClick={() => void clearOverride(scene.idx)}
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                    className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                   >
                     {t('build.reset')}
                   </button>

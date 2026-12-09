@@ -135,4 +135,14 @@ export class CostLedger {
   snapshot(limit = 50): LedgerSnapshot {
     return { rows: this.list(limit), totals: this.totals() };
   }
+
+  /** Actual spend for a project since a build started (failed attempts count). */
+  actualSince(projectId: string, since: number): number {
+    const row = this.db
+      .prepare(
+        'SELECT COALESCE(SUM(actual), 0) AS actual FROM cost_ledger WHERE project_id = ? AND created_at >= ?',
+      )
+      .get(projectId, since) as { actual: number } | undefined;
+    return row?.actual ?? 0;
+  }
 }

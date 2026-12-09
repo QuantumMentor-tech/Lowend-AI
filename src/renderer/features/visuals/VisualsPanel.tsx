@@ -16,7 +16,7 @@ import Button from '../../components/Button';
 import { Card, CardTitle } from '../../components/Page';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
 const PACINGS: Pacing[] = ['fast', 'normal', 'calm'];
 const SOURCES: VisualSource[] = ['auto', 'stock', 'ai'];
 
@@ -145,13 +145,13 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <CardTitle>{t('visuals.title')}</CardTitle>
-          <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('visuals.lede')}</p>
+          <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('visuals.lede')}</p>
         </div>
         {estimate && (
           <span
             data-testid="visual-cost"
             data-amount={estimate.amount}
-            className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+            className="rounded-full bg-success/10 px-2 py-0.5 font-mono text-[11px] text-success dark:bg-success/10 dark:text-success"
           >
             {estimate.high && estimate.high > estimate.amount
               ? `≈ ${formatUsd(estimate.low ?? estimate.amount)}–${formatUsd(estimate.high)}`
@@ -162,7 +162,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <div
-          className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700"
+          className="inline-flex rounded-lg border border-border p-1 dark:border-border"
           role="group"
           aria-label={t('visuals.pacing')}
         >
@@ -175,8 +175,8 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
               onClick={() => setSettings((prev) => ({ ...prev, pacing }))}
               className={
                 settings.pacing === pacing
-                  ? 'rounded-md bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white'
-                  : 'rounded-md px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300'
+                  ? 'rounded-md bg-primary/100 px-2.5 py-1 text-xs font-medium text-white'
+                  : 'rounded-md px-2.5 py-1 text-xs text-text-muted'
               }
             >
               {t('visuals.pacing.' + pacing)}
@@ -185,7 +185,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
         </div>
 
         <div
-          className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700"
+          className="inline-flex rounded-lg border border-border p-1 dark:border-border"
           role="group"
           aria-label={t('visuals.source')}
         >
@@ -198,8 +198,8 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
               onClick={() => setSettings((prev) => ({ ...prev, source }))}
               className={
                 settings.source === source
-                  ? 'rounded-md bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white'
-                  : 'rounded-md px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300'
+                  ? 'rounded-md bg-primary/100 px-2.5 py-1 text-xs font-medium text-white'
+                  : 'rounded-md px-2.5 py-1 text-xs text-text-muted'
               }
             >
               {t('visuals.source.' + source)}
@@ -207,7 +207,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
           ))}
         </div>
 
-        <label className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+        <label className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-text-muted">
           {t('visuals.mood')}
           <input
             type="text"
@@ -232,7 +232,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
       </div>
 
       {estimate && (
-        <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400" data-testid="visual-summary">
+        <p className="mt-2 text-[11px] text-text-muted" data-testid="visual-summary">
           {t('visuals.summary', {
             pictures: estimate.pictureCount,
             stock: estimate.stockPictures,
@@ -245,7 +245,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
       {noSource && (
         <div
           data-testid="visual-keys"
-          className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {t('visuals.needKey')}{' '}
           {KEY_LINKS.map((link) => (
@@ -268,15 +268,15 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
           data-testid="visual-message"
           className={
             message.tone === 'ok'
-              ? 'mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mt-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mt-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
         </p>
       )}
 
-      <ul className="mt-3 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+      <ul className="mt-3 divide-y divide-border text-xs dark:divide-border">
         {workspace.project.scenes.map((scene) => {
           const mapping = snapshot?.plan.sceneMap[scene.idx];
           const asset = assetFor(scene.idx);
@@ -288,11 +288,11 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
               data-testid={'visual-scene-' + scene.idx}
               className="flex flex-wrap items-center gap-2 py-2"
             >
-              <span className="w-16 text-slate-400 dark:text-slate-500">{t('board.scene', { n: scene.idx + 1 })}</span>
-              <span className="w-24 text-slate-500 dark:text-slate-400">
+              <span className="w-16 text-text-muted">{t('board.scene', { n: scene.idx + 1 })}</span>
+              <span className="w-24 text-text-muted">
                 {t('visuals.pictureN', { n: mappingInfo.group + 1 })} · {t('visuals.variant.' + mappingInfo.variant)}
               </span>
-              <span className="w-28 text-slate-500 dark:text-slate-400">{t('camera.' + mappingInfo.camera)}</span>
+              <span className="w-28 text-text-muted">{t('camera.' + mappingInfo.camera)}</span>
               <span className="min-w-0 flex-1 truncate" data-testid={'visual-source-' + scene.idx}>
                 {asset ? asset.source + ' · ' + asset.provider + ' · ' + asset.license : t('visuals.noPicture')}
               </span>
@@ -300,7 +300,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                 <span
                   data-testid={'visual-warning-' + scene.idx}
                   title={asset.warnings.join(' ')}
-                  className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                  className="rounded-full bg-warning/10 px-2 py-0.5 text-[11px] text-warning dark:bg-warning/10 dark:text-warning"
                 >
                   {asset.warnings[0]}
                 </span>
@@ -314,7 +314,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                     onClick={() =>
                       void run('regen', () => api.visuals.regenerate({ ...controls, groupIndex: mappingInfo.group }))
                     }
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                    className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                   >
                     {t('visuals.regenerate')}
                   </button>
@@ -331,7 +331,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                         }),
                       )
                     }
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                    className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                   >
                     {t('visuals.swap')}
                   </button>
@@ -342,7 +342,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                     onClick={() =>
                       void run('upload', () => api.visuals.upload({ ...controls, groupIndex: mappingInfo.group }))
                     }
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                    className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                   >
                     {t('visuals.upload')}
                   </button>
@@ -353,7 +353,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                     onClick={() =>
                       void run('import', () => api.visuals.importClip({ ...controls, groupIndex: mappingInfo.group }))
                     }
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                    className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                   >
                     {t('visuals.importClip')}
                   </button>
@@ -367,7 +367,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                         .then(() => setMessage({ tone: 'ok', text: t('visuals.promptCopied') }))
                         .catch(() => setMessage({ tone: 'error', text: t('visuals.copyFailed') }));
                     }}
-                    className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                    className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                   >
                     {t('visuals.copyPrompt')}
                   </button>
@@ -376,7 +376,7 @@ export default function VisualsPanel({ workspace }: { workspace: ScriptWorkspace
                       type="button"
                       data-testid={'open-' + scene.idx}
                       onClick={() => void api.visuals.openAsset(asset.path)}
-                      className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] dark:border-slate-700"
+                      className="rounded border border-border px-1.5 py-0.5 text-[11px] dark:border-border"
                     >
                       {t('visuals.open')}
                     </button>

@@ -47,6 +47,8 @@ import { createBuildEverythingJob } from '../../src/core/render/job';
 import { renderTimeline } from '../../src/core/render/service';
 import { RenderStatsStore } from '../../src/core/render/stats';
 import { RenderStore } from '../../src/core/render/store';
+import { CostLedger } from '../../src/core/costs/ledger';
+import { PLACEHOLDER_FILE, placeholderPng } from '../../src/core/build/placeholder';
 import { createFfmpegToolchain, type FfmpegToolchainInfo } from '../../src/core/render/ffmpeg';
 import { createEdgeSynth, createKokoroSynth } from '../tts-synth';
 import { ProcessSupervisor, isAbsoluteExecutable } from '../../src/core/process/supervisor';
@@ -186,6 +188,7 @@ const availableSources = {
 // ----- render -----
 const renderStats = new RenderStatsStore(db);
 const renderStore = new RenderStore(db);
+const ledger = new CostLedger(db);
 
 /** FFmpeg is probed once per worker process; a missing binary fails the step. */
 const ffmpegToolchain = createFfmpegToolchain({
@@ -266,7 +269,23 @@ const renderJob = createBuildEverythingJob({
   outputDir(projectId, preview) {
     return renderOutputDir(state.outDir, projectId, preview);
   },
-  async render(timeline, signal, onProgress) {
+  fileSize: (file) =>
+    fsp.stat(file).then(
+      (stat) => stat.size,
+      () => 0,
+    ),
+  spentUsd: (projectId, since) => ledger.actualSince(projectId, since),
+  async placeholder(outputDir) {
+    const file = path.join(outputDir, PLACEHOLDER_FILE);
+    await fsp.mkdir(outputDir, { recursive: true });
+    const exists = await fsp.access(file).then(
+      () => true,
+      () => false,
+    );
+    if (!exists) await fsp.writeFile(file, placeholderPng());
+    return file;
+  },
+  async render(timeline, signal, onProgress, meta) {
     const info = await ffmpegInfo();
     const result = await renderTimeline(
       {
@@ -286,6 +305,11 @@ const renderJob = createBuildEverythingJob({
       info.encoder,
       signal,
     );
+    const size = await fsp.stat(result.mp4Path).then(
+      (stat) => stat.size,
+      () => 0,
+    );
+    const actualUsd = meta ? ledger.actualSince(timeline.projectId, meta.startedAt) : 0;
     renderStore.save({
       id: path.basename(path.dirname(timeline.output.mp4Path)) + '-' + Date.now(),
       projectId: timeline.projectId,
@@ -295,6 +319,12 @@ const renderJob = createBuildEverythingJob({
       encoder: result.encoder,
       preview: timeline.output.mp4Path.includes(path.sep + 'preview' + path.sep),
       createdAt: Date.now(),
+      mode: meta?.mode ?? 'full',
+      fileSizeBytes: size,
+      actualUsd,
+      estimateLowUsd: meta?.lowUsd ?? 0,
+      estimateHighUsd: meta?.highUsd ?? 0,
+      failedScenes: meta?.failedScenes ?? [],
     });
     return result;
   },

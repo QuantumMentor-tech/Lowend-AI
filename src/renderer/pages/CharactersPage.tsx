@@ -102,7 +102,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
         <li
           key={asset.id}
           data-testid={testPrefix + '-' + asset.variant}
-          className="rounded-lg border border-slate-200 p-1.5 text-[10px] dark:border-slate-800"
+          className="rounded-lg border border-border p-1.5 text-[10px] dark:border-border"
         >
           {asset.thumbDataUrl ? (
             <img
@@ -111,12 +111,12 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
               className="mb-1 h-24 w-full rounded object-cover"
             />
           ) : (
-            <div className="mb-1 grid h-24 place-items-center rounded bg-slate-100 text-slate-400 dark:bg-slate-800">
+            <div className="mb-1 grid h-24 place-items-center rounded bg-surface-raised text-text-muted dark:bg-surface-raised">
               {t('characters.noPreview')}
             </div>
           )}
           <p className="truncate font-medium">{asset.variant}</p>
-          <p className="truncate text-slate-400 dark:text-slate-500" title={asset.provider + ' / ' + asset.model}>
+          <p className="truncate text-text-muted" title={asset.provider + ' / ' + asset.model}>
             {asset.provider} / {asset.model}
           </p>
           <div className="mt-1 flex gap-1">
@@ -125,14 +125,14 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
               data-testid={'regen-' + testPrefix + '-' + asset.variant}
               disabled={busy !== null}
               onClick={() => void regenerate(asset)}
-              className="rounded border border-slate-300 px-1 py-0.5 dark:border-slate-700"
+              className="rounded border border-border px-1 py-0.5 dark:border-border"
             >
               {t('characters.regenerate')}
             </button>
             <button
               type="button"
               onClick={() => void api.characters.openAsset(asset.path)}
-              className="rounded border border-slate-300 px-1 py-0.5 dark:border-slate-700"
+              className="rounded border border-border px-1 py-0.5 dark:border-border"
             >
               {t('characters.open')}
             </button>
@@ -153,16 +153,16 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
       <li
         key={bundle.profile.id}
         data-testid={(isPlace ? 'place-' : 'character-') + bundle.profile.name}
-        className="rounded-xl border border-slate-200 p-3 dark:border-slate-800"
+        className="rounded-xl border border-border p-3 dark:border-border"
       >
         <div className="flex flex-wrap items-center gap-2">
           <strong className="text-sm">{bundle.profile.name}</strong>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">{bundle.profile.description}</span>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] uppercase tracking-wide text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+          <span className="text-[11px] text-text-muted">{bundle.profile.description}</span>
+          <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-muted dark:bg-surface-raised dark:text-text-muted">
             {bundle.profile.scope}
           </span>
           {isPlace && bundle.profile.placeKind && (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            <span className="rounded-full bg-success/10 px-2 py-0.5 text-[10px] text-success dark:bg-success/10 dark:text-success">
               {bundle.profile.placeKind}
             </span>
           )}
@@ -220,7 +220,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
 
         {!isPlace && portraits.length > 0 && (
           <div className="mt-2">
-            <p className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="text-[11px] uppercase tracking-wide text-text-muted">
               {t('characters.candidates')}
             </p>
             <ul className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -228,7 +228,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
                 <li
                   key={asset.id}
                   data-testid={'candidate-' + bundle.profile.name + '-' + asset.variant}
-                  className="rounded-lg border border-slate-200 p-1.5 text-[10px] dark:border-slate-800"
+                  className="rounded-lg border border-border p-1.5 text-[10px] dark:border-border"
                 >
                   {asset.thumbDataUrl ? (
                     <img
@@ -237,18 +237,18 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
                       className="mb-1 h-24 w-full rounded object-cover"
                     />
                   ) : (
-                    <div className="mb-1 grid h-24 place-items-center rounded bg-slate-100 text-slate-400 dark:bg-slate-800">
+                    <div className="mb-1 grid h-24 place-items-center rounded bg-surface-raised text-text-muted dark:bg-surface-raised">
                       {t('characters.noPreview')}
                     </div>
                   )}
-                  <p className="truncate text-slate-400 dark:text-slate-500">
+                  <p className="truncate text-text-muted">
                     {asset.provider} / {asset.model}
                   </p>
                   <button
                     type="button"
                     data-testid={'pick-' + bundle.profile.name + '-' + asset.variant}
                     onClick={() => void pick(bundle, asset)}
-                    className="mt-1 rounded border border-slate-300 px-1 py-0.5 dark:border-slate-700"
+                    className="mt-1 rounded border border-border px-1 py-0.5 dark:border-border"
                   >
                     {t('characters.pick')}
                   </button>
@@ -260,7 +260,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
 
         {!isPlace && faces.length > 0 && (
           <>
-            <p className="mt-3 text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="mt-3 text-[11px] uppercase tracking-wide text-text-muted">
               {t('characters.faces')}
             </p>
             {assetGrid(bundle, (asset) => asset.kind === 'face', 'face')}
@@ -268,7 +268,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
         )}
         {!isPlace && views.length > 0 && (
           <>
-            <p className="mt-3 text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="mt-3 text-[11px] uppercase tracking-wide text-text-muted">
               {t('characters.views')}
             </p>
             {assetGrid(bundle, (asset) => asset.kind === 'view', 'view')}
@@ -276,7 +276,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
         )}
         {isPlace && angles.length > 0 && (
           <>
-            <p className="mt-3 text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <p className="mt-3 text-[11px] uppercase tracking-wide text-text-muted">
               {t('characters.angles')}
             </p>
             {assetGrid(bundle, (asset) => asset.kind === 'place-sheet', 'angle')}
@@ -296,8 +296,8 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
           data-testid="characters-message"
           className={
             message.tone === 'ok'
-              ? 'mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mb-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mb-4 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mb-4 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
@@ -307,7 +307,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
       {snapshot && !snapshot.imageReady && (
         <p
           data-testid="characters-no-image"
-          className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {t('characters.noImage')}
         </p>
@@ -315,7 +315,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
       {snapshot && snapshot.imageReady && !snapshot.referenceReady && (
         <p
           data-testid="characters-no-reference"
-          className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+          className="mb-4 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
         >
           {t('characters.noReference')}
         </p>
@@ -325,7 +325,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
         <Card>
           <CardTitle>{t('characters.castTitle')}</CardTitle>
           {!snapshot || snapshot.characters.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="characters-empty">
+            <p className="mt-2 text-xs text-text-muted" data-testid="characters-empty">
               {t('characters.empty')}
             </p>
           ) : (
@@ -336,7 +336,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
         <Card>
           <CardTitle>{t('characters.placesTitle')}</CardTitle>
           {!snapshot || snapshot.places.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{t('characters.emptyPlaces')}</p>
+            <p className="mt-2 text-xs text-text-muted">{t('characters.emptyPlaces')}</p>
           ) : (
             <ul className="mt-2 grid gap-3">{snapshot.places.map((bundle) => entityBlock(bundle, 'place'))}</ul>
           )}
@@ -344,9 +344,9 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
 
         <Card>
           <CardTitle>{t('characters.contactSheet')}</CardTitle>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('characters.contactSheetHint')}</p>
+          <p className="mt-1 text-xs text-text-muted">{t('characters.contactSheetHint')}</p>
           {!snapshot || snapshot.contactSheet.length === 0 ? (
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="contact-empty">
+            <p className="mt-2 text-xs text-text-muted" data-testid="contact-empty">
               {t('characters.contactEmpty')}
             </p>
           ) : (
@@ -354,7 +354,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
               {snapshot.contactSheet.map((item) => (
                 <li
                   key={item.sceneIdx + ':' + item.path}
-                  className="rounded-lg border border-slate-200 p-1.5 text-[10px] dark:border-slate-800"
+                  className="rounded-lg border border-border p-1.5 text-[10px] dark:border-border"
                 >
                   {item.thumbDataUrl ? (
                     <img
@@ -363,12 +363,12 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
                       className="mb-1 h-24 w-full rounded object-cover"
                     />
                   ) : (
-                    <div className="mb-1 grid h-24 place-items-center rounded bg-slate-100 text-slate-400 dark:bg-slate-800">
+                    <div className="mb-1 grid h-24 place-items-center rounded bg-surface-raised text-text-muted dark:bg-surface-raised">
                       {t('characters.noPreview')}
                     </div>
                   )}
                   <p className="font-medium">{t('board.scene', { n: item.sceneIdx + 1 })}</p>
-                  <p className="truncate text-slate-400 dark:text-slate-500">
+                  <p className="truncate text-text-muted">
                     {item.provider} / {item.model}
                   </p>
                 </li>

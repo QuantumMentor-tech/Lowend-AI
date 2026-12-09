@@ -744,6 +744,31 @@ Imported music and SFX are copies, never references: the picker's result is appr
 `pathPolicy.addFile`, copied into `<libraryDir>/audio/{music|sfx}/`, and an optional
 `<file>.license.json` is stored beside it so attribution survives later moves.
 
+## D93. A build is one resumable job with honest, per-scene recovery
+
+**Why:** the old Render panel exposed a preview and a full button but hid the cost of what would run
+and stopped the whole job on the first bad scene. The Build stage now starts with a pre-flight whose
+checks are computed in main (real keys, catalog prices, learned render speed, `statfs`) by a pure
+`buildPreflight`; the same function is unit-tested with fixtures. The estimate is a range because
+retries are real: the low end is one attempt, the high end multiplies by the retry policy.
+
+Modes are job params, not UI-only: `preview` trims the step list to three scenes, `full` always
+re-encodes (its cache key includes a per-enqueue nonce), and `changed` omits the nonce so an
+untouched storyboard returns the previous MP4. Voice and picture steps catch their own errors and
+return `{ failed, error }`, so a provider outage costs one scene, not the build; the timeline already
+fell back to neighbouring pictures, and a generated neutral PNG now covers a build where every
+picture failed. A spending cap stops the job (a deliberate stop, not a per-scene failure) once the
+cost ledger crosses it.
+
+Progress is derived on the renderer from the job's steps (`voice-*`, `picture-*`, `timeline`,
+`render`, `export`) by `mapBuildProgress`, so the worker protocol did not grow. A cheap `export` step
+stats the MP4 and records failed scenes; the history row (migration 014) also stores mode, file size
+and actual spend summed from the ledger since the job started.
+
+The finished MP4 is played through `lowend-media://media?path=…`, served only for files inside the
+configured output folder. That keeps `media-src` free of `file:` while still allowing seeking and
+range requests, which a `data:` URL cannot do for a 100 MB video.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

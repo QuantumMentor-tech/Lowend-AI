@@ -17,19 +17,19 @@ import Button from '../components/Button';
 import { Card, CardTitle, PageHeader } from '../components/Page';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'text-[11px] uppercase tracking-wide text-text-muted';
 
 type ImportFormat = 'txt' | 'csv' | 'json';
 
 const FORMATS: ImportFormat[] = ['txt', 'csv', 'json'];
 
 const STATUS_STYLE: Record<BatchItem['status'], string> = {
-  queued: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-  running: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300',
-  done: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  failed: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
-  skipped: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  queued: 'bg-surface-raised text-text-muted dark:bg-surface-raised dark:text-text-muted',
+  running: 'bg-primary/10 text-primary dark:bg-primary/15 dark:text-primary',
+  done: 'bg-success/10 text-success dark:bg-success/15 dark:text-success',
+  failed: 'bg-danger/10 text-danger dark:bg-danger/15 dark:text-danger',
+  skipped: 'bg-warning/10 text-warning dark:bg-warning/15 dark:text-warning',
 };
 
 export default function BatchPage() {
@@ -137,8 +137,8 @@ export default function BatchPage() {
           data-testid="batch-message"
           className={
             message.tone === 'ok'
-              ? 'mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-              : 'mb-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+              ? 'mb-4 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+              : 'mb-4 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
           }
         >
           {message.text}
@@ -148,11 +148,11 @@ export default function BatchPage() {
       <div className="grid gap-4">
         <Card>
           <CardTitle>{t('batch.importTitle')}</CardTitle>
-          <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('batch.importLede')}</p>
+          <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('batch.importLede')}</p>
 
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <div
-              className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700"
+              className="inline-flex rounded-lg border border-border p-1 dark:border-border"
               role="group"
               aria-label={t('batch.format')}
             >
@@ -165,8 +165,8 @@ export default function BatchPage() {
                   onClick={() => setFormat(value)}
                   className={
                     format === value
-                      ? 'rounded-md bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white'
-                      : 'rounded-md px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300'
+                      ? 'rounded-md bg-primary/100 px-2.5 py-1 text-xs font-medium text-white'
+                      : 'rounded-md px-2.5 py-1 text-xs text-text-muted'
                   }
                 >
                   {t(`batch.format.${value}`)}
@@ -193,7 +193,7 @@ export default function BatchPage() {
               rows={8}
               spellCheck={false}
               data-testid="batch-text"
-              className={`mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-[13px] leading-relaxed text-slate-900 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100`}
+              className={`mt-1 w-full rounded-lg border border-border bg-white px-3 py-1.5 font-mono text-[13px] leading-relaxed text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 dark:border-border dark:bg-surface dark:text-text`}
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
@@ -201,14 +201,14 @@ export default function BatchPage() {
 
           {parsed && (
             <div className="mt-3 text-xs" data-testid="batch-parsed">
-              <p className="text-slate-600 dark:text-slate-300">
+              <p className="text-text-muted">
                 {t('batch.parsed', { count: parsed.items.length })}
                 {parsed.truncated && ' · ' + t('batch.truncated', { max: MAX_BATCH_ITEMS })}
               </p>
               {parsed.issues.length > 0 && (
                 <div className="mt-2">
                   <p className={LABEL}>{t('batch.issues')}</p>
-                  <ul className="mt-1 list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">
+                  <ul className="mt-1 list-disc pl-5 text-[11px] text-warning dark:text-warning">
                     {parsed.issues.map((issue, index) => (
                       <li key={index}>
                         {issue.row > 0 ? `${issue.row}: ` : ''}
@@ -273,7 +273,7 @@ export default function BatchPage() {
                 />
               </label>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{t('batch.capHint')}</p>
+            <p className="mt-2 text-[11px] text-text-muted">{t('batch.capHint')}</p>
           </Card>
         )}
 
@@ -282,7 +282,7 @@ export default function BatchPage() {
             <div>
               <CardTitle>{t('batch.planTitle')}</CardTitle>
               {plan && (
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="batch-plan-summary">
+                <p className="mt-1 text-xs text-text-muted" data-testid="batch-plan-summary">
                   {t('batch.run', { count: plan.runCount })} · {t('batch.skip', { count: plan.skipCount })} ·{' '}
                   {t('batch.projected', {
                     amount: formatUsd(plan.projectedUsd),
@@ -318,14 +318,14 @@ export default function BatchPage() {
           {running && (
             <p
               data-testid="batch-running"
-              className="mt-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+              className="mt-2 rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary dark:bg-primary/10 dark:text-primary"
             >
               {t('batch.running')}
             </p>
           )}
 
           {plan && plan.warnings.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300">
+            <ul className="mt-2 list-disc pl-5 text-[11px] text-warning dark:text-warning">
               {plan.warnings.map((warning, index) => (
                 <li key={index}>{warning}</li>
               ))}
@@ -333,9 +333,9 @@ export default function BatchPage() {
           )}
 
           {items.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">{t('batch.empty')}</p>
+            <p className="mt-3 text-sm text-text-muted">{t('batch.empty')}</p>
           ) : (
-            <ol className="mt-3 divide-y divide-slate-100 text-xs dark:divide-slate-800" data-testid="batch-items">
+            <ol className="mt-3 divide-y divide-border text-xs dark:divide-border" data-testid="batch-items">
               {items.map((item) => {
                 const entry = plan?.entries.find((row) => row.itemId === item.id);
                 return (
@@ -348,13 +348,13 @@ export default function BatchPage() {
                       >
                         {t(`batch.status.${item.status}`)}
                       </span>
-                      <span className="min-w-0 flex-1 truncate font-medium text-slate-700 dark:text-slate-200">
+                      <span className="min-w-0 flex-1 truncate font-medium text-text">
                         {item.title}
                       </span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted">
                         {t(`format.${item.format}.label`)}
                       </span>
-                      <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                      <span className="font-mono text-[11px] text-text-muted">
                         {entry ? t('batch.estimate', { amount: formatUsd(entry.estimateUsd) }) : ''}
                       </span>
                       <button
@@ -362,15 +362,15 @@ export default function BatchPage() {
                         data-testid={`batch-remove-${item.id}`}
                         disabled={running || item.status === 'running'}
                         onClick={() => void remove(item.id)}
-                        className="rounded border border-slate-300 px-1.5 py-0.5 text-[11px] disabled:opacity-40 dark:border-slate-700"
+                        className="rounded border border-border px-1.5 py-0.5 text-[11px] disabled:opacity-40 dark:border-border"
                       >
                         {t('batch.remove')}
                       </button>
                     </div>
                     {entry && entry.action === 'skip' && (
-                      <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">{entry.reason}</p>
+                      <p className="mt-1 text-[11px] text-text-muted">{entry.reason}</p>
                     )}
-                    {item.error && <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-300">{item.error}</p>}
+                    {item.error && <p className="mt-1 text-[11px] text-danger dark:text-danger">{item.error}</p>}
                   </li>
                 );
               })}

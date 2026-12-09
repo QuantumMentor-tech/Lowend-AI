@@ -40,6 +40,7 @@ import type {
 } from '../src/shared/providers';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../src/shared/visuals';
 import type { RenderBuildInput, RenderProbe, RenderSummary } from '../src/shared/timeline';
+import type { BuildPreflight } from '../src/shared/build';
 import type { MyStyleInput } from '../src/shared/look';
 import type { LookSnapshot } from '../src/shared/types';
 import type {
@@ -273,7 +274,11 @@ const api: LowendApi = {
     probe: () => ipcRenderer.invoke(CH.renderProbe) as Promise<RenderProbe>,
     start: (input: RenderBuildInput) =>
       ipcRenderer.invoke(CH.renderStart, input) as Promise<{ ok: boolean; jobId?: string; error?: string }>,
+    preflight: (input: unknown) =>
+      ipcRenderer.invoke(CH.renderPreflight, input) as Promise<BuildPreflight>,
     last: (projectId: string) => ipcRenderer.invoke(CH.renderLast, projectId) as Promise<RenderSummary | null>,
+    history: (projectId: string) =>
+      ipcRenderer.invoke(CH.renderHistory, projectId) as Promise<RenderSummary[]>,
     open: (filePath?: string) => ipcRenderer.invoke(CH.renderOpen, filePath) as Promise<{ ok: boolean }>,
   },
   look: {

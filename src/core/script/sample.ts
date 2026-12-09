@@ -1,0 +1,31 @@
+// A one-minute sample script used by "Load sample" and the guide. About 150
+// words, three chapters, two characters and a place, so every later stage has
+// something meaningful to work with.
+export const SAMPLE_SCRIPT = [
+  '[TITLE: The Last Ferry]',
+  '[CAST: Ana = a harbour pilot]',
+  '[CAST: Tomas = the ferry captain]',
+  '[PLACE: Harbour = a foggy fishing port]',
+  '[PLACE: Ferry = an old blue boat]',
+  '',
+  '# Chapter 1',
+  '[IMG: @Ana at the @Harbour before dawn]',
+  'Ana checked the tide charts twice. The fog had swallowed the lighthouse, and the morning ferry still had not sounded its horn.',
+  '@Ana: Tomas, are you there?',
+  '[IMG: the @Ferry drifting in fog]',
+  'Only water answered.',
+  '',
+  '# Chapter 2',
+  '[IMG: @Tomas at the wheel of the @Ferry]',
+  'Tomas had lost the channel in the dark. He kept the engine low and listened for the bell buoy.',
+  '@Tomas: I can hear the bell. Hold on.',
+  '[IMG: the bell buoy rocking in the swell]',
+  'The bell rang once, then twice.',
+  '',
+  '# Chapter 3',
+  '[IMG: dawn breaking over the @Harbour]',
+  'Ana switched on the harbour light. A thin gold line found the ferry and guided it home.',
+  '@Ana: Welcome back.',
+  '[IMG: @Ana and @Tomas on the dock at sunrise]',
+  'The fog lifted, and the town began to wake.',
+].join('\n');

@@ -20,9 +20,9 @@ import Button from '../../components/Button';
 import { Card, CardTitle } from '../../components/Page';
 
 const FIELD =
-  'rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-const LABEL = 'flex items-center gap-2 text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500';
-const SECTION = 'mt-4 border-t border-slate-200 pt-4 dark:border-slate-800';
+  'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
+const LABEL = 'flex items-center gap-2 text-[11px] uppercase tracking-wide text-text-muted';
+const SECTION = 'mt-4 border-t border-border pt-4 dark:border-border';
 
 export interface MusicPanelProps {
   projectId: string;
@@ -208,7 +208,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     return (
       <Card>
         <CardTitle>{t('music.title')}</CardTitle>
-        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('music.noChapters')}</p>
+        <p className="mt-2 text-sm text-text-muted">{t('music.noChapters')}</p>
       </Card>
     );
   }
@@ -219,12 +219,12 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle>{t('music.title')}</CardTitle>
-            <p className="mt-1 max-w-3xl text-xs text-slate-500 dark:text-slate-400">{t('music.lede')}</p>
+            <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('music.lede')}</p>
           </div>
           {view && (
             <span
               data-testid="music-estimate"
-              className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+              className="rounded-full bg-success/10 px-2 py-0.5 font-mono text-[11px] text-success dark:bg-success/10 dark:text-success"
             >
               {view.estimate.available && view.estimate.amount > 0
                 ? view.estimate.high && view.estimate.high > view.estimate.amount
@@ -238,7 +238,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         {locked && (
           <p
             data-testid="music-locked"
-            className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+            className="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
           >
             {t('build.lockRunning', { kind: 'build' })}
           </p>
@@ -256,7 +256,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
           </label>
 
           <div
-            className="inline-flex rounded-lg border border-slate-300 p-1 dark:border-slate-700"
+            className="inline-flex rounded-lg border border-border p-1 dark:border-border"
             role="group"
             aria-label={t('music.source')}
           >
@@ -269,8 +269,8 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
                 onClick={() => patch({ source })}
                 className={
                   settings.source === source
-                    ? 'rounded-md bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white'
-                    : 'rounded-md px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300'
+                    ? 'rounded-md bg-primary/100 px-2.5 py-1 text-xs font-medium text-white'
+                    : 'rounded-md px-2.5 py-1 text-xs text-text-muted'
                 }
               >
                 {t(`music.source.${source}`)}
@@ -364,7 +364,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         {settings.source === 'cloud' && view && !view.cloudReady && (
           <p
             data-testid="music-cloud-missing"
-            className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+            className="mt-2 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
           >
             {t('music.cloudMissing')}
           </p>
@@ -376,8 +376,8 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
             data-testid="music-message"
             className={
               message.tone === 'ok'
-                ? 'mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
-                : 'mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-500/10 dark:text-rose-300'
+                ? 'mt-2 rounded-lg bg-success/10 px-3 py-2 text-xs text-success dark:bg-success/10 dark:text-success'
+                : 'mt-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger dark:bg-danger/10 dark:text-danger'
             }
           >
             {message.text}
@@ -385,7 +385,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         )}
 
         {view && view.estimate.note && (
-          <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500" data-testid="music-note">
+          <p className="mt-2 text-[11px] text-text-muted" data-testid="music-note">
             {view.estimate.note}
           </p>
         )}
@@ -407,7 +407,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         {previewing && (
           <div className="mt-2 flex h-4 items-end gap-0.5" data-testid="music-levels">
             {[30, 55, 40, 70, 25, 45].map((height, index) => (
-              <span key={index} className="w-1 animate-pulse rounded-sm bg-emerald-500" style={{ height: `${height}%` }} />
+              <span key={index} className="w-1 animate-pulse rounded-sm bg-success/100" style={{ height: `${height}%` }} />
             ))}
           </div>
         )}
@@ -416,18 +416,18 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
       <Card>
         <CardTitle>{t('music.chapters')}</CardTitle>
         {!view ? (
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('music.noPlan')}</p>
+          <p className="mt-2 text-sm text-text-muted">{t('music.noPlan')}</p>
         ) : view.plan.chapters.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('music.noChapters')}</p>
+          <p className="mt-2 text-sm text-text-muted">{t('music.noChapters')}</p>
         ) : (
-          <ol className="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+          <ol className="mt-2 divide-y divide-border text-xs dark:divide-border">
             {view.plan.chapters.map((chapter, index) => (
               <li key={`${chapter.sceneIdx}-${index}`} data-testid={`music-chapter-${index}`} className="py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-medium text-slate-700 dark:text-slate-200">
+                  <span className="min-w-0 flex-1 truncate font-medium text-text">
                     {chapter.chapter || t('board.scene', { n: chapter.sceneIdx + 1 })}
                   </span>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted">
                     {t(`music.mood.${chapter.mood}`)}
                   </span>
                   <select
@@ -444,11 +444,11 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
                     ))}
                   </select>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">{chapter.reason}</p>
+                <p className="mt-1 text-[11px] text-text-muted">{chapter.reason}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] uppercase text-slate-400">{t('music.mood')}</span>
+                  <span className="text-[10px] uppercase text-text-muted">{t('music.mood')}</span>
                   {MUSIC_MOODS.map((mood) => (
-                    <button key={mood} type="button" data-testid={`music-mood-chip-${index}-${mood}`} aria-pressed={(chapterEdits[index]?.mood ?? chapter.mood) === mood} onClick={() => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], mood } }))} className={`rounded-full border px-1.5 py-0.5 text-[10px] ${(chapterEdits[index]?.mood ?? chapter.mood) === mood ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300' : 'border-slate-200 text-slate-500 dark:border-slate-700'}`}>{t(`music.mood.${mood}`)}</button>
+                    <button key={mood} type="button" data-testid={`music-mood-chip-${index}-${mood}`} aria-pressed={(chapterEdits[index]?.mood ?? chapter.mood) === mood} onClick={() => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], mood } }))} className={`rounded-full border px-1.5 py-0.5 text-[10px] ${(chapterEdits[index]?.mood ?? chapter.mood) === mood ? 'border-primary bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary' : 'border-border text-text-muted dark:border-border'}`}>{t(`music.mood.${mood}`)}</button>
                   ))}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
@@ -473,18 +473,18 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         <Card>
           <CardTitle>{t('music.sfxTitle')}</CardTitle>
           {view.plan.sfx.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('music.sfxNone')}</p>
+            <p className="mt-2 text-sm text-text-muted">{t('music.sfxNone')}</p>
           ) : (
-            <ul className="mt-2 divide-y divide-slate-100 text-xs dark:divide-slate-800">
+            <ul className="mt-2 divide-y divide-border text-xs dark:divide-border">
               {view.plan.sfx.map((placement, index) => (
                 <li key={`${placement.sceneIdx}-${index}`} className="flex flex-wrap items-center gap-2 py-2">
-                  <span className="w-16 text-slate-400 dark:text-slate-500">
+                  <span className="w-16 text-text-muted">
                     {t('board.scene', { n: placement.sceneIdx + 1 })}
                   </span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  <span className="rounded bg-surface-raised px-1.5 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted">
                     {placement.trigger}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">{placement.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-text-muted">{placement.title}</span>
                   <label className={LABEL}><input type="checkbox" data-testid={`music-sfx-enabled-${index}`} checked={sfxEdits[index]?.enabled ?? placement.enabled ?? true} onChange={(e) => setSfxEdits((prev) => ({ ...prev, [index]: { ...prev[index], enabled: e.target.checked } }))} />{t('music.sfxToggle')}</label>
                   <input type="number" min={-40} max={0} className={FIELD + ' w-14'} value={sfxEdits[index]?.gainDb ?? placement.gainDb ?? settings.sfxGainDb} onChange={(e) => setSfxEdits((prev) => ({ ...prev, [index]: { ...prev[index], gainDb: Number(e.target.value) } }))} aria-label={t('music.sfxGain')} />
                   <input type="number" min={0} max={30} step={0.1} className={FIELD + ' w-14'} value={sfxEdits[index]?.offsetSec ?? placement.offsetSec ?? 0} onChange={(e) => setSfxEdits((prev) => ({ ...prev, [index]: { ...prev[index], offsetSec: Number(e.target.value) } }))} aria-label={t('music.sfxOffset')} />
@@ -496,7 +496,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
           {view.plan.warnings.length > 0 && (
             <ul
               data-testid="music-warnings"
-              className="mt-3 list-disc pl-5 text-[11px] text-amber-700 dark:text-amber-300"
+              className="mt-3 list-disc pl-5 text-[11px] text-warning dark:text-warning"
             >
               {view.plan.warnings.map((warning, index) => (
                 <li key={index}>{warning}</li>
@@ -513,11 +513,11 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
             </div>
             {tracks.length === 0 ? (
               <div className="mt-2">
-                <p className="text-sm text-slate-500 dark:text-slate-400">{t('music.libraryEmpty')}</p>
-                <p className="mt-1 text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                <p className="text-sm text-text-muted">{t('music.libraryEmpty')}</p>
+                <p className="mt-1 text-[11px] uppercase tracking-wide text-text-muted">
                   {t('music.roots')}
                 </p>
-                <ul className="mt-1 grid gap-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                <ul className="mt-1 grid gap-0.5 font-mono text-[11px] text-text-muted">
                   {view.library.roots.map((root) => (
                     <li key={root} className="break-all">
                       {root}
@@ -526,7 +526,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
                 </ul>
               </div>
             ) : (
-              <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+              <p className="mt-1 text-[11px] text-text-muted">
                 {t('music.chapters')}: {musicTracks.length} · {formatDuration(totalSec)}
               </p>
             )}
@@ -540,12 +540,12 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
             <CardTitle>{t('music.licences')}</CardTitle>
             <Button data-testid="music-export-attribution" onClick={exportAttribution}>{t('music.exportAttribution')}</Button>
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+          <ul className="mt-2 space-y-1 text-xs text-text-muted">
             {tracks
               .filter((track) => view.plan.chapters.some((chapter) => chapter.trackId === track.id) || view.plan.sfx.some((placement) => placement.trackId === track.id))
               .map((track) => (
                 <li key={track.id} data-testid={`music-licence-${track.id}`}>
-                  <span className="font-medium text-slate-700 dark:text-slate-200">{track.title}</span>
+                  <span className="font-medium text-text">{track.title}</span>
                   {' · '}{track.license?.name ?? 'Licence not recorded'}{' · '}{track.sourceUrl ?? track.file}
                 </li>
               ))}

@@ -93,6 +93,8 @@ export interface NewVideoDefaults {
 
 export interface BackupSettings {
   notifyWhenDone: boolean;
+  /** Play a short system sound when a build finishes. */
+  soundWhenDone: boolean;
   /** Opt-in local crash dumps; never uploaded automatically. */
   crashReports: boolean;
 }
@@ -365,10 +367,28 @@ export interface RenderApi {
   probe(): Promise<RenderProbe>;
   /** Queue "Build everything" (voice, pictures, timeline, MP4). */
   start(input: RenderBuildInput): Promise<{ ok: boolean; jobId?: string; error?: string }>;
+  /** Everything the pre-flight panel needs, assembled in main. */
+  preflight(input: BuildPreflightInputShape): Promise<import('./build').BuildPreflight>;
   /** The last finished render for a project, if any. */
   last(projectId: string): Promise<RenderSummary | null>;
+  /** Finished builds, newest first, with actual spend vs estimate. */
+  history(projectId: string): Promise<RenderSummary[]>;
   /** Reveal a render's folder (or the output folder when no path is given). */
   open(filePath?: string): Promise<{ ok: boolean }>;
+}
+
+/** The renderer passes what it already knows; main fills the rest. */
+export interface BuildPreflightInputShape {
+  projectId: string;
+  scenes: number;
+  picturesReady: number;
+  pictureSource?: 'auto' | 'stock' | 'ai';
+  /** Scenes trimmed by a preview build (so the estimate is honest). */
+  previewScenes?: number;
+  /** Total runtime the build is expected to produce. */
+  videoDurationSec?: number;
+  /** Storyboard text, so main can price voice for the right length. */
+  script?: string;
 }
 
 export interface LookSnapshot {

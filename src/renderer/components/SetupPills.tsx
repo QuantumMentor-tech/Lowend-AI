@@ -12,13 +12,13 @@ const CLASS_LABEL: Record<string, string> = {
 };
 
 const TONE: Record<string, string> = {
-  running: 'bg-emerald-500',
-  starting: 'bg-amber-400 animate-pulse',
-  restarting: 'bg-amber-400 animate-pulse',
-  unhealthy: 'bg-rose-500',
-  failed: 'bg-rose-500',
-  stopping: 'bg-slate-400',
-  stopped: 'bg-slate-400',
+  running: 'bg-success/100',
+  starting: 'bg-warning animate-pulse',
+  restarting: 'bg-warning animate-pulse',
+  unhealthy: 'bg-danger/100',
+  failed: 'bg-danger/100',
+  stopping: 'bg-text-muted',
+  stopped: 'bg-text-muted',
 };
 
 function Pill({
@@ -40,7 +40,7 @@ function Pill({
       data-testid={testId}
       title={tooltip}
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white/70 px-2 py-0.5 text-[10px] text-slate-500 hover:border-indigo-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:border-indigo-500 dark:hover:text-indigo-300"
+      className="inline-flex items-center gap-1 rounded-full border border-border bg-white/70 px-2 py-0.5 text-[10px] text-text-muted hover:border-primary/35 hover:text-primary dark:border-border dark:bg-surface/60 dark:text-text-muted dark:hover:border-primary dark:hover:text-primary"
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
       <span className="max-w-28 truncate">{label}</span>
@@ -73,7 +73,7 @@ export default function SetupPills({
           testId="setup-pill-hardware"
           label={CLASS_LABEL[hardware.class] ?? hardware.class}
           tooltip={`${hardware.message}\n${hardware.recommendation}`}
-          dot={hardware.limited ? 'bg-amber-400' : 'bg-emerald-500'}
+          dot={hardware.limited ? 'bg-warning' : 'bg-success/100'}
           onClick={() => onOpen('hardware')}
         />
       )}
@@ -82,7 +82,7 @@ export default function SetupPills({
           testId="setup-pill-components"
           label={`Components ${components.installed}/${components.total}`}
           tooltip={`${components.installed} installed, ${missing} not installed. Click to open the Setup Center.`}
-          dot={missing > 0 ? 'bg-amber-400' : 'bg-emerald-500'}
+          dot={missing > 0 ? 'bg-warning' : 'bg-success/100'}
           onClick={() => onOpen('components')}
         />
       )}
@@ -91,7 +91,7 @@ export default function SetupPills({
           testId="setup-pill-worker"
           label={worker.ready ? 'Worker ready' : 'Worker issue'}
           tooltip={`Job worker: ${worker.state}${worker.lastError ? ` — ${worker.lastError}` : ''}`}
-          dot={worker.ready ? 'bg-emerald-500' : TONE[worker.state] ?? 'bg-rose-500'}
+          dot={worker.ready ? 'bg-success/100' : TONE[worker.state] ?? 'bg-danger/100'}
           onClick={() => onOpen('engines')}
         />
       )}
@@ -101,7 +101,7 @@ export default function SetupPills({
           testId={`setup-pill-engine-${engine.id}`}
           label={engine.label}
           tooltip={`${engine.label}: ${engine.state}${engine.lastError ? ` — ${engine.lastError}` : ''}`}
-          dot={TONE[engine.state] ?? 'bg-rose-500'}
+          dot={TONE[engine.state] ?? 'bg-danger/100'}
           onClick={() => onOpen('engines')}
         />
       ))}

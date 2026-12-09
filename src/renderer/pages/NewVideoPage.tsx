@@ -167,7 +167,20 @@ export default function NewVideoPage({
       {workspace.view === 'build' && (
         <div className="grid gap-4">
           <SceneEditor projectId={workspace.projectId} scenes={scenes} onChange={workspace.setScenes} jobs={jobs} />
-          <RenderPanel workspace={workspace} />
+          <RenderPanel
+            workspace={workspace}
+            settings={controller.state?.settings ?? null}
+            onOpenScene={(idx) => {
+              workspace.setFocusScene(idx);
+              workspace.setView('board');
+            }}
+            onFix={(target) => {
+              if (target === 'script') workspace.setView('create');
+              else if (target === 'voice') workspace.setView('voice');
+              else if (target === 'visuals') workspace.setView('board');
+              else onNavigate?.(target === 'models' ? 'models' : 'settings');
+            }}
+          />
           <FormatTools
             projectId={workspace.projectId}
             title={workspace.project.title}

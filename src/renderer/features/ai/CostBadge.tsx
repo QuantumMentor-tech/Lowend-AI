@@ -21,7 +21,7 @@ export default function CostBadge({
         data-testid={testId}
         data-available="false"
         title={estimate.reason ?? t('ai.noProvider')}
-        className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+        className="rounded-full bg-surface-raised px-2 py-0.5 text-[11px] text-text-muted dark:bg-surface-raised dark:text-text-muted"
       >
         {t('ai.noProvider')}
       </span>
@@ -39,7 +39,7 @@ export default function CostBadge({
       data-low={low}
       data-high={high}
       title={[estimate.provider, estimate.model, breakdown, estimate.estimate.note].filter(Boolean).join('\n')}
-      className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+      className="rounded-full bg-success/10 px-2 py-0.5 font-mono text-[11px] text-success dark:bg-success/10 dark:text-success"
     >
       {high > low
         ? `≈ ${formatUsd(low)}–${formatUsd(high)}`

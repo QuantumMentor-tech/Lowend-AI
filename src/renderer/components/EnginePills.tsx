@@ -1,13 +1,13 @@
 import type { EngineStatus } from '../../shared/types';
 
 const TONE: Record<string, string> = {
-  running: 'bg-emerald-500',
-  starting: 'bg-amber-400 animate-pulse',
-  restarting: 'bg-amber-400 animate-pulse',
-  unhealthy: 'bg-rose-500',
-  failed: 'bg-rose-500',
-  stopping: 'bg-slate-400',
-  stopped: 'bg-slate-400',
+  running: 'bg-success/100',
+  starting: 'bg-warning animate-pulse',
+  restarting: 'bg-warning animate-pulse',
+  unhealthy: 'bg-danger/100',
+  failed: 'bg-danger/100',
+  stopping: 'bg-text-muted',
+  stopped: 'bg-text-muted',
 };
 
 /** Compact engine status shown in the app header. */
@@ -21,9 +21,9 @@ export default function EnginePills({ engines }: { engines: EngineStatus[] }) {
         <span
           key={engine.id}
           title={`${engine.label}: ${engine.state}${engine.lastError ? ` — ${engine.lastError}` : ''}`}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white/70 px-2 py-0.5 text-[10px] text-slate-500 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-400"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-white/70 px-2 py-0.5 text-[10px] text-text-muted dark:border-border dark:bg-surface/60 dark:text-text-muted"
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${TONE[engine.state] ?? 'bg-slate-400'}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${TONE[engine.state] ?? 'bg-text-muted'}`} />
           <span className="max-w-24 truncate">{engine.label}</span>
         </span>
       ))}
