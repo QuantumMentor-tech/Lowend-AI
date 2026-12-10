@@ -1,0 +1,77 @@
+{
+  "_readme": "Starter capability registry for the Model Capability Adapter. Facts were collected from vendor pages, API gateways and press coverage on 2026-12-10 and WILL go stale (model ids and limits changed several times in 2026). Rules: never hard-code limits in code; load this file (plus an optional remote update); show 'verifiedOn' in the UI; limits can differ by provider ROUTE for the same model (see seedance-2.0); every field marked null or status 'unverified' must be confirmed from the provider's own docs before the adapter is enabled.",
+  "version": 1,
+  "models": [
+    {
+      "id": "seedance-2.5",
+      "vendor": "ByteDance",
+      "status": "verified_by_press_and_vendor_pr",
+      "launched": "2026-07-31 (Dreamina); announced at Volcano Engine FORCE",
+      "maxDurationSec": 30,
+      "maxResolution": "4K native",
+      "references": { "total": 50, "images": 30, "videos": 10, "audio": 10, "other": "3D white models and style references mentioned in press" },
+      "nativeAudio": true,
+      "voiceReference": "audio reference files accepted (use as voice/sound reference)",
+      "firstLastFrame": "expected (2.0 supports it); confirm in docs",
+      "framesVsReferences": "In 2.0, frames and references were mutually exclusive: confirm for 2.5",
+      "routes": ["BytePlus ModelArk (model page: ai.byteplus.com/ark/promotion?modelName=seedance-2-5)", "Vercel AI Gateway id bytedance/seedance-2.5"],
+      "sources": ["prnewswire.com Dreamina launch release (Aug 2026)", "thenextweb.com Seedance 2.5 article", "vercel.com/ai-gateway/models/bytedance/seedance-2.5"]
+    },
+    {
+      "id": "seedance-2.0",
+      "vendor": "ByteDance",
+      "status": "verified_by_gateway_docs",
+      "launched": "2026-04-14 (model release); API on Volcengine Ark from 2026-04-02 per a developer article",
+      "durationSec": { "min": 4, "max": 15, "note": "one gateway lists 4-15 s, Cloudflare's listing says 4-12 s: limits vary by route" },
+      "references": { "total": 12, "images": 9, "videos": 3, "audio": 3, "note": "Cloudflare route limited reference_images to 4 and disallowed them with 1080p or first/last frames" },
+      "nativeAudio": true,
+      "firstLastFrame": true,
+      "framesVsReferences": "mutually exclusive (documented by Vercel AI Gateway: when frames are set, references are dropped)",
+      "chaining": "return_last_frame option exists on one route: use last frame as next clip's first frame",
+      "sources": ["vercel.com/ai-gateway/models/seedance-2.0", "developers.cloudflare.com/ai/models/bytedance/seedance-2.0", "dev.to Seedance 2.0 API article"]
+    },
+    {
+      "id": "kling-4.0",
+      "vendor": "Kuaishou",
+      "status": "verified_by_vendor_user_guide",
+      "launched": "2026-10-15 in the Kling app",
+      "apiAvailability": "As of 2026-10-18 Kling's own developer site and fal.ai listed the API as 'coming soon'; third-party resellers (e.g. useapi.net) offered access. CHECK CURRENT STATUS before building the adapter.",
+      "durationSec": { "min": 3, "max": 30, "note": "fal listing: 3-30 s; Kling 4.0 Flash: 3-20 s at 720p" },
+      "references": { "total": 15, "images": 10, "videos": 5, "videosMaxCombinedSec": 30, "elements": 7, "videoElements": 3, "voices": "voice reference supported (about 3 in one reseller doc)", "note": "total of 15 across images, videos, voice styles and elements" },
+      "keyframes": { "max": 10, "firstLastFrame": true, "note": "Keyframes is a separate entry mode from Omni Reference" },
+      "multiShot": "up to 6 shots; one reseller route says 15 s total for shots: confirm",
+      "nativeAudio": "audio is always on in one reseller route",
+      "tagSyntax": "@Image1, @Video1, @Element1",
+      "sources": ["kling.ai/quickstart/kling-4-model-user-guide", "fal.ai/models/kling/v4/reference-to-video/llms.txt", "dev.to useapi Kling 4.0 article"]
+    },
+    {
+      "id": "veo-3.1",
+      "vendor": "Google",
+      "status": "partially_verified",
+      "references": { "images": 3, "note": "press comparison says Veo accepts three reference inputs: confirm in Gemini API docs" },
+      "durationSec": "4, 6 or 8 s typical (from the project spec and general knowledge): confirm",
+      "firstLastFrame": true,
+      "nativeAudio": true,
+      "pricingExample": "Veo 3.1 Lite 720p with audio about $0.05 per second (third-party article): fetch live pricing",
+      "warning": "Older veo-3.0 and veo-2.0 model ids were retired on 2026-06-30: never hard-code model ids; list models from the API.",
+      "sources": ["thenextweb.com comparison remarks", "dev.to Sora shutdown migration article"]
+    },
+    {
+      "id": "minimax-h3",
+      "vendor": "MiniMax",
+      "status": "unverified",
+      "note": "Mentioned in the project spec (omni-reference vs first/last-frame conflict). I could not verify this model's limits. Confirm from MiniMax's developer docs before enabling."
+    },
+    {
+      "id": "sora-2",
+      "vendor": "OpenAI",
+      "status": "retired",
+      "retired": "Sora app and site closed 2026-04-26; Videos API and sora-2 / sora-2-pro shut down 2026-09-24 with no replacement listed",
+      "action": "BLOCKED: never offer or call.",
+      "sources": ["help.openai.com Sora discontinuation article", "developers.openai.com/api/docs/deprecations"]
+    }
+  ],
+  "imageModelNotes": [
+    "OpenAI deprecations page: gpt-image-1-mini removed from the API on 2026-12-01 with gpt-image-2 as the recommended replacement. Always list models from the provider instead of storing ids."
+  ]
+}
