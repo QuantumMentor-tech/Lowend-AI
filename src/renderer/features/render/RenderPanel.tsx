@@ -11,6 +11,7 @@ import { formatDuration, t } from '../../i18n';
 import { getApi } from '../../lib/bridge';
 import { useJobs } from '../../hooks/useJobs';
 import Button from '../../components/Button';
+import ExportDisclosureCard from '../../components/ExportDisclosureCard';
 import { Card, CardTitle, ProgressBar, StatusPill } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import type { ScriptWorkspace } from '../script/useScriptWorkspace';
@@ -696,6 +697,7 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
               className="max-h-80 w-full rounded-lg bg-black"
               src={mediaUrlFor(last.mp4Path)}
             />
+            <ExportDisclosureCard />
           </section>
         )}
 

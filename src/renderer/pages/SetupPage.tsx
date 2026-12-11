@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react';
 import type { SettingsState } from '../../shared/types';
 import type { SetupSnapshot } from '../../shared/setup';
 import type { LookSnapshot } from '../../shared/types';
+import type {
+  EngineBenchmark,
+  QuantizationChoice,
+  TierOverride,
+  TierRouteDecision,
+  VulkanProbeInfo,
+} from '../../shared/tiers';
 import type { ModelDoctorResult } from '../../shared/models';
 import { getApi } from '../lib/bridge';
 import { STYLE_GROUPS } from '../../core/look/presets';
@@ -40,6 +47,11 @@ export default function SetupPage({
   const [busy, setBusy] = useState<string | null>(null);
   const [doctor, setDoctor] = useState<ModelDoctorResult | null>(null);
   const [look, setLook] = useState<LookSnapshot | null>(null);
+  const [vulkanProbe, setVulkanProbe] = useState<VulkanProbeInfo | null>(null);
+  const [tierOverride, setTierOverride] = useState<TierOverride>('auto');
+  const [quant, setQuant] = useState<QuantizationChoice>('Q4_K_M');
+  const [routeDecision, setRouteDecision] = useState<TierRouteDecision | null>(null);
+  const [bench, setBench] = useState<EngineBenchmark | null>(null);
   const [styleFilter, setStyleFilter] = useState('Anime');
   const [refreshingStyles, setRefreshingStyles] = useState(false);
   const caps = state?.capabilities;
@@ -59,6 +71,7 @@ export default function SetupPage({
       .snapshot()
       .then(setLook)
       .catch(() => undefined);
+    void api.tiers.probe().then(setVulkanProbe).catch(() => undefined);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -179,6 +192,106 @@ export default function SetupPage({
                 <KeyValue label="OS" value={hardware.os} />
               </dl>
             </>
+          )}
+        </Card>
+
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>Execution Tiers &amp; Vulkan Probe</CardTitle>
+              <p className="mt-1 text-xs text-text-muted">
+                Tier 1 (Vulkan llama.cpp / stable-diffusion.cpp) → Tier 2 (CPU) → Tier 3 (Cloud).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                disabled={busy === 'bench'}
+                onClick={() =>
+                  void run('bench', async () => {
+                    const b = await api.tiers.benchmark('llama.cpp');
+                    setBench(b);
+                    return `Benchmark: ${b.tokensPerSec ?? 0} tok/s (${b.tier}).`;
+                  })
+                }
+              >
+                Benchmark
+              </Button>
+              <Button
+                variant="default"
+                disabled={busy === 'route'}
+                onClick={() =>
+                  void run('route', async () => {
+                    const d = await api.tiers.route({
+                      kind: 'llm',
+                      modelSizeMb: 4200,
+                      quantization: quant,
+                      override: tierOverride,
+                    });
+                    setRouteDecision(d);
+                    return d.explanation;
+                  })
+                }
+              >
+                Check Feasibility
+              </Button>
+            </div>
+          </div>
+
+          {vulkanProbe && (
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              <div>
+                Vulkan: <strong>{vulkanProbe.supported ? vulkanProbe.apiVersion : 'Unavailable'}</strong>
+              </div>
+              <div>
+                VRAM: <strong>{vulkanProbe.vramMb} MB</strong>
+              </div>
+              <div>
+                RAM: <strong>{vulkanProbe.ramMb} MB</strong>
+              </div>
+              <div>
+                Driver: <strong>{vulkanProbe.driverVersion ?? '—'}</strong>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-3 flex flex-wrap gap-3 text-xs">
+            <label className="flex items-center gap-1.5">
+              Tier Override:
+              <select
+                aria-label="Tier Override"
+                value={tierOverride}
+                onChange={(e) => setTierOverride(e.target.value as TierOverride)}
+                className="rounded border border-border bg-white px-2 py-1 dark:border-border dark:bg-surface dark:text-text"
+              >
+                <option value="auto">Auto (Tier 1 → 2 → 3)</option>
+                <option value="tier1_vulkan">Tier 1 (Vulkan)</option>
+                <option value="tier2_cpu">Tier 2 (CPU)</option>
+                <option value="tier3_cloud">Tier 3 (Cloud)</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5">
+              Quantisation:
+              <select
+                aria-label="Quantisation"
+                value={quant}
+                onChange={(e) => setQuant(e.target.value as QuantizationChoice)}
+                className="rounded border border-border bg-white px-2 py-1 dark:border-border dark:bg-surface dark:text-text"
+              >
+                <option value="Q4_K_M">Q4_K_M</option>
+                <option value="Q5_K_M">Q5_K_M</option>
+                <option value="Q8_0">Q8_0</option>
+              </select>
+            </label>
+          </div>
+
+          {bench && (
+            <p className="mt-2 text-xs text-text-muted">
+              {bench.engine}: {bench.tokensPerSec ? `${bench.tokensPerSec} tok/s` : `${bench.secPerImage} s/img`} ({bench.tier})
+            </p>
+          )}
+          {routeDecision && (
+            <p className="mt-2 text-xs text-primary">{routeDecision.explanation}</p>
           )}
         </Card>
 

@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react';
 import { t } from '../i18n';
 import { Card, CardTitle, PageHeader } from '../components/Page';
 import Button from '../components/Button';
+import InAppTip from '../components/InAppTip';
+import { getApi } from '../lib/bridge';
+import { SAMPLE_PROJECTS, type SampleProjectTemplate } from '../../core/onboarding/samples';
+import { TROUBLESHOOTING_ROWS } from '../../core/onboarding/troubleshooting';
 import { GUIDE_TOPICS, QUICK_START } from '../features/howto/topics';
 
 const FIELD =
@@ -10,6 +14,8 @@ const FIELD =
 export default function HowToUsePage() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(GUIDE_TOPICS[0].id);
+  const [sampleStatus, setSampleStatus] = useState<string | null>(null);
+  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
   const topics = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return GUIDE_TOPICS.filter((topic) => {
@@ -20,7 +26,39 @@ export default function HowToUsePage() {
       );
     });
   }, [query]);
+  const troubleshootingRows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return TROUBLESHOOTING_ROWS;
+    return TROUBLESHOOTING_ROWS.filter(
+      (r) =>
+        r.code.toLowerCase().includes(needle) ||
+        r.title.toLowerCase().includes(needle) ||
+        r.symptom.toLowerCase().includes(needle) ||
+        r.fix.toLowerCase().includes(needle),
+    );
+  }, [query]);
   const topic = GUIDE_TOPICS.find((entry) => entry.id === selected) ?? GUIDE_TOPICS[0];
+
+  const loadSample = async (sample: SampleProjectTemplate) => {
+    try {
+      await getApi().studio.create({
+        title: sample.title,
+        type: sample.mode === 'studio' ? 'short' : 'standalone',
+      });
+      setSampleStatus(`Created sample project: "${sample.title}". Open Projects or New video to run it.`);
+    } catch (err) {
+      setSampleStatus(err instanceof Error ? err.message : 'Could not load sample project.');
+    }
+  };
+
+  const exportQuickStartPdf = async () => {
+    const res = await getApi().beta.exportQuickStartPdf();
+    if (res.ok && res.path) {
+      setPdfStatus(`Saved Quick-Start PDF (${res.bytes ?? 0} bytes) -> ${res.path}`);
+    } else {
+      setPdfStatus(res.error ?? 'Could not export Quick-Start PDF.');
+    }
+  };
 
   const jump = (id: string) => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -31,11 +69,30 @@ export default function HowToUsePage() {
     <div>
       <PageHeader title={t('page.howToUse.title')} lede={t('page.howToUse.lede')} />
 
-      <div className="mb-3 flex flex-wrap gap-2 text-caption">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-caption">
         <Button variant="ghost" onClick={() => jump('howto-quick-start')}>{t('howTo.jump.quickStart')}</Button>
         <Button variant="ghost" onClick={() => jump('howto-comparison')}>{t('howTo.jump.compare')}</Button>
+        <Button variant="ghost" onClick={() => jump('howto-samples')}>Sample projects</Button>
+        <Button variant="ghost" onClick={() => jump('howto-troubleshooting')}>Troubleshooting</Button>
         <Button variant="ghost" onClick={() => jump('howto-topic')}>{t('howTo.jump.topic')}</Button>
+        <span className="flex-1" />
+        <Button variant="default" data-testid="export-quickstart-pdf" onClick={() => void exportQuickStartPdf()}>
+          Export Quick-Start PDF
+        </Button>
+        <Button variant="ghost" onClick={() => window.print?.()}>
+          Print
+        </Button>
       </div>
+      {pdfStatus && (
+        <p data-testid="quickstart-pdf-status" className="mb-3 text-xs text-success">
+          {pdfStatus}
+        </p>
+      )}
+      <InAppTip
+        id="help-centre"
+        title="Search error codes directly"
+        body="Type any error code (like auth, rate_limit, ENOSPC, or VULKAN_UNAVAILABLE) in the search box to jump to its fix."
+      />
 
       <div className="grid gap-4 lg:grid-cols-[270px_1fr]">
         <Card className="h-fit">
@@ -109,6 +166,64 @@ export default function HowToUsePage() {
                     <td className="py-2 pr-3">{t('howTo.compareCost')}</td>
                     <td className="py-2">{t('howTo.compareCostPro')}</td>
                   </tr>
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <Card id="howto-samples">
+            <CardTitle>Sample Projects (by mode)</CardTitle>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {SAMPLE_PROJECTS.map((sample) => (
+                <div
+                  key={sample.id}
+                  data-testid={`sample-card-${sample.mode}`}
+                  className="flex flex-col justify-between rounded-lg border border-border p-3 text-xs"
+                >
+                  <div>
+                    <div className="font-semibold text-text">{sample.title}</div>
+                    <div className="mt-0.5 text-[11px] text-primary">
+                      {sample.durationLabel} · {sample.estimatedCloudUsd}
+                    </div>
+                    <p className="mt-1 text-text-muted">{sample.description}</p>
+                  </div>
+                  <Button
+                    variant="default"
+                    className="mt-2"
+                    data-testid={`load-sample-${sample.mode}`}
+                    onClick={() => void loadSample(sample)}
+                  >
+                    Try sample
+                  </Button>
+                </div>
+              ))}
+            </div>
+            {sampleStatus && (
+              <p data-testid="sample-load-status" className="mt-2 text-xs text-success">
+                {sampleStatus}
+              </p>
+            )}
+          </Card>
+
+          <Card id="howto-troubleshooting">
+            <CardTitle>Troubleshooting Table (real error codes)</CardTitle>
+            <div className="mt-3 max-h-72 overflow-auto">
+              <table className="w-full text-left text-xs" data-testid="troubleshooting-table">
+                <thead>
+                  <tr className="border-b border-border text-text-muted">
+                    <th className="py-1.5 pr-3">Code</th>
+                    <th className="py-1.5 pr-3">Symptom</th>
+                    <th className="py-1.5">Fix</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {troubleshootingRows.map((row) => (
+                    <tr key={row.code} className="border-b border-border/50">
+                      <td className="py-1.5 pr-3 font-mono font-medium text-text">{row.code}</td>
+                      <td className="py-1.5 pr-3 text-text-muted">{row.symptom}</td>
+                      <td className="py-1.5 text-text-muted">{row.fix}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

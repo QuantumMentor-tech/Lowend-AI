@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "wan-video",
+      "label": "Wan 2.1 / 2.2 Video",
+      "architectures": ["wan", "wan2.1", "wan2.2", "WanPipeline", "WanImageToVideoPipeline"],
+      "keyHints": ["blocks.0.self_attn.q.weight", "patch_embedding.weight", "text_embedding.0.weight"],
+      "capability": "Video",
+      "backend": "comfyui",
+      "modelGroup": "video"
+    },
+    {
+      "id": "cogvideox",
+      "label": "CogVideoX",
+      "architectures": ["cogvideox", "CogVideoXPipeline"],
+      "keyHints": ["patch_embed.proj.weight", "transformer_blocks.0.attn1"],
+      "capability": "Video",
+      "backend": "diffusers",
+      "modelGroup": "video"
+    },
+    {
+      "id": "flux-image",
+      "label": "FLUX.1 / FLUX.2 Image",
+      "architectures": ["flux", "flux.1", "flux.2", "FluxPipeline", "Flux2Pipeline"],
+      "keyHints": ["double_blocks.0.img_attn", "single_blocks.0.linear1", "img_in.weight"],
+      "capability": "Image",
+      "backend": "comfyui",
+      "modelGroup": "images"
+    },
+    {
+      "id": "sdxl-image",
+      "label": "Stable Diffusion XL",
+      "architectures": ["sdxl", "StableDiffusionXLPipeline", "StableDiffusionXLImg2ImgPipeline"],
+      "keyHints": ["conditioner.embedders.0", "model.diffusion_model.input_blocks"],
+      "capability": "Image",
+      "backend": "comfyui",
+      "modelGroup": "images"
+    },
+    {
+      "id": "sd15-image",
+      "label": "Stable Diffusion 1.5 / 2.x",
+      "architectures": ["sd1", "sd15", "sd2", "StableDiffusionPipeline"],
+      "keyHints": ["cond_stage_model.transformer", "model.diffusion_model.time_embed"],
+      "capability": "Image",
+      "backend": "comfyui",
+      "modelGroup": "images"
+    },
+    {
+      "id": "kokoro-tts",
+      "label": "Kokoro TTS",
+      "architectures": ["kokoro", "kokoro-v1", "styletts2"],
+      "keyHints": ["bert.embeddings", "predictor.F0", "decoder.encode"],
+      "capability": "Audio",
+      "backend": "kokoro",
+      "modelGroup": "voice"
+    },
+    {
+      "id": "whisper-asr",
+      "label": "Whisper ASR",
+      "architectures": ["whisper", "whisper-tiny", "whisper-base", "whisper-small"],
+      "keyHints": ["encoder.conv1.weight", "decoder.token_embedding"],
+      "capability": "Audio",
+      "backend": "whisper.cpp",
+      "modelGroup": "captions"
+    },
+    {
+      "id": "ace-step-music",
+      "label": "ACE-Step Music",
+      "architectures": ["ace-step", "acestep"],
+      "keyHints": ["music_dit.", "lyric_encoder."],
+      "capability": "Audio",
+      "backend": "comfyui",
+      "modelGroup": "music"
+    },
+    {
+      "id": "llm-chat",
+      "label": "LLM Chat (Llama / Qwen / Mistral / Gemma / Phi)",
+      "architectures": ["llama", "qwen2", "qwen3", "mistral", "gemma", "gemma2", "phi3"],
+      "keyHints": ["model.layers.0.self_attn.q_proj", "blk.0.attn_q.weight"],
+      "capability": "Chat",
+      "backend": "ollama",
+      "modelGroup": "ai_text"
+    },
+    {
+      "id": "llm-code",
+      "label": "Code LLM (Qwen-Coder / DeepSeek-Coder / CodeLlama / StarCoder)",
+      "architectures": ["qwen2.5-coder", "deepseek-coder", "codellama", "starcoder2"],
+      "keyHints": ["fim_prefix", "code_tokenizer"],
+      "capability": "Code",
+      "backend": "ollama",
+      "modelGroup": "ai_text"
+    }
+  ]
+}

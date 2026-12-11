@@ -1,4 +1,5 @@
 import type { AppSettings } from '../../shared/types';
+import { isContrastReadable } from './contrast';
 
 const RESOLUTIONS = new Set(['720p', '1080p', '1440p', '2160p']);
 const ENCODERS = new Set(['auto', 'gpu', 'cpu']);
@@ -62,6 +63,13 @@ export function validateSettings(settings: AppSettings): string[] {
   if (!settings.videoDefaults.voice.trim()) errors.push('Default voice cannot be empty.');
   if (!validPath(settings.whisper.binPath) || !validPath(settings.whisper.modelPath)) {
     errors.push('Whisper paths must be absolute.');
+  }
+  if (settings.appearance) {
+    const check = isContrastReadable(
+      settings.appearance.backgroundColor,
+      settings.appearance.textColor,
+    );
+    if (!check.ok) errors.push(check.message);
   }
   return errors;
 }

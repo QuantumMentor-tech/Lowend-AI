@@ -11,6 +11,7 @@ import { projectLock } from '../../../core/jobs/lock';
 import { formatDuration, t } from '../../i18n';
 import { getApi } from '../../lib/bridge';
 import Button from '../../components/Button';
+import PromptTagLinter from '../../components/PromptTagLinter';
 import { Card, CardTitle } from '../../components/Page';
 
 const FIELD =
@@ -276,6 +277,11 @@ export default function SceneEditor({ projectId, scenes, onChange, jobs }: Scene
                     className={FIELD + ' mt-1 w-full'}
                     value={scene.narration}
                     onChange={(e) => patchScene(index, { narration: e.target.value })}
+                  />
+                  <PromptTagLinter
+                    prompt={scene.narration}
+                    projectId={projectId}
+                    onRewrite={(next) => patchScene(index, { narration: next })}
                   />
                 </label>
 

@@ -2,6 +2,9 @@ name: signed-windows-release
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*.*.*'
 
 permissions:
   contents: read
@@ -11,16 +14,44 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '22.14.0'
           cache: npm
+
+      - name: Set deterministic build timestamp
+        shell: pwsh
+        run: |
+          $ts = git log -1 --format=%ct
+          "SOURCE_DATE_EPOCH=$ts" >> $env:GITHUB_ENV
+
       - run: npm ci
-      - run: npm run package
+
+      - name: Verify typecheck, lint, tests, and build
+        run: npm run verify
+
+      - name: Generate third-party notices
+        run: node scripts/generate-notices.mjs
+
+      - name: Package & sign Windows installer
+        run: npm run package
         env:
           CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
-      - uses: actions/upload-artifact@v4
+
+      - name: Generate SBOM
+        run: npx cyclonedx-npm --output-file release/sbom.json
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: release/**
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+            release/SHA256SUMS.txt
+            release/sbom.json

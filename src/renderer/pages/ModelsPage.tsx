@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ModelGroup, ModelItem, ModelProgress, ModelsSnapshot } from '../../shared/models';
+import type { FolderScanResult } from '../../shared/model-scanner';
 import { tierReason, tierSupported } from '../../core/models/catalog';
 import { getApi } from '../lib/bridge';
 import { t } from '../i18n';
@@ -80,6 +81,39 @@ export default function ModelsPage({ embedded = false }: { embedded?: boolean })
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
   const [realSizes, setRealSizes] = useState<Record<string, number>>({});
+  const [scanResult, setScanResult] = useState<FolderScanResult | null>(null);
+  const [scanning, setScanning] = useState(false);
+
+  const chooseAndScanExternal = async () => {
+    setScanning(true);
+    try {
+      const res = await api.models.chooseScanFolder();
+      if (!res.canceled && res.result) {
+        setScanResult(res.result);
+        setMessage(`Scanned ${res.result.entries.length} model(s) in ${res.path ?? ''}.`);
+      }
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const rescanExternal = async () => {
+    setScanning(true);
+    try {
+      const res = await api.models.scanFolder(scanResult?.folder);
+      if (res) {
+        setScanResult(res);
+        setMessage(`Rescanned ${res.entries.length} model(s).`);
+      }
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const confirmScanned = async (entryId: string, confirmed: boolean) => {
+    const res = await api.models.confirmScannedModel({ entryId, confirmed });
+    if (res) setScanResult(res);
+  };
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ item?: ModelItem; group?: ModelGroup } | null>(null);
   const [pendingFolder, setPendingFolder] = useState('');
@@ -378,6 +412,69 @@ export default function ModelsPage({ embedded = false }: { embedded?: boolean })
       <Banner tone={tier === 'cpu' ? 'info' : 'success'} title={`Your PC: ${tier === 'cpu' ? 'CPU tier' : `${tier.slice(3)} GB GPU`}`}>
         {tier === 'cpu' ? 'Your PC can run voices, captions and editing. Pictures and video need cloud accounts or a supported NVIDIA GPU.' : 'Your PC can run the recommended local picture and video models as well as voices, captions and editing.'}
       </Banner>
+
+      <Card className="mt-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-section">External Model Folder Scanner (Header-Verified)</h2>
+            <p className="text-caption text-text-muted">
+              Scans .safetensors, .gguf, diffusers, .onnx and ComfyUI checkpoints by file header
+              without loading weights into memory.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="secondary" disabled={scanning} onClick={() => void chooseAndScanExternal()}>
+              {scanning ? 'Scanning…' : 'Scan external folder'}
+            </Button>
+            {scanResult && (
+              <Button variant="ghost" disabled={scanning} onClick={() => void rescanExternal()}>
+                Rescan
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {scanResult && (
+          <div className="mt-3 space-y-2 text-xs">
+            <div className="text-text-muted">
+              Folder: <code>{scanResult.folder}</code> · {scanResult.entries.length} item(s) ·{' '}
+              {scanResult.unsupportedCount} unsupported · {scanResult.corruptCount} corrupt/truncated
+            </div>
+            {scanResult.entries.map((entry) => (
+              <div
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 p-2.5"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                    <span>{entry.fileName}</span>
+                    <Badge tone={entry.capability === 'Unsupported' ? 'warning' : 'success'}>
+                      {entry.capability}
+                    </Badge>
+                    <Badge tone={entry.integrity === 'valid' ? 'success' : 'danger'}>
+                      {entry.integrity}
+                    </Badge>
+                    <span className="text-[11px] text-text-muted">
+                      {entry.detectedFormat} · confidence: {entry.confidence}
+                      {entry.backend ? ` · ${entry.backend}` : ''}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-text-muted">{entry.diagnostic}</div>
+                </div>
+                {entry.integrity === 'valid' && entry.capability !== 'Unsupported' && (
+                  <Button
+                    size="sm"
+                    variant={entry.confirmed ? 'primary' : 'secondary'}
+                    onClick={() => void confirmScanned(entry.id, !entry.confirmed)}
+                  >
+                    {entry.confirmed ? 'Confirmed' : 'Confirm & Add'}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <div className="mt-3 space-y-3">
         <SearchInput value={query} onChange={setQuery} placeholder="Search models and tools" />

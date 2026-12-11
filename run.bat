@@ -6,11 +6,13 @@ title Lowend AI Video
 rem ---------------------------------------------------------------------------
 rem  Double-click launcher for Lowend AI Video.
 rem
-rem  Default : dependency check -> build -> Electron
-rem  --fast  : skip the build when dist artifacts already exist
-rem  --dev   : Vite + Electron hot reload (terminal stays open)
-rem  --check : dependency/build check only; opens no window
-rem  --help  : this text
+rem  Default   : dependency check -> notices check -> build -> Electron
+rem  --fast    : skip the build when dist artifacts already exist
+rem  --dev     : Vite + Electron hot reload (terminal stays open)
+rem  --check   : dependency/build check only; opens no window
+rem  --verify  : run typecheck, lint, tests, and build; opens no window
+rem  --notices : regenerate resources\THIRD_PARTY_NOTICES.txt and exit
+rem  --help    : this text
 rem ---------------------------------------------------------------------------
 
 rem Some shells export this; without clearing it the Electron binary runs as
@@ -21,10 +23,14 @@ set "ELECTRON_ENABLE_LOGGING="
 set "FAST=0"
 set "DEV=0"
 set "CHECK=0"
+set "VERIFY=0"
+set "NOTICES=0"
 
 if /i "%~1"=="--fast" set "FAST=1"
 if /i "%~1"=="--dev" set "DEV=1"
 if /i "%~1"=="--check" set "CHECK=1"
+if /i "%~1"=="--verify" set "VERIFY=1"
+if /i "%~1"=="--notices" set "NOTICES=1"
 if /i "%~1"=="--help" goto :help
 if /i "%~1"=="-h" goto :help
 
@@ -72,6 +78,27 @@ if not exist "node_modules\electron\dist\electron.exe" (
   if errorlevel 1 goto :install_failed
 )
 
+if "%NOTICES%"=="1" (
+  echo Generating THIRD_PARTY_NOTICES.txt...
+  call node scripts/generate-notices.mjs
+  if errorlevel 1 goto :build_failed
+  exit /b 0
+)
+
+if not exist "resources\THIRD_PARTY_NOTICES.txt" (
+  if exist "scripts\generate-notices.mjs" (
+    echo Generating resources\THIRD_PARTY_NOTICES.txt...
+    call node scripts/generate-notices.mjs
+  )
+)
+
+if "%VERIFY%"=="1" (
+  echo Running full verification ^(typecheck, lint, test, build^)...
+  call npm run verify
+  if errorlevel 1 goto :verify_failed
+  exit /b 0
+)
+
 if "%DEV%"=="1" (
   echo Starting development mode ^(Vite + Electron^)...
   echo Close this window to stop the dev server.
@@ -107,11 +134,13 @@ timeout /t 2 /nobreak >nul 2>nul
 exit /b 0
 
 :help
-echo Usage: run.bat [--fast] [--dev] [--check] [--help]
+echo Usage: run.bat [--fast] [--dev] [--check] [--verify] [--notices] [--help]
 echo.
-echo   --fast   Skip the build when dist artifacts already exist.
-echo   --dev    Run Vite + Electron with hot reload.
-echo   --check  Verify setup and exit without opening a window.
+echo   --fast     Skip the build when dist artifacts already exist.
+echo   --dev      Run Vite + Electron with hot reload.
+echo   --check    Verify setup and exit without opening a window.
+echo   --verify   Run typecheck, lint, tests, and build.
+echo   --notices  Regenerate resources\THIRD_PARTY_NOTICES.txt and exit.
 echo.
 echo Data root default: "%LOCALAPPDATA%\Lowend AI Video"
 echo Docs: README.md, docs\USER_GUIDE.md, docs\TROUBLESHOOTING.md
@@ -145,6 +174,11 @@ goto :fail
 :build_failed
 echo.
 echo ERROR: the build failed. Run "npm run build" to see the full output.
+goto :fail
+
+:verify_failed
+echo.
+echo ERROR: verification failed. Run "npm run verify" to see the full output.
 goto :fail
 
 :dev_failed

@@ -612,6 +612,52 @@
         }
       ],
       "devNotes": "Runs through a Python package (chatterbox-tts) that needs a Python + PyTorch runtime, so ship it as an optional add-on, not part of the core install. The repo is public (not gated).\nve.safetensors\nt3_cfg.safetensors\ns3gen.safetensors\nconds.pt\ntokenizer.json\nhttps://huggingface.co/ResembleAI/chatterbox/resolve/main/ve.safetensors\nhttps://huggingface.co/ResembleAI/chatterbox/resolve/main/t3_cfg.safetensors\nhttps://huggingface.co/ResembleAI/chatterbox/resolve/main/s3gen.safetensors\nhttps://huggingface.co/ResembleAI/chatterbox/resolve/main/conds.pt\nhttps://huggingface.co/ResembleAI/chatterbox/resolve/main/tokenizer.json"
+    },
+    {
+      "id": "llama_cpp_vulkan",
+      "name": "llama.cpp (Vulkan + CPU GGUF text engine)",
+      "group": "core",
+      "tier": "cpu",
+      "installType": "archive_zip",
+      "license": "MIT",
+      "licenceShort": "MIT",
+      "sizeApprox": "37.2 MB",
+      "sizeBytesApprox": 39010051,
+      "files": [
+        {
+          "filename": "llama-b13171-bin-win-vulkan-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-win-vulkan-x64.zip",
+          "extractTo": "engines/llama-cpp"
+        }
+      ],
+      "source": "github.com/ggml-org/llama.cpp/releases/tag/b13171",
+      "description": "Runs GGUF text models with Vulkan GPU offloading or automatic CPU fallback.",
+      "badge": "Tier 1 Vulkan",
+      "badgeTone": "info",
+      "requirements": []
+    },
+    {
+      "id": "stable_diffusion_cpp_vulkan",
+      "name": "stable-diffusion.cpp (Vulkan + CPU GGUF image engine)",
+      "group": "core",
+      "tier": "cpu",
+      "installType": "archive_zip",
+      "license": "MIT",
+      "licenceShort": "MIT",
+      "sizeApprox": "31.1 MB",
+      "sizeBytesApprox": 32625056,
+      "files": [
+        {
+          "filename": "sd-master-9e2415c-bin-win-vulkan-x64.zip",
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1221-9e2415c/sd-master-9e2415c-bin-win-vulkan-x64.zip",
+          "extractTo": "engines/sd-cpp"
+        }
+      ],
+      "source": "github.com/leejet/stable-diffusion.cpp/releases/tag/master-1221-9e2415c",
+      "description": "Runs GGUF image models with Vulkan GPU offloading or automatic CPU fallback.",
+      "badge": "Tier 1 Vulkan",
+      "badgeTone": "info",
+      "requirements": []
     }
   ]
 }

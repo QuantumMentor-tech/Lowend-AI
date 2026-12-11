@@ -15,6 +15,7 @@ import {
   type ShotsSnapshot,
 } from '../../../shared/shots';
 import { SHOT_PRESETS, describeShot } from '../../../core/shots/presets';
+import type { CameraPreset } from '../../../shared/libraries';
 import type { Scene } from '../../../core/script';
 import { formatUsd } from '../../../core/providers/pricing';
 import { getApi } from '../../lib/bridge';
@@ -56,10 +57,43 @@ function sceneInputs(scenes: Scene[]) {
   }));
 }
 
+function cameraPresetToShotValues(preset: CameraPreset): ShotValues {
+  const size: ShotValues['size'] =
+    preset.shotSize === 'medium-wide'
+      ? 'wide'
+      : preset.shotSize === 'medium-close-up'
+        ? 'close-up'
+        : preset.shotSize;
+  const lower = preset.lensAngle.toLowerCase();
+  const angle: ShotValues['angle'] = lower.includes('low')
+    ? 'low'
+    : lower.includes('high')
+      ? 'high'
+      : lower.includes('dutch')
+        ? 'dutch'
+        : lower.includes('overhead')
+          ? 'overhead'
+          : 'eye-level';
+  const lens: ShotValues['lens'] =
+    SHOT_LENSES.find((l) => lower.includes(l)) ?? '35mm';
+  const motion: ShotValues['motion'] =
+    preset.movementPath === 'push-in' ||
+    preset.movementPath === 'pull-out' ||
+    preset.movementPath === 'pan-left' ||
+    preset.movementPath === 'pan-right' ||
+    preset.movementPath === 'crane-up' ||
+    preset.movementPath === 'handheld' ||
+    preset.movementPath === 'static'
+      ? preset.movementPath
+      : 'push-in';
+  return { size, angle, lens, light: 'natural', motion };
+}
+
 function DraftRow({
   shot,
   sceneIdx,
   busy,
+  cameraPresets,
   onSave,
   onPreset,
   onClear,
@@ -67,6 +101,7 @@ function DraftRow({
   shot: SceneShot | null;
   sceneIdx: number;
   busy: boolean;
+  cameraPresets: readonly CameraPreset[];
   onSave(values: ShotValues): void;
   onPreset(presetId: ShotPresetId): void;
   onClear(): void;
@@ -132,6 +167,26 @@ function DraftRow({
           </button>
         ))}
       </div>
+      {cameraPresets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] uppercase tracking-wide text-text-muted">
+            Camera Library:
+          </span>
+          {cameraPresets.slice(0, 8).map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              data-testid={`camera-preset-${sceneIdx}-${preset.id}`}
+              title={`${preset.style}: ${preset.description}`}
+              disabled={busy}
+              onClick={() => onSave(cameraPresetToShotValues(preset))}
+              className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] text-primary hover:bg-primary/15 disabled:opacity-40"
+            >
+              {preset.name} ({preset.style})
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -142,10 +197,16 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [openScene, setOpenScene] = useState<number | null>(null);
+  const [cameraPresets, setCameraPresets] = useState<CameraPreset[]>([]);
 
   const load = useCallback(async () => {
     try {
-      setSnapshot(await api.shots.snapshot(projectId));
+      const [snap, presets] = await Promise.all([
+        api.shots.snapshot(projectId),
+        api.camera.list(),
+      ]);
+      setSnapshot(snap);
+      setCameraPresets(presets);
     } catch {
       setSnapshot(null);
     }
@@ -304,6 +365,7 @@ export default function ShotsPanel({ projectId, scenes, locked }: ShotsPanelProp
                   shot={shot}
                   sceneIdx={scene.idx}
                   busy={busy !== null}
+                  cameraPresets={cameraPresets}
                   onSave={(values) =>
                     void apply('save', () => api.shots.set({ projectId, sceneIdx: scene.idx, values, force: true }))
                   }

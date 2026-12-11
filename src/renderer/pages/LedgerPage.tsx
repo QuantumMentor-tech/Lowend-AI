@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { Card, CardTitle, PageHeader } from '../components/Page';
 import CostLedgerPanel from '../features/ai/CostLedgerPanel';
+import WhatItCostsPanel from '../features/costs/WhatItCostsPanel';
 import type { SettingsController } from '../hooks/useSettings';
 
 export default function LedgerPage({ controller }: { controller: SettingsController }) {
@@ -10,6 +11,7 @@ export default function LedgerPage({ controller }: { controller: SettingsControl
   return (
     <div>
       <PageHeader title={t('ledger.title')} lede={t('ledger.lede')} />
+      <WhatItCostsPanel />
       <Card className="mb-4">
         <CardTitle>Cost guard</CardTitle>
         <p className="mt-2 text-xs text-text-muted">

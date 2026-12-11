@@ -52,6 +52,8 @@ export default function VoiceStudioPage({
   const [audio, setAudio] = useState<SceneAudioInfo[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [perUseVoiceConsent, setPerUseVoiceConsent] = useState(false);
+  const firstRunConsentAccepted = Boolean(settings?.voiceCloningConsent?.firstRunAccepted);
 
   useEffect(() => {
     let mounted = true;
@@ -494,6 +496,51 @@ export default function VoiceStudioPage({
                 </li>
               ))}
             </ul>
+          )}
+        </Card>
+        <Card data-testid="voice-cloning-consent-card">
+          <CardTitle>Voice Cloning &amp; Likeness Consent</CardTitle>
+          <p className="mt-1 text-xs text-text-muted">
+            Before cloning or synthesizing a custom voice, confirm you hold explicit rights and consent from the voice
+            owner.
+          </p>
+          <div className="mt-2.5 space-y-2 text-xs">
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                data-testid="voice-cloning-first-run-checkbox"
+                checked={firstRunConsentAccepted}
+                onChange={(e) =>
+                  void controller.update({
+                    voiceCloningConsent: {
+                      firstRunAccepted: e.target.checked,
+                      acceptedAt: e.target.checked ? Date.now() : null,
+                    },
+                  })
+                }
+              />
+              <span>
+                <strong>First-run consent:</strong> I will only clone or synthesize voices I own or have documented
+                permission to use.
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                data-testid="voice-cloning-per-use-checkbox"
+                checked={perUseVoiceConsent}
+                onChange={(e) => setPerUseVoiceConsent(e.target.checked)}
+              />
+              <span>
+                <strong>Per-use confirmation:</strong> I confirm I have consent for the voice samples used in this
+                session.
+              </span>
+            </label>
+          </div>
+          {(!firstRunConsentAccepted || !perUseVoiceConsent) && (
+            <p data-testid="voice-cloning-consent-warning" className="mt-2 text-[11px] text-warning">
+              Accept both first-run and per-use voice consent before using custom voice cloning.
+            </p>
           )}
         </Card>
         <DubbingPanel narratorVoice={settings?.narration.storyteller.voice ?? ''} />

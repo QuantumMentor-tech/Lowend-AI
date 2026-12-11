@@ -1,46 +1,49 @@
 # Lowend AI Video
 
-Desktop app (Windows first) that turns a script into a finished video for people without a strong GPU.
-It supports local engines on a supported NVIDIA GPU and cloud providers for text, images, video and
-voice, with graceful fallback when an engine or key is missing.
+Desktop app (Windows first) that turns an idea, novel, or script into a finished video—built for creators without a strong GPU. It supports local CPU and Vulkan engines alongside cloud providers for text, images, video, and voice, with graceful fallback when an engine or API key is missing.
 
-Current feature set:
+## Feature Overview
 
-- Single video, seasons, Kids Rhyme, Doodle explainer, short-film/movie and micro-drama modes
-- Script DSL + Doctor, AI writers, Hook Doctor, Smart Director, shot lists and scene editing
-- Character Studio (reference sheets), Places, per-character voices, Kokoro CPU voices, whisper.cpp
-- ComfyUI local image/video/music (FLUX.2 Klein, Wan 2.2, ACE-Step) + cloud adapters
-- Timeline editor, watermark, Shorts maker, dubbing plans, SRT/FCPXML/Premiere/EDL exports
-- Model manager (persisted queue, resume, checksums), Setup Center, Cloud accounts, cost ledger
-- 36 original styles with Style previews, searchable in-app How-to guide, third-party licence screen
-- Offline Ed25519 Pro licences, signed-release/fuse security, per-user packaging and QA docs
+- **Creation Modes**: Single video, Seasons, Kids Rhyme, Doodle explainer, Short-film/movie, Micro-drama, and 8-part **Director Studio** (Story Bible → Entities → Novelisation & chunked TTS → Asset-First Sheets & Voices → Screenplay → 2/3-Frame Scene Breakdown → Screening Room).
+- **Three Searchable Libraries**:
+  - **Consistency Library**: `@tag` handles (rename-safe, aliases, collision checks), Tag Linter, consistency image sheets, linked Voice profiles, Project/Global scope, version history, and import/export.
+  - **Camera Angle Library**: Style presets (Cinematic, Cartoon, Anime, Donghua), AI-proposed schema-validated JSON presets, and model capability mapping.
+  - **Novel Library**: Project > Season > Chapter/Episode text + narrated audio, version history, and `.docx`/`.pdf`/`.txt` export.
+- **Prompt Compiler & Model Capability Adapter**: Selective `@tag` injection, visual+voice dual binding, capability validation (`resources/video_model_capabilities.json`), reference trimming, audio strategy selection, Preflight/Dry-run screen, and last-frame chaining.
+- **Screening Room & Reserved Editor**: Per-scene approve/regenerate, side-by-side take comparison, MP4/FCPXML/Premiere/EDL/SRT export, and a reserved Editor tab backed by the `lowend-timeline-v1` JSON contract.
+- **External Model Scanner & Tiered Execution**: Recursive header-only inspection (`.safetensors`, `.gguf`, `diffusers`, ONNX, ComfyUI) against `resources/model_architecture_allowlist.json`; hardware probe + feasibility estimator routing across **Tier 1 (Vulkan `llama.cpp` / `stable-diffusion.cpp`) → Tier 2 (CPU) → Tier 3 (Cloud)**.
+- **First-Run, Help Centre & Cost Transparency**: 3-step Welcome ("Check my PC", "Choose how to make videos", "Try the 1-minute sample"), mode sample projects, searchable Help Centre with real-error troubleshooting table, printable Quick-Start PDF export, and a **What it costs** Local vs Cloud live estimator.
+- **Compliance, Beta & Release Pipeline**: Auto-generated Licences screen & `THIRD_PARTY_NOTICES.txt`, Terms/Privacy placeholders (`docs/PRIVACY_AND_DATA.md`), first-run & per-use voice-cloning consent, YouTube AI-content disclosure & attribution export, prompt Content Guard, in-app Feedback bundle (secret-redacted diagnostics zip + screenshot), opt-in anonymous usage counters, post-update Release Notes, per-user NSIS installer/uninstaller, Ed25519-signed update & remote catalog verification, and weekly CI link/deprecation checks.
 
 ## Documentation
 
-- [User guide](docs/USER_GUIDE.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Packaging/signing/release](docs/PACKAGING.md)
-- [QA checklist](docs/QA.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
-- [Design system](docs/DESIGN_SYSTEM.md)
-- [Third-party licences](docs/LICENSES.md)
-- [Security model](SECURITY.md)
-- [Progress and decisions](docs/PROGRESS.md) Â· [docs/DECISIONS.md](docs/DECISIONS.md)
+- [User guide](docs/USER_GUIDE.md) · [Privacy & local data](docs/PRIVACY_AND_DATA.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Audit](docs/AUDIT.md) · [Known issues](docs/KNOWN_ISSUES.md)
+- [Packaging, signing & release](docs/PACKAGING.md) · [Maintenance & release checklist](docs/MAINTENANCE_AND_RELEASE_CHECKLIST.md)
+- [Microsoft Defender submission](docs/DEFENDER_SUBMISSION.md) · [macOS build & notarization](docs/MAC_BUILD_AND_NOTARIZATION.md)
+- [QA checklist](docs/QA.md) · [Soak tests](docs/SOAK_TESTS.md) · [Beta dashboard spec](docs/BETA_DASHBOARD.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md) · [Design system](docs/DESIGN_SYSTEM.md) · [Third-party licences](docs/LICENSES.md)
+- [Security model](SECURITY.md) · [Progress](docs/PROGRESS.md) · [Decisions](docs/DECISIONS.md)
 
 The in-app **How to use** page is the searchable primary guide.
 
 ## Requirements
 
-- **Node.js >= 22.5** (built-in `node:sqlite`; Node 24+ recommended)
+- **Node.js >= 22.5** (built-in `node:sqlite`; Node 22.14+ / 24+ recommended)
 - **npm 10+**
-- Windows 10/11 for the desktop build (macOS/Linux untested; macOS notarization is future work)
-- Optional: NVIDIA GPU/driver for local ComfyUI/Ollama; FFmpeg; ComfyUI; Kokoro/whisper files
+- Windows 10/11 for the desktop build (macOS signing/notarization checklist is in `docs/MAC_BUILD_AND_NOTARIZATION.md`)
+- Optional: Vulkan-capable GPU or NVIDIA GPU for local engines; FFmpeg; ComfyUI; Ollama
 
 ## Quick start
 
-Double-click **`run.bat`** on Windows. It checks Node/npm, installs dependencies on first run, builds,
-and opens the app. Flags: `--fast` (skip build if artifacts exist), `--dev` (Vite + Electron) and
-`--check` (verify setup without opening a window).
+Double-click **`run.bat`** on Windows. It checks Node/npm, installs dependencies on first run, builds, and opens the app.
+
+`run.bat` flags:
+- `--fast` — skip the build when `dist/` and `dist-electron/` already exist
+- `--dev` — Vite + Electron hot reload
+- `--check` — verify Node, dependencies, build, and Electron without opening a window
+- `--verify` — run `npm run verify` (`typecheck`, `lint`, `test`, `build`)
+- `--notices` — regenerate `resources/THIRD_PARTY_NOTICES.txt`
 
 From a terminal:
 
@@ -53,20 +56,18 @@ npm start
 
 ## Data layout
 
-Program files are read-only. Writable state lives in the movable data root (default
-`%LOCALAPPDATA%\Lowend AI Video`):
+Program files are read-only. Writable state lives in the movable data root (default `%LOCALAPPDATA%\Lowend AI Video`):
 
 ```
 config/      config.json, lowend.db, secrets.json (encrypted), models.json, catalogs
 projects/    project data and render outputs
-seasons/ library/ assets/ examples/
-models/ engines/ tools/ workflows/ downloads/ cache/ logs/ batches/
+seasons/     library/ assets/ examples/
+models/      engines/ tools/ workflows/ downloads/ cache/ logs/ batches/
 ```
 
-Precedence: portable `portable.flag` â†’ `LOWEND_DATA_DIR` â†’ saved pointer â†’ default. Setup Center shows
-and moves the root. Old `vX.Y.Z` cache folders are cleaned at startup.
+Precedence: portable `portable.flag` → `LOWEND_DATA_DIR` → saved pointer → default. Setup Center shows and moves the root. Old `vX.Y.Z` cache folders are cleaned at startup.
 
-## Quality gates
+## Quality gates & maintenance scripts
 
 ```bash
 npm run typecheck
@@ -78,46 +79,26 @@ npm run verify        # typecheck + lint + tests + build
 npm run audit:prod    # production dependency audit
 npm run sbom          # CycloneDX SBOM
 npm run licenses      # production licence summary
+node scripts/generate-notices.mjs
+node scripts/check-catalog-links.mjs
+node scripts/check-provider-deprecations.mjs
 ```
 
 ## Local and cloud models
 
-All capabilities use one provider interface and `resources/catalog.json`; model ids, prices, endpoints
-and licences are data. Cloud keys live in encrypted `SecretStore`; local engines need no key.
+All capabilities use unified provider interfaces and data files (`resources/catalog.json`, `resources/model_catalog_v2.json`, `resources/video_model_capabilities.json`). Cloud keys live in encrypted `SecretStore`; local engines need no key.
 
-- **Local:** ComfyUI (FLUX.2 Klein, Wan 2.2 5B/14B, ACE-Step workflows in `workflows/`), Ollama LLM/
-  vision, Kokoro CPU TTS, whisper.cpp word timings. Missing engines disable only their feature.
-- **Cloud:** OpenRouter, Google AI, Higgsfield, fal.ai, ElevenLabs (accounts page validates keys),
-  plus OpenAI/Anthropic/Replicate/Pixabay/Pexels where configured.
-- **Costs:** lowâ€“high estimates include retries; every attempt is recorded in the ledger; optional
-  auto-pause clamps batch runs to 120% of the projected plan.
-- **Failover:** provider-order retry/failover skips unconnected or unsupported providers.
+- **Local:** Tier 1 Vulkan (`llama.cpp`, `stable-diffusion.cpp`), Tier 2 CPU fallback, ComfyUI (FLUX.2 Klein, Wan 2.2 5B/14B, ACE-Step workflows in `workflows/`), Ollama, Kokoro CPU TTS, whisper.cpp.
+- **Cloud:** OpenRouter, Google AI / Gemini, OpenAI, Anthropic, ElevenLabs, Runway, Kling, Higgsfield, fal.ai, Replicate, Pixabay/Pexels where configured.
+- **Costs:** Low–high estimates include retries; every attempt is recorded in the ledger; optional auto-pause clamps batch runs to 120% of the projected plan.
 
 ## Security and packaging
 
-- Electron `contextIsolation`, `sandbox`, no Node integration/webview, typed preload.
-- Schema/path-validated IPC, strict CSP/navigation allowlist, safeStorage-only secrets.
-- ASAR integrity fuses, `RunAsNode`/inspect/options-env disabled; utility-process worker.
-- Per-user NSIS install, no admin, read-only program files; signed release with Authenticode checks.
-- Minimum-version update gate, versioned cache cleanup, opt-in local crash reports.
-- Offline Ed25519 Pro licences: private key stays outside the repo; only the 32-byte public key is
-  embedded. See the Pro page and `scripts/license-admin.mjs` (not packaged).
-
-## Known limitations
-
-- Live paid provider calls and real ComfyUI/Ollama/Kokoro/FFmpeg encodes are not run by CI.
-- The foreground job engine is single-worker by design; long-form sequence-chunked orchestration and
-  per-episode batch export still route through the existing build/batch flow.
-- Re-recorded lines/imported media in the timeline and dubbing execution still need persistence into
-  the narration/visual stores; the UI stages those edits.
-- FFmpeg is not bundled; point Settings at a static build or `LOWEND_FFMPEG`.
-- Apple/Adobe interchange docs were blocked during implementation; exports use stable FCPXML 1.9,
-  Premiere xmeml v4 and CMX 3600 schemas.
-- Offline licences can be copied; transfer limits rely on admin reissue/revocation. Free features are
-  never locked.
-- Only English ships; add `src/renderer/i18n/<code>.json` and register it.
+- Electron `contextIsolation`, `sandbox`, no Node integration/webview, typed preload, strict CSP/navigation allowlist, `safeStorage`-only secrets.
+- ASAR integrity fuses (`scripts/check-fuses.mjs`), `RunAsNode`/inspect/options-env disabled; utility-process worker.
+- Per-user NSIS install (`perMachine: false`, `allowElevation: false`), uninstall prompt to keep or remove user data and downloaded models (`build/installer.nsh`), Authenticode signing, `SHA256SUMS.txt`, and `THIRD_PARTY_NOTICES.txt`.
+- Ed25519-signed update manifests with minimum-version gate, boot-failure rollback, and signed remote catalog updates with bundled fallback.
 
 ## License
 
-Application code is MIT â€” see [LICENSE](LICENSE). Libraries, models and services keep their own terms;
-see [docs/LICENSES.md](docs/LICENSES.md) and Settings â†’ Third-party licences.
+Application code is MIT — see [LICENSE](LICENSE). Libraries, models, and services keep their own terms; see [THIRD_PARTY_NOTICES.txt](resources/THIRD_PARTY_NOTICES.txt), [docs/LICENSES.md](docs/LICENSES.md), and Settings → Third-party licences.

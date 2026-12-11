@@ -1,0 +1,70 @@
+LOWEND AI VIDEO — THIRD-PARTY NOTICES
+======================================
+
+Generated from package.json, package-lock.json, and resources/model_catalog_v2.json.
+
+1. Software Libraries
+---------------------
+- docx (9.5.1) | Licence: MIT | Source: https://registry.npmjs.org/docx/-/docx-9.5.1.tgz
+- msedge-tts (2.1.1) | Licence: MIT | Source: https://registry.npmjs.org/msedge-tts/-/msedge-tts-2.1.1.tgz
+- react (18.3.1) | Licence: MIT | Source: https://registry.npmjs.org/react/-/react-18.3.1.tgz
+- react-dom (18.3.1) | Licence: MIT | Source: https://registry.npmjs.org/react-dom/-/react-dom-18.3.1.tgz
+- zod (4.6.7) | Licence: MIT | Source: https://registry.npmjs.org/zod/-/zod-4.6.7.tgz
+- @cyclonedx/cyclonedx-npm (3.0.0) | Licence: Apache-2.0 | Source: https://registry.npmjs.org/@cyclonedx/cyclonedx-npm/-/cyclonedx-npm-3.0.0.tgz
+- @electron/fuses (2.1.3) | Licence: MIT | Source: https://registry.npmjs.org/@electron/fuses/-/fuses-2.1.3.tgz
+- @eslint/js (9.39.5) | Licence: MIT | Source: https://registry.npmjs.org/@eslint/js/-/js-9.39.5.tgz
+- @playwright/test (1.65.1) | Licence: Apache-2.0 | Source: https://registry.npmjs.org/@playwright/test/-/test-1.65.1.tgz
+- @tailwindcss/vite (4.3.5) | Licence: MIT | Source: https://registry.npmjs.org/@tailwindcss/vite/-/vite-4.3.5.tgz
+- @testing-library/jest-dom (6.10.0) | Licence: MIT | Source: https://registry.npmjs.org/@testing-library/jest-dom/-/jest-dom-6.10.0.tgz
+- @testing-library/react (16.3.3) | Licence: MIT | Source: https://registry.npmjs.org/@testing-library/react/-/react-16.3.3.tgz
+- @testing-library/user-event (14.6.10) | Licence: MIT | Source: https://registry.npmjs.org/@testing-library/user-event/-/user-event-14.6.10.tgz
+- @types/node (24.19.2) | Licence: MIT | Source: https://registry.npmjs.org/@types/node/-/node-24.19.2.tgz
+- @types/react (18.3.31) | Licence: MIT | Source: https://registry.npmjs.org/@types/react/-/react-18.3.31.tgz
+- @types/react-dom (18.3.7) | Licence: MIT | Source: https://registry.npmjs.org/@types/react-dom/-/react-dom-18.3.7.tgz
+- @types/react-test-renderer (18.3.2) | Licence: MIT | Source: https://registry.npmjs.org/@types/react-test-renderer/-/react-test-renderer-18.3.2.tgz
+- @vitejs/plugin-react (5.2.0) | Licence: MIT | Source: https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-5.2.0.tgz
+- electron (45.3.2) | Licence: MIT | Source: https://registry.npmjs.org/electron/-/electron-45.3.2.tgz
+- electron-builder (26.0.0) | Licence: MIT | Source: https://registry.npmjs.org/electron-builder/-/electron-builder-26.0.0.tgz
+- esbuild (0.28.2) | Licence: MIT | Source: https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz
+- eslint (9.39.5) | Licence: MIT | Source: https://registry.npmjs.org/eslint/-/eslint-9.39.5.tgz
+- eslint-config-prettier (10.1.8) | Licence: MIT | Source: https://registry.npmjs.org/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz
+- eslint-plugin-react-hooks (7.1.1) | Licence: MIT | Source: https://registry.npmjs.org/eslint-plugin-react-hooks/-/eslint-plugin-react-hooks-7.1.1.tgz
+- eslint-plugin-react-refresh (0.5.7) | Licence: MIT | Source: https://registry.npmjs.org/eslint-plugin-react-refresh/-/eslint-plugin-react-refresh-0.5.7.tgz
+- globals (17.14.0) | Licence: MIT | Source: https://registry.npmjs.org/globals/-/globals-17.14.0.tgz
+- jsdom (26.1.0) | Licence: MIT | Source: https://registry.npmjs.org/jsdom/-/jsdom-26.1.0.tgz
+- license-checker (25.0.1) | Licence: BSD-3-Clause | Source: https://registry.npmjs.org/license-checker/-/license-checker-25.0.1.tgz
+- prettier (3.10.1) | Licence: MIT | Source: https://registry.npmjs.org/prettier/-/prettier-3.10.1.tgz
+- tailwindcss (4.3.5) | Licence: MIT | Source: https://registry.npmjs.org/tailwindcss/-/tailwindcss-4.3.5.tgz
+- typescript (5.9.3) | Licence: Apache-2.0 | Source: https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz
+- typescript-eslint (8.74.0) | Licence: MIT | Source: https://registry.npmjs.org/typescript-eslint/-/typescript-eslint-8.74.0.tgz
+- vite (7.3.8) | Licence: MIT | Source: https://registry.npmjs.org/vite/-/vite-7.3.8.tgz
+- vitest (3.2.7) | Licence: MIT | Source: https://registry.npmjs.org/vitest/-/vitest-3.2.7.tgz
+
+2. Model Catalog & Engines
+--------------------------
+- FFmpeg (video encoder) | Licence: GPL build (BtbN). Use the LGPL variant if you redistribute inside your installer; check obligations. | Source: github.com/BtbN/FFmpeg-Builds releases page (tag 'latest')
+- whisper.cpp runtime (captions timing, CPU) | Licence: MIT | Source: github.com/ggml-org/whisper.cpp/releases
+- Caption model: Tiny (multilingual, fastest) | Licence: MIT | Source: huggingface.co/ggerganov/whisper.cpp
+- Caption model: Base (multilingual, recommended) | Licence: MIT | Source: huggingface.co/ggerganov/whisper.cpp
+- Caption model: Small (better accuracy) | Licence: MIT | Source: huggingface.co/ggerganov/whisper.cpp
+- Voice: Kokoro Lite (int8, runs on weak CPUs) | Licence: Model Apache-2.0; kokoro-onnx MIT | Source: github.com/thewh1teagle/kokoro-onnx releases (tag model-files-v1.0)
+- Voice: Kokoro Standard (best quality on CPU) | Licence: Model Apache-2.0; kokoro-onnx MIT | Source: github.com/thewh1teagle/kokoro-onnx releases (tag model-files-v1.0)
+- Ollama (local AI engine for script help and Smart Director) | Licence: MIT (Ollama); each model has its own license | Source: docs.ollama.com/windows
+- Local script helper: Qwen2.5 1.5B (tiny, ~1.1 GB) | Licence: See source | Source: ollama_qwen25_1_5b
+- Local script helper: Llama 3.2 3B (~2 GB) | Licence: See source | Source: ollama_llama32_3b
+- Smart Director + Face describer: Qwen2.5-VL 7B (vision) | Licence: See source | Source: ollama_qwen25vl_7b
+- ComfyUI engine (NVIDIA or CPU-only portable build) | Licence: GPL-3.0 (ComfyUI) | Source: docs.comfy.org portable install page
+- Images: FLUX.2 Klein 4B (default, fast) | Licence: Apache-2.0 (per the reference app and Black Forest Labs; re-check the model card) | Source: docs.comfy.org FLUX.2 Klein tutorial; comfy.org model hub
+- Images: FLUX.1 Schnell fp8 (alternative, larger) | Licence: Apache-2.0 | Source: huggingface.co/Comfy-Org/flux1-schnell
+- Video: Wan 2.2 5B (image to 5 s clips) | Licence: Apache-2.0 | Source: huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+- Video: Wan 2.2 14B fast (better motion, needs 32 GB RAM) | Licence: Apache-2.0 | Source: huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged (file tree)
+- Music: ACE-Step 3.5B (local background music) | Licence: Apache-2.0 | Source: comfy.org model hub; docs.comfy.org ACE-Step tutorial
+- Voice: Chatterbox (natural voices + voice cloning) - optional, GPU recommended | Licence: MIT | Source: huggingface.co/ResembleAI/chatterbox
+- llama.cpp (Vulkan + CPU GGUF text engine) | Licence: MIT | Source: github.com/ggml-org/llama.cpp/releases/tag/b13171
+- stable-diffusion.cpp (Vulkan + CPU GGUF image engine) | Licence: MIT | Source: github.com/leejet/stable-diffusion.cpp/releases/tag/master-1221-9e2415c
+
+3. Bundled Assets
+-----------------
+- 7-Zip Console (7za.exe) | Licence: LGPL-2.1+ with unRAR restriction | Source: resources/tools/7zip/LICENSE-7ZIP.txt
+- get-pip.py | Licence: MIT | Source: resources/python/get-pip.py (PyPA)
+- ComfyUI Starter Workflows | Licence: MIT | Source: workflows/

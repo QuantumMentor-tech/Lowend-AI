@@ -30,6 +30,7 @@ import { Card, CardTitle, PageHeader } from '../components/Page';
 import { Badge } from '../design-system';
 import type { CreateForm, ScriptWorkspace } from '../features/script/useScriptWorkspace';
 import { viewForStage } from '../features/studio/views';
+import DirectorWorkflowPanel from '../features/studio/DirectorWorkflowPanel';
 
 const FIELD =
   'w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-body text-text outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus';
@@ -324,6 +325,10 @@ export default function ProjectsPage({
   return (
     <div>
       <PageHeader title={t('page.projects.title')} lede={t('studio.lede')} />
+
+      <div className="mb-6">
+        <DirectorWorkflowPanel onProjectCreated={() => void refresh()} />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

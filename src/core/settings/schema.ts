@@ -1,6 +1,7 @@
 // Settings are stored as JSON in the user-data folder. Validation lives here so
 // main, the renderer and the tests share one definition.
 import type {
+  AppearanceSettings,
   AppSettings,
   AudioGenerationSettings,
   BackupSettings,
@@ -11,6 +12,7 @@ import type {
   RenderSettings,
   StorageSettings,
   Theme,
+  ToggleStyle,
   VideoSceneSettings,
   WhisperSettings,
 } from '../../shared/types';
@@ -96,6 +98,18 @@ export const DEFAULT_COST_GUARD: CostGuardSettings = {
   autoPauseOverEstimate: false,
 };
 
+export const DEFAULT_APPEARANCE: AppearanceSettings = {
+  backgroundColor: '#0f172a',
+  textColor: '#f8fafc',
+  accentColor: '#3b82f6',
+  toggleStyle: 'pill',
+};
+
+export const DEFAULT_VOICE_CLONING_CONSENT = {
+  firstRunAccepted: false,
+  acceptedAt: null as number | null,
+};
+
 export const DEFAULT_LOOK_SETTINGS: LookSettings = {
   ...DEFAULT_LOOK,
   grade: { ...DEFAULT_LOOK.grade },
@@ -137,6 +151,7 @@ export function defaultSettings(outputDir: string): AppSettings {
     videoDefaults: { ...DEFAULT_VIDEO_DEFAULTS },
     backup: { ...DEFAULT_BACKUP },
     costGuard: { ...DEFAULT_COST_GUARD },
+    appearance: { ...DEFAULT_APPEARANCE },
   };
 }
 
@@ -412,6 +427,29 @@ export function migrateConfig(input: unknown): MigrateResult {
   return { raw, from: startedAt, to: SETTINGS_VERSION, migrated: startedAt !== from, issues };
 }
 
+export function normalizeAppearance(raw: unknown): AppearanceSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_APPEARANCE };
+  const value = raw as Record<string, unknown>;
+  const hex = (v: unknown, fb: string) =>
+    typeof v === 'string' && /^#[0-9a-fA-F]{3,6}$/.test(v.trim()) ? v.trim() : fb;
+  const toggle: ToggleStyle =
+    value.toggleStyle === 'square' || value.toggleStyle === 'compact' ? value.toggleStyle : 'pill';
+  return {
+    backgroundColor: hex(value.backgroundColor, DEFAULT_APPEARANCE.backgroundColor),
+    textColor: hex(value.textColor, DEFAULT_APPEARANCE.textColor),
+    accentColor: hex(value.accentColor, DEFAULT_APPEARANCE.accentColor),
+    toggleStyle: toggle,
+  };
+}
+
+export function normalizeVoiceCloningConsent(raw: unknown): { firstRunAccepted: boolean; acceptedAt: number | null } {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_VOICE_CLONING_CONSENT };
+  const value = raw as Record<string, unknown>;
+  const firstRunAccepted = Boolean(value.firstRunAccepted);
+  const acceptedAt = typeof value.acceptedAt === 'number' && Number.isFinite(value.acceptedAt) ? value.acceptedAt : null;
+  return { firstRunAccepted, acceptedAt };
+}
+
 /** Coerce anything read from disk or IPC into a valid AppSettings. Never throws. */
 export function normalizeSettings(input: unknown, outputDir: string): AppSettings {
   const base = defaultSettings(outputDir);
@@ -442,6 +480,10 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
     videoDefaults: normalizeVideoDefaults(raw.videoDefaults),
     backup: normalizeBackup(raw.backup),
     costGuard: normalizeCostGuard(raw.costGuard),
+    appearance: normalizeAppearance(raw.appearance),
+    voiceCloningConsent: normalizeVoiceCloningConsent(raw.voiceCloningConsent),
+    usageTelemetryOptIn: Boolean(raw.usageTelemetryOptIn),
+    lastSeenVersion: typeof raw.lastSeenVersion === 'string' && raw.lastSeenVersion.trim() ? raw.lastSeenVersion.trim() : null,
   };
 }
 

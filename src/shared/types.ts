@@ -108,6 +108,20 @@ export interface StorageSettings {
   cacheCapBytes: number;
 }
 
+export type ToggleStyle = 'pill' | 'square' | 'compact';
+
+export interface AppearanceSettings {
+  backgroundColor: string;
+  textColor: string;
+  accentColor: string;
+  toggleStyle: ToggleStyle;
+}
+
+export interface VoiceCloningConsentSettings {
+  firstRunAccepted: boolean;
+  acceptedAt: number | null;
+}
+
 export interface AppSettings {
   /** Legacy field kept so old config files still read cleanly. */
   version: 1;
@@ -118,6 +132,10 @@ export interface AppSettings {
   outputDir: string;
   lastPage: string;
   installMode: 'local' | 'cloud';
+  appearance?: AppearanceSettings;
+  voiceCloningConsent?: VoiceCloningConsentSettings;
+  usageTelemetryOptIn?: boolean;
+  lastSeenVersion?: string | null;
   narration: NarrationSettings;
   whisper: WhisperSettings;
   render: RenderSettings;
@@ -512,4 +530,14 @@ export interface LowendApi {
   batch: import('./batch').BatchApi;
   storage: import('./paths').StorageApi;
   studio: import('./studio').StudioApi;
+  consistency: import('./libraries').ConsistencyApi;
+  camera: import('./libraries').CameraApi;
+  novels: import('./libraries').NovelsApi;
+  director: import('./director').DirectorApi;
+  compiler: import('./compiler').CompilerApi;
+  screening: import('./screening').ScreeningApi;
+  tiers: import('./tiers').TiersApi;
+  eval: import('./eval').EvalApi;
+  compliance: import('./compliance').ComplianceApi;
+  beta: import('./beta').BetaApi;
 }

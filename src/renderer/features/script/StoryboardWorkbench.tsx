@@ -1,8 +1,9 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Pacing, VisualAssetInfo, VisualControls, VisualSettings, VisualSource, VisualsSnapshot } from '../../../shared/visuals';
 import type { SceneShot, ShotsSnapshot, ShotValues } from '../../../shared/shots';
 import { SHOT_ANGLES, SHOT_LENSES, SHOT_LIGHTS, SHOT_MOTIONS, SHOT_SIZES } from '../../../shared/shots';
 import { SHOT_PRESETS } from '../../../core/shots/presets';
+import PromptTagLinter from '../../components/PromptTagLinter';
 import { copyPromptText } from '../../../core/visuals/prompt';
 import { formatUsd } from '../../../core/providers/pricing';
 import {
@@ -317,6 +318,17 @@ export default function StoryboardWorkbench({
               <h3 className="text-section">Scene {selected.idx + 1}</h3>
               <label className="mt-2 block text-caption text-text-muted">Narration<textarea rows={3} className={FIELD} value={selected.narration} onChange={(e) => updateSelected({ narration: e.target.value })} /></label>
               <label className="mt-2 block text-caption text-text-muted">Image prompt<textarea rows={2} className={FIELD} value={selected.imgPrompt} onChange={(e) => updateSelected({ imgPrompt: e.target.value })} /></label>
+              <PromptTagLinter
+                prompt={`${selected.narration}\n${selected.imgPrompt}`}
+                projectId={workspace.projectId}
+                onRewrite={(next) => {
+                  const [nar, ...rest] = next.split('\n');
+                  updateSelected({
+                    narration: nar ?? selected.narration,
+                    imgPrompt: rest.join('\n') || selected.imgPrompt,
+                  });
+                }}
+              />
               <div className="mt-2 flex flex-wrap gap-1">
                 {selected.characterIds.map((id) => <Badge key={id} icon="person">{project.cast.find((c) => c.id === id)?.name ?? id}</Badge>)}
                 {selected.placeId && <Badge icon="place">{project.places.find((p) => p.id === selected.placeId)?.name ?? selected.placeId}</Badge>}

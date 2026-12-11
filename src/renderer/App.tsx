@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import SetupPills from './components/SetupPills';
+import FeedbackDialog from './components/FeedbackDialog';
+import ReleaseNotesDialog from './components/ReleaseNotesDialog';
 import HowToUsePage from './pages/HowToUsePage';
 import NewVideoPage from './pages/NewVideoPage';
 import ProjectsPage from './pages/ProjectsPage';
@@ -14,7 +16,12 @@ import ModelsPage from './pages/ModelsPage';
 import AccountsPage from './pages/AccountsPage';
 import LedgerPage from './pages/LedgerPage';
 import ProPage from './pages/ProPage';
+import ConsistencyLibraryPage from './pages/ConsistencyLibraryPage';
+import CameraLibraryPage from './pages/CameraLibraryPage';
+import NovelLibraryPage from './pages/NovelLibraryPage';
+import ScreeningRoomPage from './pages/ScreeningRoomPage';
 import DevUIKitPage from './pages/DevUIKitPage';
+import DevEvalPage from './pages/DevEvalPage';
 import FirstRunDialog from './features/storage/FirstRunDialog';
 import { useSettings } from './hooks/useSettings';
 import { useWorkerStatus } from './hooks/useWorkerStatus';
@@ -30,6 +37,10 @@ const PAGE_LABEL: Record<PageId, string> = {
   projects: 'nav.projects',
   seasons: 'nav.seasons',
   cast: 'nav.characters',
+  consistency: 'nav.consistency',
+  camera: 'nav.camera',
+  novels: 'nav.novels',
+  screening: 'nav.screening',
   voice: 'nav.voiceStudio',
   models: 'nav.models',
   accounts: 'nav.accounts',
@@ -52,12 +63,26 @@ export default function App() {
   const { state } = controller;
   const [page, setPage] = useState<PageId>('new-video');
   const [setupFocus, setSetupFocus] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [devKit, setDevKit] = useState(() => window.location.hash === '#/dev/ui-kit');
+  const [devEval, setDevEval] = useState(() => window.location.hash === '#/dev/eval');
   useEffect(() => {
-    const onHash = () => setDevKit(window.location.hash === '#/dev/ui-kit');
+    const onHash = () => {
+      setDevKit(window.location.hash === '#/dev/ui-kit');
+      setDevEval(window.location.hash === '#/dev/eval');
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  useEffect(() => {
+    const appVer = state?.capabilities.versions.app;
+    const seen = state?.settings.lastSeenVersion;
+    if (appVer && seen && seen !== appVer) {
+      setReleaseNotesOpen(true);
+    }
+  }, [state?.capabilities.versions.app, state?.settings.lastSeenVersion]);
 
   const theme = state?.settings.theme ?? 'dark';
   const language = state?.settings.language ?? 'en';
@@ -76,7 +101,14 @@ export default function App() {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
-  }, [theme]);
+    const app = state?.settings.appearance;
+    if (app) {
+      root.style.setProperty('--app-custom-bg', app.backgroundColor);
+      root.style.setProperty('--app-custom-text', app.textColor);
+      root.style.setProperty('--app-custom-accent', app.accentColor);
+      root.dataset.toggleStyle = app.toggleStyle;
+    }
+  }, [theme, state?.settings.appearance]);
 
   useEffect(() => {
     setLocale(language);
@@ -95,6 +127,7 @@ export default function App() {
   };
 
   if (devKit) return <DevUIKitPage />;
+  if (devEval) return <DevEvalPage />;
 
   const content = () => {
     switch (page) {
@@ -108,6 +141,22 @@ export default function App() {
         return <CharactersPage workspace={workspace} />;
       case 'voice':
         return <VoiceStudioPage workspace={workspace} controller={controller} />;
+      case 'consistency':
+        return <ConsistencyLibraryPage projectId={workspace.projectId} />;
+      case 'camera':
+        return <CameraLibraryPage />;
+      case 'novels':
+        return (
+          <NovelLibraryPage
+            onOpenInScriptPipeline={(chapter) => {
+              workspace.patchForm({ title: chapter.title, script: chapter.text });
+              workspace.setView('create');
+              navigate('new-video');
+            }}
+          />
+        );
+      case 'screening':
+        return <ScreeningRoomPage workspace={workspace} />;
       case 'models':
         return <ModelsPage />;
       case 'accounts':
@@ -156,9 +205,23 @@ export default function App() {
           <span className="text-body font-medium text-text-muted">{t(PAGE_LABEL[page])}</span>
           <div className="flex items-center gap-3">
             <SetupPills engines={engines} setup={setup} onOpen={openSetup} />
-            <span className="text-caption text-text-muted">
+            <button
+              type="button"
+              data-testid="feedback-open-btn"
+              onClick={() => setFeedbackOpen(true)}
+              className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-text hover:bg-surface-raised"
+            >
+              Feedback
+            </button>
+            <button
+              type="button"
+              data-testid="open-release-notes"
+              onClick={() => setReleaseNotesOpen(true)}
+              className="text-caption text-text-muted hover:text-text"
+              title="View release notes"
+            >
               v{state?.capabilities.versions.app ?? '0.0.0'}
-            </span>
+            </button>
           </div>
         </header>
 
@@ -177,6 +240,15 @@ export default function App() {
         </main>
       </div>
       <FirstRunDialog />
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <ReleaseNotesDialog
+        open={releaseNotesOpen}
+        onClose={() => {
+          setReleaseNotesOpen(false);
+          const appVer = state?.capabilities.versions.app;
+          if (appVer) void controller.update({ lastSeenVersion: appVer });
+        }}
+      />
     </div>
   );
 }

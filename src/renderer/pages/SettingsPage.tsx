@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { AppSettings, Language, Theme } from '../../shared/types';
+import type { AppSettings, Language, Theme, ToggleStyle } from '../../shared/types';
 import { LANGUAGES, THEMES } from '../../shared/types';
+import { DEFAULT_APPEARANCE } from '../../core/settings/schema';
+import { isContrastReadable } from '../../core/settings/contrast';
 import type { HardwareReport } from '../../shared/setup';
 import type { RenderProbe } from '../../shared/timeline';
 import { t } from '../i18n';
@@ -13,6 +15,7 @@ import CostLedgerPanel from '../features/ai/CostLedgerPanel';
 import StoragePanel from '../features/storage/StoragePanel';
 import StockKeysPanel from '../features/StockKeysPanel';
 import LicensesPanel from '../features/LicensesPanel';
+import LegalPages from './LegalPages';
 import { defaultSettings, normalizeSettings } from '../../core/settings/schema';
 import { validateSettings } from '../../core/settings/validate';
 import { getApi } from '../lib/bridge';
@@ -120,6 +123,14 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
     setDraft((current) => (current ? { ...current, audio: { ...current.audio, ...next } } : current));
   const patchDefaults = (next: Partial<AppSettings['videoDefaults']>) =>
     setDraft((current) => (current ? { ...current, videoDefaults: { ...current.videoDefaults, ...next } } : current));
+  const appearance = draft.appearance ?? DEFAULT_APPEARANCE;
+  const contrastCheck = isContrastReadable(appearance.backgroundColor, appearance.textColor);
+  const patchAppearance = (next: Partial<NonNullable<AppSettings['appearance']>>) =>
+    setDraft((current) =>
+      current
+        ? { ...current, appearance: { ...(current.appearance ?? DEFAULT_APPEARANCE), ...next } }
+        : current,
+    );
 
   const save = async () => {
     if (errors.length) {
@@ -205,6 +216,61 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
       )}
 
       <div className="grid gap-4">
+        <Card>
+          <CardTitle>Appearance &amp; Contrast</CardTitle>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <label className="text-xs font-medium">
+              Background colour
+              <input
+                type="text"
+                aria-label="Background colour"
+                className={`${FIELD} mt-1 font-mono`}
+                value={appearance.backgroundColor}
+                onChange={(e) => patchAppearance({ backgroundColor: e.target.value })}
+              />
+            </label>
+            <label className="text-xs font-medium">
+              Text colour
+              <input
+                type="text"
+                aria-label="Text colour"
+                className={`${FIELD} mt-1 font-mono`}
+                value={appearance.textColor}
+                onChange={(e) => patchAppearance({ textColor: e.target.value })}
+              />
+            </label>
+            <label className="text-xs font-medium">
+              Accent colour
+              <input
+                type="text"
+                aria-label="Accent colour"
+                className={`${FIELD} mt-1 font-mono`}
+                value={appearance.accentColor}
+                onChange={(e) => patchAppearance({ accentColor: e.target.value })}
+              />
+            </label>
+            <label className="text-xs font-medium">
+              Toggle style
+              <select
+                aria-label="Toggle style"
+                className={`${FIELD} mt-1`}
+                value={appearance.toggleStyle}
+                onChange={(e) => patchAppearance({ toggleStyle: e.target.value as ToggleStyle })}
+              >
+                <option value="pill">Pill</option>
+                <option value="square">Square</option>
+                <option value="compact">Compact</option>
+              </select>
+            </label>
+          </div>
+          <p
+            data-testid="appearance-contrast-status"
+            className={`mt-2 text-xs ${contrastCheck.ok ? 'text-success' : 'text-danger'}`}
+          >
+            {contrastCheck.message}
+          </p>
+        </Card>
+
         <Card>
           <CardTitle>Look and folders</CardTitle>
           <div className="mt-3 flex flex-wrap items-start gap-8">
@@ -482,6 +548,15 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.notifyWhenDone} onChange={(e) => patch({ backup: { ...draft.backup, notifyWhenDone: e.target.checked } })} />Notify when done</label>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" data-testid="settings-sound-when-done" checked={draft.backup.soundWhenDone} onChange={(e) => patch({ backup: { ...draft.backup, soundWhenDone: e.target.checked } })} />Play a sound when a build finishes</label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.backup.crashReports} onChange={(e) => patch({ backup: { ...draft.backup, crashReports: e.target.checked } })} />Keep opt-in local crash reports</label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                data-testid="settings-usage-telemetry"
+                checked={Boolean(draft.usageTelemetryOptIn)}
+                onChange={(e) => patch({ usageTelemetryOptIn: e.target.checked })}
+              />
+              Opt-in anonymous usage counters (builds started/finished &amp; failure categories only — never content)
+            </label>
           </div>
           <p className="mt-2 text-xs text-text-muted">Exports never include API keys.</p>
         </Card>
@@ -489,6 +564,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
         <ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} />
         <StoragePanel />
         <CostLedgerPanel />
+        <LegalPages />
         <LicensesPanel />
       </div>
     </div>

@@ -15,6 +15,9 @@ import { migration013 } from './013-model-queue';
 import { migration014 } from './014-build-history';
 import { migration015 } from './015-studio';
 import { migration016 } from './016-provider-models';
+import { migration017 } from './017-libraries';
+import { migration018 } from './018-screening';
+import { migration019 } from './019-eval';
 
 export const MIGRATIONS: readonly Migration[] = [
   migration001,
@@ -33,4 +36,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migration014,
   migration015,
   migration016,
+  migration017,
+  migration018,
+  migration019,
 ];

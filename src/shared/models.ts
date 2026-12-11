@@ -266,6 +266,10 @@ export interface ModelsApi {
   checkModels(): Promise<ModelCheckResult>;
   doctor(): Promise<ModelDoctorResult>;
   checkComfy(): Promise<{ ok: boolean; missing: string[]; hint?: string }>;
+  scanFolder(folder?: string): Promise<import('./model-scanner').FolderScanResult | null>;
+  chooseScanFolder(): Promise<{ canceled: boolean; path?: string; result?: import('./model-scanner').FolderScanResult | null }>;
+  confirmScannedModel(input: { entryId: string; confirmed: boolean }): Promise<import('./model-scanner').FolderScanResult | null>;
+  getScannedModels(): Promise<import('./model-scanner').FolderScanResult | null>;
   onProgress(listener: (progress: ModelProgress[]) => void): () => void;
   onCatalogChanged(listener: (snapshot: ModelsSnapshot) => void): () => void;
 }

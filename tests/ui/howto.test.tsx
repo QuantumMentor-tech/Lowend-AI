@@ -1,4 +1,4 @@
-﻿import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import App from '../../src/renderer/App';
 import { installBackend } from './mock-backend';
@@ -19,8 +19,9 @@ async function openGuide() {
 describe('How-to-use guide', () => {
   it('lists all required topics and the five-step quick start', async () => {
     await openGuide();
-    expect(GUIDE_TOPICS).toHaveLength(20);
+    expect(GUIDE_TOPICS).toHaveLength(24);
     expect(GUIDE_TOPICS.some((topic) => topic.id === 'build')).toBe(true);
+    expect(GUIDE_TOPICS.some((topic) => topic.id === 'studio-mode')).toBe(true);
     for (const topic of GUIDE_TOPICS) {
       expect(screen.getByTestId(`howto-topic-${topic.id}`)).toBeTruthy();
     }

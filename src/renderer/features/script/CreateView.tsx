@@ -18,6 +18,7 @@ import { Card } from '../../components/Page';
 import DoctorPanel from './DoctorPanel';
 import AiScriptWriter from '../ai/AiScriptWriter';
 import AiReview from '../ai/AiReview';
+import PromptTagLinter from '../../components/PromptTagLinter';
 import type { ScriptWorkspace } from './useScriptWorkspace';
 import LongFormPanel from './LongFormPanel';
 
@@ -156,6 +157,11 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
             value={form.script}
             placeholder={t('create.scriptPlaceholder')}
             onChange={(e) => patchForm({ script: e.target.value })}
+          />
+          <PromptTagLinter
+            prompt={form.script}
+            projectId={workspace.projectId}
+            onRewrite={(next) => patchForm({ script: next })}
           />
         </Field>
         <p className="mt-2 text-xs text-text-muted" data-testid="stats">

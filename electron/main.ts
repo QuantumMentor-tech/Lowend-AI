@@ -18,7 +18,7 @@ import {
 import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { existsSync, promises as fsp } from 'node:fs';
+import { existsSync, promises as fsp, watch, type FSWatcher } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { migrate } from '../src/core/db/migrate';
@@ -43,11 +43,82 @@ import { estimateBuild } from '../src/core/build/estimate';
 import { parseScript } from '../src/core/script';
 import { StudioService } from '../src/core/studio/service';
 import { StudioStore } from '../src/core/studio/store';
+import {
+  collectNoticeEntries,
+  exportAttributionFile,
+  formatThirdPartyNotices,
+  type AttributionItem,
+} from '../src/core/compliance';
+import {
+  loadCatalogWithRemoteUpdate,
+  markBootHealthy,
+  recordBootFailure,
+} from '../src/core/release';
+import {
+  formatBrokenLinkIssue,
+  formatCapabilityMismatchIssue,
+  PUBLIC_ROADMAP_URL,
+  RELEASE_NOTES,
+  UsageCounterStore,
+  writeFeedbackBundle,
+} from '../src/core/beta';
+import { buildQuickStartPdfBuffer } from '../src/core/onboarding/quickstart-pdf';
 import { isStudioStage } from '../src/core/studio/stages';
 import { detectProviderModels } from '../src/core/providers/models';
 import { ProviderModelStore } from '../src/core/providers/model-store';
 import { loadCapabilities, fetchCapabilities } from '../src/core/providers/capabilities';
 import { STUDIO_PROJECT_TYPES, type StudioProjectType, type StudioSnapshot } from '../src/shared/studio';
+import { ConsistencyStore, lintPromptTags, rewriteTagInPrompt } from '../src/core/consistency';
+import { CameraPresetStore, mapPresetToVideoModel, proposeCameraPreset } from '../src/core/camera';
+import { exportNovelChapter, NovelStore } from '../src/core/novels';
+import {
+  compileBreakdownPreflights,
+  submitCompiledVideoJob,
+} from '../src/core/compiler';
+import { exportScreeningEpisode, ScreeningStore } from '../src/core/screening';
+import { loadArchitectureAllowlist, scanModelFolder } from '../src/core/models/scanner';
+import { probeVulkanHardware, runEngineBenchmark } from '../src/core/system/vulkan-probe';
+import { routeExecutionTier } from '../src/core/providers/tier-router';
+import { EVAL_SCRIPTS, EvalStore } from '../src/core/eval';
+import type { FeasibilityInput, TierOverride, VulkanProbeInfo } from '../src/shared/tiers';
+import type { FolderScanResult } from '../src/shared/model-scanner';
+import { buildTimelineFromEpisode, exportTimelineJson, importTimelineJson } from '../src/core/editor/contract';
+import type { ScreeningEpisode, ScreeningExportFormat } from '../src/shared/screening';
+import {
+  approveAssetsAndSync,
+  approveCastAndWorld,
+  buildSceneBreakdown,
+  canStartPart7,
+  convertNovelToScreenplay,
+  generateCastAndWorld,
+  generateConsistencyAssets,
+  generateStoryBibleDraft,
+  noveliseEpisodeChunked,
+  proposeNovelEdit,
+  proposeScreenplayEdit,
+  recreateEpisodeFromPart3,
+  renderSceneKeyframes,
+  runChunkedTts,
+} from '../src/core/director';
+import type {
+  ChunkedTtsProgress,
+  GeneratedCastAndWorld,
+  NovelEditChatInput,
+  NoveliseEpisodeInput,
+  Part4AssetsState,
+  ProjectSetupInput,
+  SceneBreakdown,
+  StoryBibleDraft,
+} from '../src/shared/director';
+import type {
+  CameraPresetInput,
+  CameraStyle,
+  ConsistencyExportBundle,
+  ConsistencySaveInput,
+  ConsistencyScope,
+  NovelExportFormat,
+  NovelSaveInput,
+} from '../src/shared/libraries';
 import { probeFfmpeg } from './worker/ffmpeg-run';
 import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
 import { PROVIDERS } from '../src/core/settings/providers';
@@ -233,6 +304,15 @@ let characterService: CharacterService;
 let renderStore: RenderStore;
 let renderStats: RenderStatsStore;
 let studioService: StudioService;
+let consistencyStore: ConsistencyStore;
+let cameraStore: CameraPresetStore;
+let novelStore: NovelStore;
+let screeningStore: ScreeningStore;
+let evalStore: EvalStore;
+let externalScanFolder: string | null = null;
+let lastScanResult: FolderScanResult | null = null;
+const confirmedScanIds = new Set<string>();
+let scanWatcher: FSWatcher | null = null;
 let styleStore: MyStyleStore;
 let shotStore: SceneShotStore;
 let overrideStore: SceneOverrideStore;
@@ -1046,6 +1126,1017 @@ function registerIpc(): void {
   handleIpc(CH.studioContext, (_event, projectId: string, budget: number, query?: string) =>
     studioService.continuityContext(String(projectId), Number(budget), query ? String(query) : undefined),
   );
+
+  // 1) Consistency Library + Tag Linter
+  handleIpc(CH.consistencyList, (_event, filter?: unknown) =>
+    consistencyStore.list((filter ?? {}) as never),
+  );
+  handleIpc(CH.consistencyGet, (_event, id: string) => consistencyStore.get(String(id)));
+  handleIpc(CH.consistencySave, (_event, raw: unknown) => {
+    try {
+      const entity = consistencyStore.save(raw as ConsistencySaveInput);
+      return { ok: true, entity };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.consistencyDelete, (_event, id: string) => ({
+    ok: consistencyStore.delete(String(id)),
+  }));
+  handleIpc(CH.consistencyPromote, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { id: string; scope: ConsistencyScope; projectId?: string | null };
+      const entity = consistencyStore.copyToScope(input.id, input.scope, input.projectId);
+      return { ok: true, entity };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.consistencyVersions, (_event, entityId: string) =>
+    consistencyStore.versions(String(entityId)),
+  );
+  handleIpc(CH.consistencyRestore, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { entityId: string; version: number };
+      const entity = consistencyStore.restoreVersion(input.entityId, Number(input.version));
+      return { ok: true, entity };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.consistencyLint, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { prompt?: string; projectId?: string | null };
+    const entities = consistencyStore.list({ projectId: input.projectId ?? undefined });
+    return lintPromptTags(String(input.prompt ?? ''), entities, input.projectId);
+  });
+  handleIpc(CH.consistencyRewriteTag, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { prompt?: string; fromTag?: string; toTag?: string };
+    return rewriteTagInPrompt(
+      String(input.prompt ?? ''),
+      String(input.fromTag ?? ''),
+      String(input.toTag ?? ''),
+    );
+  });
+  handleIpc(CH.consistencyExport, (_event, filter?: unknown) =>
+    consistencyStore.exportBundle((filter ?? {}) as never),
+  );
+  handleIpc(CH.consistencyImport, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as {
+      bundle: ConsistencyExportBundle;
+      targetScope?: ConsistencyScope;
+      targetProjectId?: string | null;
+    };
+    return consistencyStore.importBundle(input.bundle, input.targetScope, input.targetProjectId);
+  });
+  handleIpc(CH.consistencyPickFile, async (_event, kind: 'image' | 'audio') => {
+    if (!mainWindow) return { ok: false, canceled: true };
+    const filters =
+      kind === 'image'
+        ? [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+        : [{ name: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'm4a'] }];
+    const picked = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'], filters });
+    if (picked.canceled || picked.filePaths.length === 0) return { ok: false, canceled: true };
+    const selected = picked.filePaths[0]!;
+    pathPolicy.addRoot(path.dirname(selected));
+    return { ok: true, path: selected };
+  });
+
+  // 2) Camera Angle Library
+  handleIpc(CH.cameraList, (_event, filter?: unknown) =>
+    cameraStore.list((filter ?? {}) as never),
+  );
+  handleIpc(CH.cameraSave, (_event, raw: unknown) => {
+    try {
+      const preset = cameraStore.save(raw as CameraPresetInput);
+      return { ok: true, preset };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.cameraDelete, (_event, id: string) => ({
+    ok: cameraStore.delete(String(id)),
+  }));
+  handleIpc(CH.cameraPropose, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { style?: CameraStyle; intent?: string };
+    const style = input.style ?? 'Cinematic';
+    const intent = String(input.intent ?? '');
+    const usable = ai.usableOfferings('llm');
+    const generate =
+      usable.length > 0
+        ? async (prompt: string) => {
+            const out = await ai.router.run({
+              kind: 'llm',
+              messages: [{ role: 'user', content: prompt }],
+              maxOutputTokens: 600,
+              temperature: 0.4,
+              json: true,
+            });
+            return {
+              text: out.asset.text ?? '',
+              provider: out.provider,
+              model: out.model,
+              costUsd: out.cost.actual ?? 0,
+            };
+          }
+        : undefined;
+    return proposeCameraPreset({ style, intent }, { generate });
+  });
+  handleIpc(CH.cameraMapModel, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as {
+      presetId: string;
+      modelId: string;
+      requestedDurationSec?: number;
+      requestedAspect?: string;
+    };
+    const preset = cameraStore.get(String(input.presetId));
+    if (!preset) return null;
+    const capPath = path.join(paths.appRoot, 'resources', 'video_model_capabilities.json');
+    const registry = loadCapabilities(capPath);
+    return mapPresetToVideoModel(preset, String(input.modelId), registry, {
+      requestedDurationSec: input.requestedDurationSec,
+      requestedAspect: input.requestedAspect,
+    });
+  });
+
+  // 3) Novel Library
+  handleIpc(CH.novelsList, (_event, filter?: unknown) =>
+    novelStore.list((filter ?? {}) as never),
+  );
+  handleIpc(CH.novelsGet, (_event, id: string) => novelStore.get(String(id)));
+  handleIpc(CH.novelsSave, (_event, raw: unknown) => {
+    try {
+      const chapter = novelStore.save(raw as NovelSaveInput);
+      return { ok: true, chapter };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.novelsDelete, (_event, id: string) => ({
+    ok: novelStore.delete(String(id)),
+  }));
+  handleIpc(CH.novelsVersions, (_event, chapterId: string) =>
+    novelStore.versions(String(chapterId)),
+  );
+  handleIpc(CH.novelsRestore, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { chapterId: string; version: number };
+      const chapter = novelStore.restoreVersion(input.chapterId, Number(input.version));
+      return { ok: true, chapter };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.novelsExport, async (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { chapterId: string; format: NovelExportFormat };
+      const chapter = novelStore.get(String(input.chapterId));
+      if (!chapter) return { ok: false, error: 'Chapter not found.' };
+      const outDir = path.join(paths.projectsDir, 'novels-exports');
+      const result = await exportNovelChapter(chapter, input.format, outDir);
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+
+  handleIpc(CH.novelsNarrate, async (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { chapterId: string; voice?: string };
+      const chapter = novelStore.get(String(input.chapterId));
+      if (!chapter) return { ok: false, error: 'Chapter not found.' };
+      const outDir = path.join(paths.projectsDir, 'novels-audio');
+      await fsp.mkdir(outDir, { recursive: true });
+      const voice = input.voice || settings.get().narration.storyteller.voice || 'en-US-AriaNeural';
+      const provider = settings.get().narration.storyteller.provider || 'edge';
+      const synth = await ai.audition({
+        provider,
+        voice,
+        speed: 1,
+        text: chapter.text.slice(0, 6000) || chapter.title,
+      });
+      if (!synth.ok || !synth.dataBase64) {
+        return { ok: false, error: synth.error ?? 'Narration failed.' };
+      }
+      const ext = synth.mime.includes('mpeg') || synth.mime.includes('mp3') ? 'mp3' : 'wav';
+      const outPath = path.join(outDir, `${chapter.id}-v${chapter.version + 1}.${ext}`);
+      await fsp.writeFile(outPath, Buffer.from(synth.dataBase64, 'base64'));
+      const updated = novelStore.save({
+        id: chapter.id,
+        projectId: chapter.projectId,
+        projectTitle: chapter.projectTitle,
+        seasonNumber: chapter.seasonNumber,
+        chapterNumber: chapter.chapterNumber,
+        title: chapter.title,
+        text: chapter.text,
+        audioPath: outPath,
+        audioVoice: voice,
+        audioDurationSec: synth.durationSec,
+        note: `Narrated (${voice})`,
+        regenerate: true,
+      });
+      return { ok: true, chapter: updated };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Director Studio (Part 1, Part 2, Part 3)
+  const directorLlmFor = (preferProvider?: string, preferModel?: string) => {
+    const usable = ai.usableOfferings('llm');
+    if (usable.length === 0) return undefined;
+    return async (prompt: string) => {
+      const out = await ai.router.run(
+        {
+          kind: 'llm',
+          messages: [{ role: 'user', content: prompt }],
+          maxOutputTokens: 2048,
+          temperature: 0.4,
+          json: true,
+        },
+        {
+          ...(preferProvider ? { preferProvider } : {}),
+          ...(preferModel ? { preferModel } : {}),
+        },
+      );
+      return {
+        text: out.asset.text ?? '',
+        provider: out.provider,
+        model: out.model,
+      };
+    };
+  };
+
+  handleIpc(CH.directorGenerateBible, async (_event, raw: unknown) => {
+    try {
+      const setup = raw as ProjectSetupInput;
+      const bible = await generateStoryBibleDraft(setup, {
+        runLlm: directorLlmFor(setup.directorProvider, setup.directorModel),
+      });
+      const created = studioService.create({
+        title: bible.title,
+        type: setup.type,
+        format: {
+          seasons: setup.seasons,
+          episodesPerSeason: setup.episodesPerSeason,
+          parts: setup.parts,
+        } as never,
+      });
+      studioService.continuitySaveBible(created.projectId, bible.rawText);
+      return { ok: true, projectId: created.projectId, bible };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorGenerateEntities, async (_event, raw: unknown) => {
+    try {
+      const input = raw as { projectId: string; setup: ProjectSetupInput; bible: StoryBibleDraft };
+      const generated = await generateCastAndWorld(
+        { setup: input.setup, bible: input.bible },
+        { runLlm: directorLlmFor(input.setup.directorProvider, input.setup.directorModel) },
+      );
+      return { ok: true, generated };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorApproveEntities, async (_event, raw: unknown) => {
+    try {
+      const input = raw as { projectId: string; generated: GeneratedCastAndWorld };
+      const result = await approveCastAndWorld(input.projectId, input.generated, {
+        studioService,
+        consistencyStore,
+      });
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+
+
+  handleIpc(CH.directorNovelise, async (_event, raw: unknown) => {
+    try {
+      const input = raw as NoveliseEpisodeInput;
+      const res = await noveliseEpisodeChunked(input, {
+        studioService,
+        novelStore,
+        runLlm: directorLlmFor(input.directorProvider, input.directorModel),
+      });
+      return { ok: true, ...res };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorTtsChunked, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        chapterId: string;
+        voice?: string;
+        resumeFrom?: ChunkedTtsProgress | null;
+      };
+      const voice = input.voice || settings.get().narration.storyteller.voice || 'en-US-AriaNeural';
+      const provider = settings.get().narration.storyteller.provider || 'edge';
+      const progress = await runChunkedTts(
+        { chapterId: input.chapterId, voice, resumeFrom: input.resumeFrom },
+        {
+          novelStore,
+          studioService,
+          synthesizeChunk: async (text, v) => {
+            const synth = await ai.audition({ provider, voice: v, speed: 1, text });
+            if (!synth.ok || !synth.dataBase64) {
+              throw new Error(synth.error ?? 'TTS chunk failed');
+            }
+            return { bytes: Buffer.from(synth.dataBase64, 'base64') };
+          },
+        },
+      );
+      return { ok: true, progress };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorChatEdit, async (_event, raw: unknown) => {
+    try {
+      const input = raw as NovelEditChatInput;
+      const result = await proposeNovelEdit(input, {
+        runLlm: directorLlmFor(input.directorProvider, input.directorModel),
+      });
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+
+
+  // Part 4: Asset-First Rule (Consistency Sheets + Voices/ + Sync)
+  handleIpc(CH.directorGenerateAssets, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        imageModel?: string;
+        ttsProvider?: string;
+        ttsVoice?: string;
+      };
+      const imageReady = ai.usableOfferings('image').length > 0;
+      const ttsProvider = input.ttsProvider || settings.get().narration.storyteller.provider || 'edge';
+      const ttsVoice = input.ttsVoice || settings.get().narration.storyteller.voice || 'en-US-AriaNeural';
+
+      const state = await generateConsistencyAssets(
+        { ...input, ttsProvider, ttsVoice },
+        {
+        studioService,
+        consistencyStore,
+        generateImage: imageReady
+          ? async (prompt) => {
+              const out = await ai.router.run(
+                { kind: 'image', prompt, count: 1, aspect: '1:1' },
+                input.imageModel ? { preferModel: input.imageModel } : {},
+              );
+              const bytes = out.binary?.bytes ?? new Uint8Array();
+              const mime = out.binary?.mime ?? 'image/png';
+              return { bytes, mime };
+            }
+          : undefined,
+        synthesizeVoice: async (text, voice) => {
+          const synth = await ai.audition({ provider: ttsProvider, voice, speed: 1, text });
+          if (!synth.ok || !synth.dataBase64) throw new Error(synth.error ?? 'Voice sample failed');
+          return { bytes: Buffer.from(synth.dataBase64, 'base64'), mime: synth.mime };
+        },
+      });
+      return { ok: true, state };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorApproveAssets, (_event, raw: unknown) => {
+    try {
+      const input = raw as { projectId: string; state: Part4AssetsState };
+      const res = approveAssetsAndSync(input.projectId, input.state, { consistencyStore });
+      return { ok: true, ...res };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Part 5: Novel -> Screenplay + Chat Edits + Recreate Episode (loops to Part 3)
+  handleIpc(CH.directorConvertScreenplay, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        chapterId: string;
+        directorProvider?: string;
+        directorModel?: string;
+      };
+      const screenplay = await convertNovelToScreenplay(input, {
+        novelStore,
+        studioService,
+        runLlm: directorLlmFor(input.directorProvider, input.directorModel),
+      });
+      return { ok: true, screenplay };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorChatEditScreenplay, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        instruction: string;
+        currentText: string;
+        directorProvider?: string;
+        directorModel?: string;
+      };
+      const result = await proposeScreenplayEdit(input, {
+        runLlm: directorLlmFor(input.directorProvider, input.directorModel),
+      });
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+
+
+  handleIpc(CH.directorRecreateEpisode, async (_event, raw: unknown) => {
+    try {
+      const input = raw as NoveliseEpisodeInput;
+      const res = await recreateEpisodeFromPart3(input, {
+        studioService,
+        novelStore,
+        runLlm: directorLlmFor(input.directorProvider, input.directorModel),
+      });
+      return { ok: true, ...res };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Part 6: Strict Schema-Backed Scene Breakdown + Keyframes + Approval Gate
+  handleIpc(CH.directorBreakdownScenes, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        screenplayText: string;
+        sceneFrameMode: 2 | 3;
+        directorProvider?: string;
+        directorModel?: string;
+      };
+      const breakdown = await buildSceneBreakdown(input, {
+        cameraStore,
+        consistencyStore,
+        runLlm: directorLlmFor(input.directorProvider, input.directorModel),
+      });
+      return { ok: true, breakdown };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorRenderKeyframes, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        breakdown: SceneBreakdown;
+        part4Approved: boolean;
+        imageModel?: string;
+      };
+      const imageReady = ai.usableOfferings('image').length > 0;
+      const res = await renderSceneKeyframes(input, {
+        studioService,
+        consistencyStore,
+        generateImage: imageReady
+          ? async (prompt, references) => {
+              const out = await ai.router.run(
+                { kind: 'image', prompt, count: 1, aspect: '16:9', references },
+                input.imageModel ? { preferModel: input.imageModel } : {},
+              );
+              return { bytes: out.binary?.bytes ?? new Uint8Array() };
+            }
+          : undefined,
+      });
+      return { ok: true, ...res };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.directorApproveBreakdown, (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        breakdown: SceneBreakdown;
+        part4Approved?: boolean;
+      };
+      const approvedBreakdown: SceneBreakdown = { ...input.breakdown, approved: true };
+      return {
+        ok: true,
+        breakdown: approvedBreakdown,
+        canStartPart7: canStartPart7(input.part4Approved ?? true, true),
+      };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Prompt Compiler & Model Capability Adapter (Preflight + Submit)
+  handleIpc(CH.compilerPreflight, (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        breakdown: SceneBreakdown;
+        modelId: string;
+        requestedDurationSec?: number;
+        requestedResolution?: string;
+        requestedAspect?: string;
+        preferTwoPassOnConflict?: boolean;
+      };
+      const capPath = path.join(paths.appRoot, 'resources', 'video_model_capabilities.json');
+      const registry = loadCapabilities(capPath);
+      const entities = consistencyStore.list({ projectId: input.projectId });
+      const preflights = compileBreakdownPreflights({
+        projectId: input.projectId,
+        breakdown: input.breakdown,
+        entities,
+        registry,
+        modelId: input.modelId,
+        requestedDurationSec: input.requestedDurationSec,
+        requestedResolution: input.requestedResolution,
+        requestedAspect: input.requestedAspect,
+        preferTwoPassOnConflict: input.preferTwoPassOnConflict,
+      });
+      return { ok: true, preflights };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  handleIpc(CH.compilerSubmit, async (_event, raw: unknown) => {
+    try {
+      const input = raw as {
+        projectId: string;
+        breakdown: SceneBreakdown;
+        modelId: string;
+        failoverModels?: string[];
+        requestedDurationSec?: number;
+        requestedResolution?: string;
+        requestedAspect?: string;
+        preferTwoPassOnConflict?: boolean;
+      };
+      const capPath = path.join(paths.appRoot, 'resources', 'video_model_capabilities.json');
+      const registry = loadCapabilities(capPath);
+      const entities = consistencyStore.list({ projectId: input.projectId });
+      const state = studioService.state(input.projectId);
+      const outDir = state?.folder
+        ? path.join(state.folder.folderPath, 'Video')
+        : path.join(paths.projectsDir, 'compiled-video', input.projectId);
+
+      const result = await submitCompiledVideoJob(input, {
+        entities,
+        registry,
+        outDir,
+        executeClip: async (req) => {
+          const out = await ai.router.run(
+            {
+              kind: 'video',
+              prompt: req.prompt,
+              seconds: req.durationSec,
+              aspect: req.aspect,
+            },
+            { preferProvider: req.provider, preferModel: req.modelId },
+          );
+          return {
+            clipBytes: out.binary?.bytes ?? new Uint8Array(),
+          };
+        },
+      });
+      // Save compiled episode into Screening Room
+      screeningStore.save({
+        projectId: input.projectId,
+        title: state?.title || `Episode (${input.modelId})`,
+        modelId: input.modelId,
+        stitchedVideoPath: result.finalStitchedPath,
+        scenes: result.sceneResults.map((sr, i) => {
+          const bdScene = input.breakdown.scenes[i];
+          const takeId = `take-${result.jobId}-s${sr.sceneIndex}`;
+          return {
+            sceneIndex: sr.sceneIndex,
+            title: bdScene?.title || `Scene ${sr.sceneIndex}`,
+            prompt: String(sr.compiledRequest.prompt ?? ''),
+            approved: false,
+            activeTakeId: takeId,
+            breakdownItem: bdScene,
+            takes: [
+              {
+                takeId,
+                takeNumber: 1,
+                clipPath: sr.stitchedPath,
+                lastFramePath: sr.lastFramePath,
+                provider: sr.providerUsed,
+                modelId: input.modelId,
+                durationSec: Number(sr.compiledRequest.durationSec ?? 5),
+                compiledRequest: sr.compiledRequest,
+                createdAt: result.createdAt,
+              },
+            ],
+          };
+        }),
+      });
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Screening Room & Reserved Editor Timeline JSON Contract
+  handleIpc(CH.screeningList, (_event, projectId?: string) =>
+    screeningStore.list(projectId ? String(projectId) : undefined),
+  );
+  handleIpc(CH.screeningGet, (_event, id: string) => screeningStore.get(String(id)));
+  handleIpc(CH.screeningSave, (_event, raw: unknown) => {
+    try {
+      const episode = screeningStore.save(raw as Partial<ScreeningEpisode> & { projectId: string; title: string });
+      return { ok: true, episode };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningApproveScene, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { episodeId: string; sceneIndex: number };
+      const episode = screeningStore.approveScene(input.episodeId, Number(input.sceneIndex));
+      return { ok: true, episode };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningRegenerateScene, async (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { episodeId: string; sceneIndex: number; modelId?: string };
+      const ep = screeningStore.get(input.episodeId);
+      if (!ep) return { ok: false, error: 'Episode not found.' };
+      const targetScene = ep.scenes.find((s) => s.sceneIndex === Number(input.sceneIndex));
+      if (!targetScene) return { ok: false, error: 'Scene not found.' };
+
+      const capPath = path.join(paths.appRoot, 'resources', 'video_model_capabilities.json');
+      const registry = loadCapabilities(capPath);
+      const entities = consistencyStore.list({ projectId: ep.projectId });
+      const state = studioService.state(ep.projectId);
+      const outDir = state?.folder
+        ? path.join(state.folder.folderPath, 'Video', `regen_s${targetScene.sceneIndex}_${Date.now()}`)
+        : path.join(paths.projectsDir, 'compiled-video', ep.projectId, `regen_${Date.now()}`);
+
+      const modelId = input.modelId || ep.modelId || 'gemini-omni-1.2-flash';
+      const singleSceneBreakdown = {
+        projectId: ep.projectId,
+        sceneFrameMode: (targetScene.breakdownItem?.keyframePrompts.length === 3 ? 3 : 2) as 2 | 3,
+        scenes: [
+          targetScene.breakdownItem ?? {
+            sceneIndex: targetScene.sceneIndex,
+            title: targetScene.title,
+            dialogue: [],
+            cameraPresetId: 'cam-1',
+            cameraAngle: 'Medium',
+            cameraMovement: 'push-in',
+            characterBehavior: targetScene.prompt,
+            place: 'Scene location',
+            lightingAndShadows: 'Natural',
+            weather: 'Clear',
+            backgroundActivity: 'Subtle motion',
+            keyframePrompts: [
+              { slot: 'start' as const, prompt: targetScene.prompt, imagePath: null },
+              { slot: 'end' as const, prompt: targetScene.prompt, imagePath: null },
+            ],
+          },
+        ],
+        approved: true,
+        provider: 'compiler',
+        model: modelId,
+      };
+
+      const res = await submitCompiledVideoJob(
+        { projectId: ep.projectId, breakdown: singleSceneBreakdown, modelId },
+        {
+          entities,
+          registry,
+          outDir,
+          executeClip: async (req) => {
+            const out = await ai.router.run(
+              { kind: 'video', prompt: req.prompt, seconds: req.durationSec, aspect: req.aspect },
+              { preferProvider: req.provider, preferModel: req.modelId },
+            );
+            return { clipBytes: out.binary?.bytes ?? new Uint8Array() };
+          },
+        },
+      );
+
+      const sr = res.sceneResults[0]!;
+      const updated = screeningStore.addTakeAndActivate(ep.id, targetScene.sceneIndex, {
+        takeId: `take-${res.jobId}`,
+        clipPath: sr.stitchedPath,
+        lastFramePath: sr.lastFramePath,
+        provider: sr.providerUsed,
+        modelId,
+        durationSec: Number(sr.compiledRequest.durationSec ?? 5),
+        compiledRequest: sr.compiledRequest,
+        createdAt: res.createdAt,
+      });
+      return { ok: true, ...updated };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningSelectTake, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { episodeId: string; sceneIndex: number; takeId: string };
+      const episode = screeningStore.selectTake(input.episodeId, Number(input.sceneIndex), input.takeId);
+      return { ok: true, episode };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningApproveEpisode, (_event, episodeId: string) => {
+    try {
+      const episode = screeningStore.approveEpisode(String(episodeId));
+      return { ok: true, episode };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningExport, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { episodeId: string; format: ScreeningExportFormat };
+      const ep = screeningStore.get(input.episodeId);
+      if (!ep) return { ok: false, error: 'Episode not found.' };
+      const outDir = path.join(paths.projectsDir, 'screening-exports');
+      const result = exportScreeningEpisode(ep, input.format, outDir);
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningExportTimeline, (_event, episodeId: string) => {
+    try {
+      const ep = screeningStore.get(String(episodeId));
+      if (!ep) return { ok: false, error: 'Episode not found.' };
+      const timeline = buildTimelineFromEpisode(ep);
+      return { ok: true, json: exportTimelineJson(timeline, ep.id) };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  handleIpc(CH.screeningImportTimeline, (_event, raw: unknown) => {
+    try {
+      const input = (raw ?? {}) as { episodeId: string; json: string };
+      const ep = screeningStore.get(input.episodeId);
+      if (!ep) return { ok: false, error: 'Episode not found.' };
+      const timeline = importTimelineJson(input.json);
+      const episode = screeningStore.save({ ...ep, timeline });
+      return { ok: true, episode };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
+
+  // Local Model Folder Scanner & Header-Based Classifier
+  const runExternalFolderScan = async (folder?: string | null): Promise<FolderScanResult | null> => {
+    const target = folder || externalScanFolder || paths.modelsDir;
+    if (!target) return null;
+    externalScanFolder = target;
+    const allowlistPath = path.join(paths.appRoot, 'resources', 'model_architecture_allowlist.json');
+    const allowlist = loadArchitectureAllowlist(allowlistPath);
+    const snap = modelManager.snapshot();
+    const res = await scanModelFolder(target, {
+      allowlist,
+      catalogItems: snap.catalog.items,
+      confirmedIds: confirmedScanIds,
+    });
+    lastScanResult = res;
+    if (scanWatcher) {
+      try {
+        scanWatcher.close();
+      } catch {
+        /* ignore */
+      }
+      scanWatcher = null;
+    }
+    try {
+      scanWatcher = watch(target, { recursive: false }, () => {
+        void runExternalFolderScan(target);
+      });
+    } catch {
+      /* watch optional */
+    }
+    return res;
+  };
+
+  handleIpc(CH.modelsScanFolder, async (_event, folder?: string) => runExternalFolderScan(folder));
+  handleIpc(CH.modelsChooseScanFolder, async () => {
+    if (!mainWindow) return { canceled: true };
+    const picked = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
+    if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
+    const selected = picked.filePaths[0]!;
+    pathPolicy.addRoot(selected);
+    const result = await runExternalFolderScan(selected);
+    return { canceled: false, path: selected, result };
+  });
+  handleIpc(CH.modelsConfirmScanned, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { entryId: string; confirmed: boolean };
+    if (input.confirmed) confirmedScanIds.add(input.entryId);
+    else confirmedScanIds.delete(input.entryId);
+    return runExternalFolderScan(externalScanFolder);
+  });
+  handleIpc(CH.modelsGetScanned, () => lastScanResult);
+
+  // Execution Tiers (Tier 1 Vulkan -> Tier 2 CPU -> Tier 3 Cloud) & Hardware Probe
+  let cachedVulkanProbe: VulkanProbeInfo | null = null;
+  const getVulkanProbe = async (): Promise<VulkanProbeInfo> => {
+    if (cachedVulkanProbe) return cachedVulkanProbe;
+    cachedVulkanProbe = await probeVulkanHardware({
+      exec: (cmd, args) =>
+        new Promise((resolve) => {
+          const child = spawn(cmd, args, { windowsHide: true });
+          let stdout = '';
+          child.stdout?.on('data', (chunk: Buffer) => {
+            stdout += chunk.toString('utf8');
+          });
+          child.on('error', () => resolve({ ok: false, stdout: '' }));
+          child.on('close', (code) => resolve({ ok: code === 0, stdout }));
+        }),
+    });
+    return cachedVulkanProbe;
+  };
+
+  handleIpc(CH.tiersProbe, async () => getVulkanProbe());
+  handleIpc(CH.tiersBenchmark, async (_event, engine: 'llama.cpp' | 'stable-diffusion.cpp') => {
+    const probe = await getVulkanProbe();
+    return runEngineBenchmark(engine, probe);
+  });
+  handleIpc(CH.tiersRoute, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as FeasibilityInput & { override?: TierOverride };
+    const probe = await getVulkanProbe();
+    return routeExecutionTier(input, probe, {
+      override: input.override ?? 'auto',
+      cloudAvailable: ai.usableOfferings(input.kind).length > 0,
+      quantization: input.quantization,
+    });
+  });
+
+  // Internal Evaluation Page (10 scripts, auto checks, manual review, version regressions)
+  handleIpc(CH.evalScripts, () => [...EVAL_SCRIPTS]);
+  handleIpc(CH.evalListRuns, () => evalStore.listRuns());
+  handleIpc(CH.evalRunSuite, (_event, raw?: unknown) => {
+    const input = (raw ?? {}) as { appVersion?: string };
+    return evalStore.runDefaultSuite(input.appVersion || app.getVersion());
+  });
+  handleIpc(CH.evalUpdateReview, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as {
+      runId: string;
+      entryId: string;
+      status: 'pending' | 'pass' | 'fail';
+      notes: string;
+    };
+    return evalStore.updateReview(input.runId, input.entryId, input.status, input.notes);
+  });
+
+  handleIpc(CH.complianceNotices, () => {
+    const entries = collectNoticeEntries(paths.appRoot);
+    return { entries, text: formatThirdPartyNotices(entries) };
+  });
+
+  handleIpc(CH.complianceExportAttribution, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { items?: AttributionItem[]; outPath?: string };
+    const items = Array.isArray(input.items) ? input.items : [];
+    let outPath = typeof input.outPath === 'string' && input.outPath.trim() ? input.outPath.trim() : '';
+    if (!outPath) {
+      if (mainWindow) {
+        const res = await dialog.showSaveDialog(mainWindow, {
+          title: 'Export Attribution & Credits',
+          defaultPath: path.join(paths.dataRoot, 'ATTRIBUTION.txt'),
+          filters: [{ name: 'Text files', extensions: ['txt'] }],
+        });
+        if (!res.canceled && res.filePath) outPath = res.filePath;
+      }
+      if (!outPath) {
+        outPath = path.join(paths.dataRoot, `ATTRIBUTION-${Date.now()}.txt`);
+      }
+    }
+    return exportAttributionFile(items, outPath);
+  });
+
+  const usageCounters = new UsageCounterStore(
+    path.join(paths.dataRoot, 'usage-counters.json'),
+    () => Boolean(settings.get().usageTelemetryOptIn),
+  );
+
+  handleIpc(CH.betaCaptureScreenshot, async () => {
+    if (!mainWindow) return { ok: false, error: 'Window not available.' };
+    try {
+      const image = await mainWindow.webContents.capturePage();
+      return { ok: true, dataUrl: image.toDataURL() };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  handleIpc(CH.betaSubmitFeedback, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as {
+      message?: string;
+      includeDiagnostics?: boolean;
+      screenshotDataUrl?: string | null;
+    };
+    const message = String(input.message ?? '').trim();
+    if (!message) return { ok: false, error: 'Feedback message cannot be empty.' };
+    let diagnosticsZipPath: string | null = null;
+    if (input.includeDiagnostics !== false) {
+      const diag = await createErrorReport();
+      if (diag.ok && diag.path) diagnosticsZipPath = diag.path;
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const feedbackDir = path.join(paths.cacheDir, 'feedback', stamp);
+    const saved = writeFeedbackBundle({
+      feedbackDir,
+      message,
+      appVersion: app.getVersion(),
+      screenshotDataUrl: input.screenshotDataUrl ?? null,
+      diagnosticsZipPath,
+    });
+    return { ok: true, ...saved };
+  });
+
+  handleIpc(CH.betaUsageSnapshot, () => usageCounters.snapshot());
+  handleIpc(CH.betaRecordUsage, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { event?: 'build_started' | 'build_finished' | 'build_failed'; category?: string };
+    if (!input.event) return usageCounters.snapshot();
+    return usageCounters.record({ event: input.event, category: input.category });
+  });
+  handleIpc(CH.betaResetUsage, () => usageCounters.reset());
+
+  handleIpc(CH.betaReleaseNotes, () => ({
+    currentVersion: app.getVersion(),
+    notes: RELEASE_NOTES,
+    roadmapUrl: PUBLIC_ROADMAP_URL,
+  }));
+
+  handleIpc(CH.betaReportCapabilityMismatch, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as {
+      modelId?: string;
+      expectedCapability?: string;
+      observedBehavior?: string;
+      hardwareSummary?: string;
+    };
+    const issueText = formatCapabilityMismatchIssue({
+      modelId: String(input.modelId ?? ''),
+      expectedCapability: String(input.expectedCapability ?? ''),
+      observedBehavior: String(input.observedBehavior ?? ''),
+      hardwareSummary: input.hardwareSummary ?? `${hardwareReport.tier} / ${hardwareReport.ramGb}GB RAM`,
+      appVersion: app.getVersion(),
+    });
+    clipboard.writeText(issueText);
+    return { ok: true, issueText };
+  });
+
+  handleIpc(CH.betaReportBrokenLink, async (_event, raw: unknown) => {
+    const input = (raw ?? {}) as { modelId?: string; url?: string; statusCode?: number; error?: string };
+    const modelId = String(input.modelId ?? '');
+    const url = String(input.url ?? '');
+    if (modelId && url) {
+      await modelManager.reportBrokenLink(modelId, url).catch(() => undefined);
+    }
+    const issueText = formatBrokenLinkIssue({
+      modelId,
+      url,
+      statusCode: input.statusCode,
+      error: input.error,
+      appVersion: app.getVersion(),
+    });
+    clipboard.writeText(issueText);
+    return { ok: true, issueText };
+  });
+
+  handleIpc(CH.betaExportQuickStartPdf, async () => {
+    const buf = buildQuickStartPdfBuffer(app.getVersion());
+    let outPath = path.join(paths.dataRoot, 'Lowend-AI-Quick-Start.pdf');
+    if (mainWindow) {
+      const res = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save Quick-Start Guide (PDF)',
+        defaultPath: outPath,
+        filters: [{ name: 'PDF files', extensions: ['pdf'] }],
+      });
+      if (res.canceled) return { ok: false, error: 'Canceled.' };
+      if (res.filePath) outPath = res.filePath;
+    }
+    await fsp.mkdir(path.dirname(outPath), { recursive: true });
+    await fsp.writeFile(outPath, buf);
+    return { ok: true, path: outPath, bytes: buf.byteLength };
+  });
 
   handleIpc(CH.licenseStatus, () => licenseService.status());
   handleIpc(CH.licenseActivate, (_event, key: string) => licenseService.activate(String(key)));
@@ -2756,6 +3847,11 @@ async function bootstrap(): Promise<void> {
     user: os.userInfo().username || 'this-user',
     log: (message) => logger.info(message),
   });
+  consistencyStore = new ConsistencyStore(readDb);
+  cameraStore = new CameraPresetStore(readDb);
+  novelStore = new NovelStore(readDb);
+  screeningStore = new ScreeningStore(readDb);
+  evalStore = new EvalStore(readDb);
   styleStore = new MyStyleStore(readDb);
   shotStore = new SceneShotStore(readDb);
   overrideStore = new SceneOverrideStore(readDb);
@@ -3012,8 +4108,24 @@ app.on('activate', () => {
 
 app
   .whenReady()
-  .then(bootstrap)
+  .then(async () => {
+    await bootstrap();
+    const rollbackFile = path.join(app.getPath('userData'), 'release-rollback.json');
+    markBootHealthy(rollbackFile, app.getVersion());
+    void loadCatalogWithRemoteUpdate({
+      bundledModelsPath: path.join(app.getAppPath(), 'resources', 'model_catalog_v2.json'),
+      cachePath: path.join(app.getPath('userData'), 'remote-catalog-cache.json'),
+      remoteUrl: process.env.LOWEND_REMOTE_CATALOG_URL,
+      publicKeyPem: process.env.LOWEND_RELEASE_PUBLIC_KEY ?? '',
+      currentAppVersion: app.getVersion(),
+    }).catch(() => undefined);
+  })
   .catch((err: unknown) => {
+    try {
+      recordBootFailure(path.join(app.getPath('userData'), 'release-rollback.json'), app.getVersion());
+    } catch {
+      /* best effort */
+    }
     const message = redactSecrets(err instanceof Error ? (err.stack ?? err.message) : String(err));
     console.error(message);
     dialog.showErrorBox('Lowend AI Video could not start', message);

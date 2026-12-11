@@ -1,3 +1,5 @@
+import { translateProviderPolicyError } from '../compliance/content-guard';
+
 // Normalised provider failures. Every adapter maps its own transport/HTTP errors
 // into one of these codes, so retry and failover logic never depends on a vendor.
 export type ProviderErrorCode =
@@ -81,12 +83,18 @@ export function messageFromBody(body: string): string {
 }
 
 export function httpError(provider: string, status: number, body: string): ProviderError {
-  const code = codeForStatus(status);
+  const rawMessage = messageFromBody(body);
+  const policySignal = /safety|policy|moderation|prohibited|violat|blocked|nsfw|copyright|celebrity|real person/i.test(
+    rawMessage,
+  );
+  const code: ProviderErrorCode = policySignal ? 'content_policy' : codeForStatus(status);
+  const friendly = code === 'content_policy' ? translateProviderPolicyError(rawMessage, provider) : rawMessage;
   return new ProviderError({
     code,
     provider,
     status,
-    message: `${provider} HTTP ${status}: ${messageFromBody(body)}`,
+    message: code === 'content_policy' ? friendly : `${provider} HTTP ${status}: ${rawMessage}`,
+    detail: rawMessage,
   });
 }
 

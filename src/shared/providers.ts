@@ -115,8 +115,17 @@ export interface VideoModelLimits {
   minSeconds?: number;
   aspects?: string[];
   maxResolution?: string;
+  resolutions?: string[];
   audio?: boolean;
   imageToVideo?: boolean;
+  maxTotalRefs?: number;
+  maxRefsByType?: Partial<Record<'character' | 'place' | 'building' | 'object' | 'tool' | 'style', number>>;
+  supportedFrameModes?: (2 | 3)[];
+  supportsMultiKeyframe?: boolean;
+  supportsReferenceWithStartEndFrame?: boolean;
+  supportsVoiceRef?: boolean;
+  supportsLastFrameChaining?: boolean;
+  tagSyntax?: 'bracket_image' | 'at_image' | 'at_element' | 'inline_name';
 }
 
 export interface VideoModelCapability {

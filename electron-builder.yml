@@ -6,6 +6,9 @@ asarUnpack:
   - resources/tools/7zip/**
 directories:
   output: release
+extraResources:
+  - from: resources/THIRD_PARTY_NOTICES.txt
+    to: THIRD_PARTY_NOTICES.txt
 files:
   - dist/**/*
   - dist-electron/**/*
@@ -30,6 +33,7 @@ nsis:
   perMachine: false
   allowElevation: false
   allowToChangeInstallationDirectory: true
+  include: build/installer.nsh
   artifactName: ${productName}-${version}-setup.${ext}
 publish: null
 electronFuses:

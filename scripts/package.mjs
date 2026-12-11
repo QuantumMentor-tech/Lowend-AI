@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,5 +70,19 @@ if (!allowUnsigned) {
       process.exit(verify.status ?? 1);
     }
   }
+}
+
+// Write deterministic SHA256SUMS.txt for all release artifacts.
+const releaseFiles = fs
+  .readdirSync('release')
+  .filter((name) => /\.(exe|blockmap|yml|json)$/i.test(name))
+  .sort();
+const checksumLines = releaseFiles.map((name) => {
+  const full = path.join('release', name);
+  const hash = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+  return `${hash}  ${name}`;
+});
+if (checksumLines.length > 0) {
+  fs.writeFileSync(path.join('release', 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`, 'utf8');
 }
 process.exit(0);
