@@ -101,7 +101,7 @@ export default function App() {
       case 'new-video':
         return <NewVideoPage workspace={workspace} controller={controller} onNavigate={navigate} />;
       case 'projects':
-        return <ProjectsPage />;
+        return <ProjectsPage workspace={workspace} onOpen={() => navigate('new-video')} />;
       case 'seasons':
         return <SeasonsPage workspace={workspace} />;
       case 'cast':

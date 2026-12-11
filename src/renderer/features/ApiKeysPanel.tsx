@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { KeyTestResult, ProviderInfo, SecretMeta } from '../../shared/types';
+import type { ModelDetection, VideoCapabilityRegistry } from '../../shared/providers';
 import { getApi } from '../lib/bridge';
 import { t } from '../i18n';
 import { Card, CardTitle } from '../components/Page';
@@ -13,11 +14,21 @@ interface Draft {
 
 const EMPTY_DRAFT: Draft = { value: '', busy: false, message: null };
 
+const GROUPS = [
+  { id: 'llm', label: 'LLM' },
+  { id: 'image', label: 'Image' },
+  { id: 'video', label: 'Video' },
+  { id: 'audio', label: 'Audio' },
+  { id: 'stock', label: 'Stock' },
+] as const;
+
 export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) {
   const api = getApi();
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [metas, setMetas] = useState<Record<string, SecretMeta>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [detections, setDetections] = useState<Record<string, ModelDetection>>({});
+  const [capabilities, setCapabilities] = useState<VideoCapabilityRegistry | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -33,6 +44,13 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
     void load();
   }, [load]);
 
+  useEffect(() => {
+    void api.keys
+      .capabilities()
+      .then(setCapabilities)
+      .catch(() => setCapabilities(null));
+  }, [api]);
+
   const patchDraft = (provider: string, patch: Partial<Draft>) =>
     setDrafts((prev) => ({ ...prev, [provider]: { ...(prev[provider] ?? EMPTY_DRAFT), ...patch } }));
 
@@ -42,7 +60,18 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
     try {
       const result = await api.keys.set(provider, draft.value);
       if (result.ok) {
-        patchDraft(provider, { value: '', busy: false, message: { tone: 'ok', text: t('keys.saved') } });
+        let detection: ModelDetection | null = null;
+        try {
+          detection = await api.keys.detect(provider);
+          if (detection) setDetections((prev) => ({ ...prev, [provider]: detection! }));
+        } catch {
+          detection = null;
+        }
+        patchDraft(provider, {
+          value: '',
+          busy: false,
+          message: { tone: 'ok', text: t('keys.saved') },
+        });
         await load();
       } else {
         patchDraft(provider, {
@@ -88,6 +117,17 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
     });
   };
 
+  const rows = useMemo(() => {
+    const out: ({ heading: string } | ProviderInfo)[] = [];
+    for (const group of GROUPS) {
+      const list = providers.filter((provider) => (provider.category ?? 'llm') === group.id);
+      if (list.length === 0) continue;
+      out.push({ heading: group.label });
+      out.push(...list);
+    }
+    return out;
+  }, [providers]);
+
   return (
     <Card>
       <CardTitle>{t('keys.title')}</CardTitle>
@@ -103,9 +143,18 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
       <p className="mt-2 text-[11px] text-text-muted">{t('keys.stubNotice')}</p>
 
       <ul className="mt-4 divide-y divide-border dark:divide-border">
-        {providers.map((provider) => {
+        {rows.map((row) => {
+          if ('heading' in row) {
+            return (
+              <li key={`group-${row.heading}`} className="pt-4 pb-1">
+                <h3 className="text-caption font-semibold uppercase tracking-wide text-text-muted">{row.heading}</h3>
+              </li>
+            );
+          }
+          const provider = row;
           const meta = metas[provider.id];
           const draft = drafts[provider.id] ?? EMPTY_DRAFT;
+          const detection = detections[provider.id];
           const configured = Boolean(meta?.configured);
           return (
             <li key={provider.id} className="py-4" data-testid={`provider-${provider.id}`}>
@@ -173,10 +222,77 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
                   {draft.message.text}
                 </p>
               )}
+
+              {detection && (
+                <p data-testid={`key-detection-${provider.id}`} className="mt-2 text-[11px] text-text-muted">
+                  {detection.message}
+                  {detection.fetchedAt ? ` Fetched ${new Date(detection.fetchedAt).toLocaleString()}.` : ''}
+                </p>
+              )}
+
+              {detection && detection.source === 'endpoint' && detection.models.length > 0 && (
+                <div data-testid={`key-models-${provider.id}`} className="mt-2 text-[11px] text-text-muted">
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {detection.models.slice(0, 12).map((model) => (
+                      <span key={model} className="rounded bg-surface-raised px-1.5 py-0.5 font-mono">
+                        {model}
+                      </span>
+                    ))}
+                    {detection.models.length > 12 && <span>+{detection.models.length - 12} more</span>}
+                  </div>
+                  <label className="mt-1 block">
+                    <span className="sr-only">Model</span>
+                    <select
+                      data-testid={`key-model-select-${provider.id}`}
+                      className="rounded-lg border border-border bg-surface px-1.5 py-1 font-mono text-[11px]"
+                      defaultValue={detection.models[0]}
+                      aria-label={`${provider.label} model`}
+                    >
+                      {detection.models.map((model) => (
+                        <option key={model} value={model}>
+                          {model}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {detection.blocked.length > 0 && (
+                    <p className="mt-1 text-warning">
+                      {detection.blocked.length} Sora/Videos model{detection.blocked.length === 1 ? '' : 's'} hidden.
+                    </p>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
+
+      {capabilities && capabilities.models.length > 0 && (
+        <section className="mt-4 border-t border-border pt-3" data-testid="vault-capabilities">
+          <h3 className="text-caption font-semibold uppercase tracking-wide text-text-muted">
+            Verified video capabilities
+          </h3>
+          <ul className="mt-2 grid gap-1.5">
+            {capabilities.models.map((model) => (
+              <li key={model.id} className="rounded-lg border border-border px-2.5 py-1.5 text-[11px]">
+                <span className="font-medium">{model.label}</span>
+                <span className="ml-2 rounded bg-surface-raised px-1.5 py-0.5">{model.status}</span>
+                <span className="ml-2 text-text-muted">
+                  verified {model.verifiedOn ?? 'unknown'}
+                </span>
+                <div className="mt-1 flex flex-wrap gap-2 text-text-muted">
+                  {model.sources.map((source) => (
+                    <a key={source} href={source} target="_blank" rel="noreferrer" className="underline">
+                      source
+                    </a>
+                  ))}
+                  {model.notes && <span>{model.notes}</span>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="mt-2 text-[11px] text-text-muted">{t('keys.neverShown')}</p>
     </Card>
   );

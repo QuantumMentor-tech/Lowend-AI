@@ -1,7 +1,7 @@
 {
   "version": 1,
   "currency": "USD",
-  "updatedAt": "2026-11-15",
+  "updatedAt": "2026-12-11",
   "providers": {
     "openrouter": {
       "label": "OpenRouter",
@@ -25,44 +25,62 @@
           "id": "Kore",
           "label": "Kore (female)",
           "gender": "female",
-          "tags": ["warm", "calm"]
+          "tags": [
+            "warm",
+            "calm"
+          ]
         },
         {
           "id": "Puck",
           "label": "Puck (male, young)",
           "gender": "male",
-          "tags": ["young", "bright"]
+          "tags": [
+            "young",
+            "bright"
+          ]
         },
         {
           "id": "Charon",
           "label": "Charon (male, deep)",
           "gender": "male",
-          "tags": ["deep", "mature"]
+          "tags": [
+            "deep",
+            "mature"
+          ]
         },
         {
           "id": "Aoede",
           "label": "Aoede (female, bright)",
           "gender": "female",
-          "tags": ["bright", "young"]
+          "tags": [
+            "bright",
+            "young"
+          ]
         },
         {
           "id": "Fenrir",
           "label": "Fenrir (male, strong)",
           "gender": "male",
-          "tags": ["deep", "epic"]
+          "tags": [
+            "deep",
+            "epic"
+          ]
         },
         {
           "id": "Zephyr",
           "label": "Zephyr (female, airy)",
           "gender": "female",
-          "tags": ["soft", "airy"]
+          "tags": [
+            "soft",
+            "airy"
+          ]
         }
       ]
     },
     "openai": {
       "label": "OpenAI",
       "baseUrl": "https://api.openai.com/v1",
-      "api": "openai-images",
+      "api": "openai-chat",
       "auth": "bearer",
       "docs": "https://platform.openai.com/docs/api-reference",
       "enabled": true,
@@ -71,39 +89,61 @@
           "id": "alloy",
           "label": "Alloy (neutral)",
           "gender": "neutral",
-          "tags": ["calm", "warm"]
+          "tags": [
+            "calm",
+            "warm"
+          ]
         },
         {
           "id": "echo",
           "label": "Echo (male)",
           "gender": "male",
-          "tags": ["deep", "steady"]
+          "tags": [
+            "deep",
+            "steady"
+          ]
         },
         {
           "id": "fable",
           "label": "Fable (neutral, UK)",
           "gender": "neutral",
-          "tags": ["elegant", "storyteller"]
+          "tags": [
+            "elegant",
+            "storyteller"
+          ]
         },
         {
           "id": "onyx",
           "label": "Onyx (male, deep)",
           "gender": "male",
-          "tags": ["deep", "mature", "documentary"]
+          "tags": [
+            "deep",
+            "mature",
+            "documentary"
+          ]
         },
         {
           "id": "nova",
           "label": "Nova (female)",
           "gender": "female",
-          "tags": ["bright", "friendly", "young"]
+          "tags": [
+            "bright",
+            "friendly",
+            "young"
+          ]
         },
         {
           "id": "shimmer",
           "label": "Shimmer (female, soft)",
           "gender": "female",
-          "tags": ["soft", "calm", "warm"]
+          "tags": [
+            "soft",
+            "calm",
+            "warm"
+          ]
         }
-      ]
+      ],
+      "modelsPath": "/models"
     },
     "replicate": {
       "label": "Replicate",
@@ -137,7 +177,11 @@
           "label": "Aria (US, female)",
           "locale": "en-US",
           "gender": "female",
-          "tags": ["warm", "calm", "narrator"],
+          "tags": [
+            "warm",
+            "calm",
+            "narrator"
+          ],
           "bestFor": "bedtime"
         },
         {
@@ -145,7 +189,11 @@
           "label": "Guy (US, male)",
           "locale": "en-US",
           "gender": "male",
-          "tags": ["deep", "mature", "news"],
+          "tags": [
+            "deep",
+            "mature",
+            "news"
+          ],
           "bestFor": "documentary"
         },
         {
@@ -153,7 +201,11 @@
           "label": "Jenny (US, female)",
           "locale": "en-US",
           "gender": "female",
-          "tags": ["friendly", "bright", "young"],
+          "tags": [
+            "friendly",
+            "bright",
+            "young"
+          ],
           "bestFor": "shorts"
         },
         {
@@ -161,21 +213,32 @@
           "label": "Christopher (US, male)",
           "locale": "en-US",
           "gender": "male",
-          "tags": ["deep", "mature", "calm"]
+          "tags": [
+            "deep",
+            "mature",
+            "calm"
+          ]
         },
         {
           "id": "en-GB-SoniaNeural",
           "label": "Sonia (UK, female)",
           "locale": "en-GB",
           "gender": "female",
-          "tags": ["warm", "elegant"]
+          "tags": [
+            "warm",
+            "elegant"
+          ]
         },
         {
           "id": "en-US-AnaNeural",
           "label": "Ana (US, child)",
           "locale": "en-US",
           "gender": "female",
-          "tags": ["young", "child", "light"]
+          "tags": [
+            "young",
+            "child",
+            "light"
+          ]
         }
       ]
     },
@@ -194,28 +257,40 @@
           "label": "Heart (US, female)",
           "locale": "en-US",
           "gender": "female",
-          "tags": ["warm", "calm"]
+          "tags": [
+            "warm",
+            "calm"
+          ]
         },
         {
           "id": "am_adam",
           "label": "Adam (US, male)",
           "locale": "en-US",
           "gender": "male",
-          "tags": ["deep", "mature"]
+          "tags": [
+            "deep",
+            "mature"
+          ]
         },
         {
           "id": "bf_emma",
           "label": "Emma (UK, female)",
           "locale": "en-GB",
           "gender": "female",
-          "tags": ["warm", "elegant"]
+          "tags": [
+            "warm",
+            "elegant"
+          ]
         },
         {
           "id": "bm_george",
           "label": "George (UK, male)",
           "locale": "en-GB",
           "gender": "male",
-          "tags": ["deep", "mature"]
+          "tags": [
+            "deep",
+            "mature"
+          ]
         }
       ]
     },
@@ -265,6 +340,84 @@
       "enabled": true,
       "docs": "https://ollama.com/",
       "timeoutMs": 600000
+    },
+    "anthropic": {
+      "enabled": true,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "Anthropic",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "api": "anthropic-messages",
+      "modelsPath": "/models",
+      "docs": "https://docs.anthropic.com/en/api/messages"
+    },
+    "deepseek": {
+      "enabled": true,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "DeepSeek",
+      "baseUrl": "https://api.deepseek.com/v1",
+      "api": "openai-chat",
+      "modelsPath": "/models",
+      "docs": "https://api-docs.deepseek.com/"
+    },
+    "moonshot": {
+      "enabled": true,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "Moonshot (Kimi)",
+      "baseUrl": "https://api.moonshot.ai/v1",
+      "api": "openai-chat",
+      "modelsPath": "/models",
+      "docs": "https://platform.moonshot.ai/docs"
+    },
+    "qwen": {
+      "enabled": true,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "Qwen (DashScope)",
+      "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "api": "openai-chat",
+      "modelsPath": "/models",
+      "docs": "https://help.aliyun.com/zh/model-studio/"
+    },
+    "xai": {
+      "enabled": true,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "xAI",
+      "baseUrl": "https://api.x.ai/v1",
+      "api": "openai-chat",
+      "modelsPath": "/models",
+      "docs": "https://docs.x.ai/"
+    },
+    "zhipu": {
+      "enabled": true,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "Zhipu (GLM)",
+      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+      "api": "openai-chat",
+      "modelsPath": "/models",
+      "docs": "https://docs.bigmodel.cn/"
+    },
+    "byteplus": {
+      "enabled": false,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "BytePlus ModelArk",
+      "baseUrl": "https://ark.ap-southeast.bytepluses.com/api/v3",
+      "api": "byteplus-video",
+      "docs": "https://docs.byteplus.com/en/docs/ModelArk"
+    },
+    "kling": {
+      "enabled": false,
+      "requiresKey": true,
+      "auth": "bearer",
+      "label": "Kling (gateway)",
+      "baseUrl": "https://queue.fal.run",
+      "api": "fal-video",
+      "docs": "https://fal.ai/models"
     }
   },
   "offerings": [
@@ -381,7 +534,9 @@
       "capabilities": {
         "kind": "video",
         "maxSeconds": 8,
-        "formats": ["mp4"]
+        "formats": [
+          "mp4"
+        ]
       },
       "notes": "Placeholder pricing until the video adapter lands.",
       "source": "https://replicate.com/docs/reference/http"
@@ -400,7 +555,10 @@
       "capabilities": {
         "kind": "music",
         "maxSeconds": 120,
-        "formats": ["wav", "mp3"]
+        "formats": [
+          "wav",
+          "mp3"
+        ]
       },
       "notes": "Placeholder pricing until the music adapter lands.",
       "source": "https://replicate.com/docs/reference/http"
@@ -437,7 +595,9 @@
       "capabilities": {
         "kind": "tts",
         "maxCharacters": 4000,
-        "formats": ["mp3"]
+        "formats": [
+          "mp3"
+        ]
       },
       "notes": "Unofficial use of the Microsoft Edge Read Aloud service; check its terms before commercial use.",
       "source": "https://github.com/Migushthe2nd/MsEdgeTTS"
@@ -457,7 +617,9 @@
       "capabilities": {
         "kind": "tts",
         "maxCharacters": 2000,
-        "formats": ["wav"]
+        "formats": [
+          "wav"
+        ]
       },
       "notes": "Offline ONNX engine. Run \"npm install kokoro-js\" (Apache-2.0); the model downloads on first use.",
       "source": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX"
@@ -477,7 +639,9 @@
       "capabilities": {
         "kind": "tts",
         "maxCharacters": 4096,
-        "formats": ["wav"]
+        "formats": [
+          "wav"
+        ]
       },
       "notes": "Approximate list price; edit per 1k characters in this catalog if your plan differs.",
       "source": "https://platform.openai.com/docs/guides/text-to-speech"
@@ -497,7 +661,9 @@
       "capabilities": {
         "kind": "tts",
         "maxCharacters": 5000,
-        "formats": ["mp3"]
+        "formats": [
+          "mp3"
+        ]
       },
       "notes": "Voice ids are account-specific: paste the id from your ElevenLabs dashboard.",
       "source": "https://elevenlabs.io/docs/api-reference/text-to-speech"
@@ -517,7 +683,9 @@
       "capabilities": {
         "kind": "tts",
         "maxCharacters": 3000,
-        "formats": ["wav"]
+        "formats": [
+          "wav"
+        ]
       },
       "notes": "Model id is editable: Gemini TTS preview names change. Returns PCM, wrapped as WAV here.",
       "source": "https://ai.google.dev/gemini-api/docs/speech-generation"
@@ -536,7 +704,10 @@
       },
       "capabilities": {
         "kind": "stock",
-        "formats": ["jpg", "png"]
+        "formats": [
+          "jpg",
+          "png"
+        ]
       },
       "notes": "Pixabay Content License: free for commercial use, no attribution required. Licence + source URL stored per asset.",
       "source": "https://pixabay.com/api/docs/"
@@ -555,7 +726,9 @@
       },
       "capabilities": {
         "kind": "stock",
-        "formats": ["jpg"]
+        "formats": [
+          "jpg"
+        ]
       },
       "notes": "Pexels License: free to use, no attribution required. Licence + source URL stored per asset.",
       "source": "https://www.pexels.com/license/"
@@ -575,7 +748,9 @@
       },
       "capabilities": {
         "kind": "image",
-        "formats": ["png"],
+        "formats": [
+          "png"
+        ],
         "reference": false
       },
       "notes": "Endpoint path and per-image price are catalog-editable; the router picks the cheapest model for the prompt.",
@@ -595,7 +770,10 @@
       },
       "capabilities": {
         "kind": "image",
-        "formats": ["jpg", "png"]
+        "formats": [
+          "jpg",
+          "png"
+        ]
       },
       "notes": "Approximate list price per image; edit it in this catalog if your fal plan differs.",
       "source": "https://fal.ai/models/fal-ai/flux/schnell"
@@ -615,7 +793,10 @@
       "capabilities": {
         "kind": "image",
         "reference": true,
-        "formats": ["jpg", "png"]
+        "formats": [
+          "jpg",
+          "png"
+        ]
       },
       "notes": "Reference/edit model: accepts reference images for character and place consistency. Approximate price; edit it here.",
       "source": "https://fal.ai/models/fal-ai/flux-pro/kontext"
@@ -628,8 +809,17 @@
       "model": "comfy:image_flux2_klein",
       "label": "FLUX.2 Klein (local ComfyUI)",
       "enabled": true,
-      "pricing": { "unit": "image", "perUnit": 0 },
-      "capabilities": { "kind": "image", "formats": ["png", "jpg"] },
+      "pricing": {
+        "unit": "image",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "image",
+        "formats": [
+          "png",
+          "jpg"
+        ]
+      },
       "notes": "Local, free. Requires the ComfyUI folder and the FLUX.2 Klein model files.",
       "source": "https://docs.comfy.org/tutorials/flux/flux-2-klein"
     },
@@ -641,8 +831,16 @@
       "model": "comfy:video_wan22_5b_ti2v",
       "label": "Wan 2.2 5B (local, fast)",
       "enabled": true,
-      "pricing": { "unit": "video_second", "perUnit": 0 },
-      "capabilities": { "kind": "video", "formats": ["mp4"] },
+      "pricing": {
+        "unit": "video_second",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "video",
+        "formats": [
+          "mp4"
+        ]
+      },
       "notes": "Local, free. 5B text/image-to-video for 4–8 GB GPUs.",
       "source": "https://github.com/Comfy-Org/workflow_templates"
     },
@@ -654,8 +852,16 @@
       "model": "comfy:video_wan22_14b_i2v",
       "label": "Wan 2.2 14B (local, high quality)",
       "enabled": true,
-      "pricing": { "unit": "video_second", "perUnit": 0 },
-      "capabilities": { "kind": "video", "formats": ["mp4"] },
+      "pricing": {
+        "unit": "video_second",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "video",
+        "formats": [
+          "mp4"
+        ]
+      },
       "notes": "Local, free. 14B image-to-video; needs a start image and 16 GB+ VRAM.",
       "source": "https://github.com/Comfy-Org/workflow_templates"
     },
@@ -667,8 +873,16 @@
       "model": "comfy:music_ace_step",
       "label": "ACE-Step music (local)",
       "enabled": true,
-      "pricing": { "unit": "audio_second", "perUnit": 0 },
-      "capabilities": { "kind": "music", "formats": ["mp3"] },
+      "pricing": {
+        "unit": "audio_second",
+        "perUnit": 0
+      },
+      "capabilities": {
+        "kind": "music",
+        "formats": [
+          "mp3"
+        ]
+      },
       "notes": "Local, free. ACE-Step V1 music generation.",
       "source": "https://github.com/Comfy-Org/example_workflows"
     },
@@ -680,8 +894,16 @@
       "model": "qwen2.5:7b",
       "label": "Qwen 2.5 7B (local Ollama)",
       "enabled": true,
-      "pricing": { "unit": "llm_tokens", "inputPer1k": 0, "outputPer1k": 0 },
-      "capabilities": { "kind": "llm", "json": true, "contextTokens": 32768 },
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0,
+        "outputPer1k": 0
+      },
+      "capabilities": {
+        "kind": "llm",
+        "json": true,
+        "contextTokens": 32768
+      },
       "notes": "Local script improvement, hook doctor and Smart Director.",
       "source": "https://ollama.com/library/qwen2.5"
     },
@@ -693,10 +915,212 @@
       "model": "qwen2.5vl:7b",
       "label": "Qwen 2.5 VL 7B (local vision)",
       "enabled": true,
-      "pricing": { "unit": "llm_tokens", "inputPer1k": 0, "outputPer1k": 0 },
-      "capabilities": { "kind": "llm", "reference": true, "contextTokens": 32768 },
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0,
+        "outputPer1k": 0
+      },
+      "capabilities": {
+        "kind": "llm",
+        "reference": true,
+        "contextTokens": 32768
+      },
       "notes": "Local Face describer for character sheets.",
       "source": "https://ollama.com/library/qwen2.5vl"
+    },
+    {
+      "id": "openai/gpt-4o-mini",
+      "kind": "llm",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "api": "openai-chat",
+      "label": "gpt-4o-mini",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.00015,
+        "outputPer1k": 0.0006
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Pricing editable in catalog."
+    },
+    {
+      "id": "openai/gpt-image-1",
+      "kind": "image",
+      "provider": "openai",
+      "model": "gpt-image-1",
+      "api": "openai-images",
+      "label": "gpt-image-1",
+      "enabled": true,
+      "pricing": {
+        "unit": "image",
+        "perUnit": 0.04
+      },
+      "capabilities": {
+        "kind": "image"
+      },
+      "notes": "Pricing editable in catalog."
+    },
+    {
+      "id": "anthropic/claude-3-5-haiku-latest",
+      "kind": "llm",
+      "provider": "anthropic",
+      "model": "claude-3-5-haiku-latest",
+      "api": "anthropic-messages",
+      "label": "claude-3-5-haiku-latest",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0008,
+        "outputPer1k": 0.004
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Verify the current model id from the provider list."
+    },
+    {
+      "id": "deepseek/deepseek-chat",
+      "kind": "llm",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "api": "openai-chat",
+      "label": "deepseek-chat",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.00027,
+        "outputPer1k": 0.0011
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Pricing editable in catalog."
+    },
+    {
+      "id": "moonshot/moonshot-v1-8k",
+      "kind": "llm",
+      "provider": "moonshot",
+      "model": "moonshot-v1-8k",
+      "api": "openai-chat",
+      "label": "moonshot-v1-8k",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0012,
+        "outputPer1k": 0.0012
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Verify the current model id from the provider list."
+    },
+    {
+      "id": "qwen/qwen-plus",
+      "kind": "llm",
+      "provider": "qwen",
+      "model": "qwen-plus",
+      "api": "openai-chat",
+      "label": "qwen-plus",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0004,
+        "outputPer1k": 0.0012
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Pricing editable in catalog."
+    },
+    {
+      "id": "xai/grok-3",
+      "kind": "llm",
+      "provider": "xai",
+      "model": "grok-3",
+      "api": "openai-chat",
+      "label": "grok-3",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.003,
+        "outputPer1k": 0.015
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Verify the current model id from the provider list."
+    },
+    {
+      "id": "zhipu/glm-4.5",
+      "kind": "llm",
+      "provider": "zhipu",
+      "model": "glm-4.5",
+      "api": "openai-chat",
+      "label": "glm-4.5",
+      "enabled": true,
+      "pricing": {
+        "unit": "llm_tokens",
+        "inputPer1k": 0.0006,
+        "outputPer1k": 0.0022
+      },
+      "capabilities": {
+        "kind": "llm"
+      },
+      "notes": "Verify the current model id from the provider list."
+    },
+    {
+      "id": "gemini/gemini-2.5-flash-image",
+      "kind": "image",
+      "provider": "gemini",
+      "model": "gemini-2.5-flash-image",
+      "api": "gemini-image",
+      "label": "gemini-2.5-flash-image",
+      "enabled": true,
+      "pricing": {
+        "unit": "image",
+        "perUnit": 0.039
+      },
+      "capabilities": {
+        "kind": "image"
+      },
+      "notes": "Image generation via generateContent responseModalities IMAGE."
+    },
+    {
+      "id": "fal/kling-gateway",
+      "kind": "video",
+      "provider": "fal",
+      "api": "fal-video",
+      "model": "fal-ai/kling-video",
+      "label": "Kling (fal gateway)",
+      "enabled": false,
+      "pricing": {
+        "unit": "video_second",
+        "perUnit": 0.05
+      },
+      "capabilities": {
+        "kind": "video"
+      },
+      "notes": "Disabled until the exact fal model path is verified in the fal model page."
+    },
+    {
+      "id": "fal/veo-gateway",
+      "kind": "video",
+      "provider": "fal",
+      "api": "fal-video",
+      "model": "fal-ai/veo3",
+      "label": "Veo (fal gateway)",
+      "enabled": false,
+      "pricing": {
+        "unit": "video_second",
+        "perUnit": 0.1
+      },
+      "capabilities": {
+        "kind": "video"
+      },
+      "notes": "Gemini API Veo preview is shut down; fal route stays disabled until its model page is verified."
     }
   ]
 }

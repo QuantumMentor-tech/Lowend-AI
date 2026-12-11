@@ -1,6 +1,7 @@
 // Loads and validates the editable catalog. A bad edit must never crash the app:
 // every problem is reported as an issue and the offending entry is dropped.
 import type { Catalog, Offering, ProviderConfig, ProviderKind, VoiceInfo } from '../../shared/providers';
+import { isBlockedModelId } from './blocked';
 
 export interface CatalogResult {
   catalog: Catalog;
@@ -59,6 +60,7 @@ function parseProvider(id: string, raw: unknown, issues: string[]): ProviderConf
     api,
     auth,
     docs: typeof raw.docs === 'string' ? raw.docs : undefined,
+    modelsPath: typeof raw.modelsPath === 'string' && raw.modelsPath.trim() ? raw.modelsPath.trim() : undefined,
     timeoutMs: num(raw.timeoutMs),
     enabled: raw.enabled !== false,
     requiresKey: raw.requiresKey !== false,
@@ -86,6 +88,10 @@ function parseOffering(raw: unknown, providers: Record<string, ProviderConfig>, 
   const model = typeof raw.model === 'string' ? raw.model.trim() : '';
   if (!model) {
     issues.push(`offering "${id}": missing model id`);
+    return null;
+  }
+  if (isBlockedModelId(model) || isBlockedModelId(id)) {
+    issues.push(`offering "${id}": blocked model (Sora / Videos API)`);
     return null;
   }
   const pricing = isObject(raw.pricing) ? raw.pricing : null;

@@ -13,6 +13,7 @@ import FormatTools from '../features/formats/FormatTools';
 import RhymePanel from '../features/formats/RhymePanel';
 import HookPanel from '../features/hooks/HookPanel';
 import StageStepper from '../features/script/StageStepper';
+import StudioStageBar from '../features/studio/StudioStageBar';
 import VoiceStudioPage from './VoiceStudioPage';
 import CharactersPage from './CharactersPage';
 import type { SettingsController } from '../hooks/useSettings';
@@ -80,6 +81,9 @@ export default function NewVideoPage({
   const current = VIEW_STAGE[workspace.view];
 
   useEffect(() => {
+    // Studio titles store their own stage, so a stale last-visited value must not
+    // override the resumed point.
+    if (workspace.studioId) return;
     const key = `lowend.flowStage.${workspace.projectId}`;
     try {
       const saved = localStorage.getItem(key) as FlowStage | null;
@@ -126,6 +130,7 @@ export default function NewVideoPage({
       <PageHeader title={t('page.newVideo.title')} lede={t('page.newVideo.lede')} />
 
       <StageStepper current={current} statuses={statuses} savedAt={savedAt} onStage={openStage} />
+      <StudioStageBar workspace={workspace} onOpenLibrary={() => onNavigate?.('projects')} />
 
       {workspace.view === 'create' && (
         <div className="grid gap-4">

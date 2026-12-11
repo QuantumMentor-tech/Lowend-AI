@@ -123,6 +123,18 @@ const fallbackApi: LowendApi = {
       message: 'Running outside Electron.',
       latencyMs: 0,
     }),
+    detect: async (provider) => ({
+      ok: false,
+      provider,
+      source: 'unsupported',
+      models: [],
+      blocked: [],
+      fetchedAt: Date.now(),
+      code: 'unsupported',
+      message: 'Running outside Electron.',
+    }),
+    models: async () => null,
+    capabilities: async () => ({ version: 0, updatedAt: '', models: [] }),
   },
   jobs: {
     start: async () => ({ jobId: 'preview' }),
@@ -185,6 +197,42 @@ const fallbackApi: LowendApi = {
     onCatalogChanged: () => () => undefined,
   },
   storage: fallbackStorage,
+  studio: {
+    create: async () => {
+      throw new Error('Running outside Electron.');
+    },
+    state: async () => null,
+    list: async () => [],
+    save: async () => {
+      throw new Error('Running outside Electron.');
+    },
+    setPosition: async () => {
+      throw new Error('Running outside Electron.');
+    },
+    approve: async () => {
+      throw new Error('Running outside Electron.');
+    },
+    rename: async () => {
+      throw new Error('Running outside Electron.');
+    },
+    regenerateDoc: async () => ({ ok: false, error: 'Running outside Electron.' }),
+    continuity: {
+      saveBible: async () => {
+        throw new Error('Running outside Electron.');
+      },
+      approveBible: async () => {
+        throw new Error('Running outside Electron.');
+      },
+      saveSummary: async () => {
+        throw new Error('Running outside Electron.');
+      },
+      approveSummary: async () => {
+        throw new Error('Running outside Electron.');
+      },
+      check: async () => [],
+      context: async () => ({ text: '', tokens: 0, summaryIds: [], bibleIncluded: false, truncated: false }),
+    },
+  },
   ai: {
     estimate: async (action) => ({
       action,

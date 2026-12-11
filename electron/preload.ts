@@ -7,6 +7,7 @@ import type { ModelGroup, ModelsApi } from '../src/shared/models';
 import type { InstallMode, SetupApi } from '../src/shared/setup';
 import type { LicenseApi, LicenseStatus } from '../src/shared/license';
 import type { DataFolderId, StorageApi } from '../src/shared/paths';
+import type { StudioApi } from '../src/shared/studio';
 import type {
   AiResult,
   AppSettings,
@@ -33,9 +34,11 @@ import type {
   ImproveScriptInput,
   ImproveScriptResult,
   LedgerSnapshot,
+  ModelDetection,
   NarrationRenderInput,
   SceneAudioInfo,
   ScriptWriterInput,
+  VideoCapabilityRegistry,
   WriteScriptResult,
 } from '../src/shared/providers';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../src/shared/visuals';
@@ -131,6 +134,9 @@ const api: LowendApi = {
       }>,
     clear: (provider: string) => ipcRenderer.invoke(CH.keysClear, provider) as Promise<{ ok: boolean }>,
     test: (provider: string) => ipcRenderer.invoke(CH.keysTest, provider) as Promise<KeyTestResult>,
+    detect: (provider: string) => ipcRenderer.invoke(CH.keysDetect, provider) as Promise<ModelDetection>,
+    models: (provider: string) => ipcRenderer.invoke(CH.keysModels, provider) as Promise<ModelDetection | null>,
+    capabilities: () => ipcRenderer.invoke(CH.keysCapabilities) as Promise<VideoCapabilityRegistry>,
   },
   jobs: {
     start: (input: JobStartInput) => ipcRenderer.invoke(CH.jobsStart, input) as Promise<JobStartResult>,
@@ -209,6 +215,38 @@ const api: LowendApi = {
     resetUsage: () => ipcRenderer.invoke(CH.storageResetUsage) as ReturnType<StorageApi['resetUsage']>,
     completeFirstRun: (root: string | null) =>
       ipcRenderer.invoke(CH.storageCompleteFirstRun, root) as ReturnType<StorageApi['completeFirstRun']>,
+  },
+  studio: {
+    create: (input: unknown) => ipcRenderer.invoke(CH.studioCreate, input) as ReturnType<StudioApi['create']>,
+    state: (projectId: string) => ipcRenderer.invoke(CH.studioState, projectId) as ReturnType<StudioApi['state']>,
+    list: () => ipcRenderer.invoke(CH.studioList) as ReturnType<StudioApi['list']>,
+    save: (input: unknown) => ipcRenderer.invoke(CH.studioSave, input) as ReturnType<StudioApi['save']>,
+    setPosition: (projectId: string, position: unknown) =>
+      ipcRenderer.invoke(CH.studioPosition, projectId, position) as ReturnType<StudioApi['setPosition']>,
+    approve: (projectId: string, stage: string) =>
+      ipcRenderer.invoke(CH.studioApprove, projectId, stage) as ReturnType<StudioApi['approve']>,
+    rename: (projectId: string, title: string) =>
+      ipcRenderer.invoke(CH.studioRename, projectId, title) as ReturnType<StudioApi['rename']>,
+    regenerateDoc: (projectId: string) =>
+      ipcRenderer.invoke(CH.studioDoc, projectId) as ReturnType<StudioApi['regenerateDoc']>,
+    continuity: {
+      saveBible: (projectId: string, text: string) =>
+        ipcRenderer.invoke(CH.studioBibleSave, projectId, text) as ReturnType<StudioApi['continuity']['saveBible']>,
+      approveBible: (projectId: string) =>
+        ipcRenderer.invoke(CH.studioBibleApprove, projectId) as ReturnType<StudioApi['continuity']['approveBible']>,
+      saveSummary: (projectId: string, input: unknown) =>
+        ipcRenderer.invoke(CH.studioSummarySave, projectId, input) as ReturnType<StudioApi['continuity']['saveSummary']>,
+      approveSummary: (projectId: string, summaryId: string) =>
+        ipcRenderer.invoke(CH.studioSummaryApprove, projectId, summaryId) as ReturnType<
+          StudioApi['continuity']['approveSummary']
+        >,
+      check: (projectId: string) =>
+        ipcRenderer.invoke(CH.studioCheck, projectId) as ReturnType<StudioApi['continuity']['check']>,
+      context: (projectId: string, budgetTokens: number, query?: string) =>
+        ipcRenderer.invoke(CH.studioContext, projectId, budgetTokens, query) as ReturnType<
+          StudioApi['continuity']['context']
+        >,
+    },
   },
   ai: {
     estimate: (action: AiAction, input: unknown) =>

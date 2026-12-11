@@ -11,6 +11,7 @@ import {
 } from '../../../core/script';
 import type { LookSettings } from '../../../shared/look';
 import { DEFAULT_LOOK } from '../../../shared/look';
+import type { StudioProjectType, StudioSnapshot } from '../../../shared/studio';
 import type { RhymeLinesPerPicture, RhymeSettings } from '../../../shared/formats';
 import { getApi } from '../../lib/bridge';
 
@@ -25,9 +26,27 @@ export interface CreateForm {
   topic: string;
 }
 
+export interface StudioHydration {
+  projectId: string;
+  studioId: string;
+  type: StudioProjectType;
+  form?: Partial<CreateForm>;
+  project: Project;
+  look?: LookSettings | null;
+  myStyleId?: string | null;
+  lyrics?: string;
+  linesPerPicture?: RhymeLinesPerPicture;
+  rhymeSettings?: RhymeSettings | null;
+  view?: WorkspaceView;
+  focusScene?: number | null;
+}
+
 export interface ScriptWorkspace {
   /** Stable id for this script draft, used as the cost-ledger project key. */
   projectId: string;
+  /** Set when this draft belongs to a persisted Studio title. */
+  studioId: string | null;
+  studioType: StudioProjectType | null;
   form: CreateForm;
   project: Project;
   view: WorkspaceView;
@@ -56,6 +75,12 @@ export interface ScriptWorkspace {
   loadScenes(scenes: Scene[], title?: string): void;
   setScenes(scenes: Scene[]): void;
   sendToScript(): void;
+  /** Load a persisted title exactly where it stopped. */
+  hydrateStudio(input: StudioHydration): void;
+  /** Start a fresh title that is already persisted by the Studio service. */
+  startStudio(projectId: string, type: StudioProjectType): void;
+  /** Everything Main needs to persist/approve this workspace. */
+  snapshotForStudio(): StudioSnapshot;
 }
 
 const EMPTY_PROJECT: Project = { title: '', thumbnail: '', cast: [], places: [], scenes: [] };
@@ -90,7 +115,9 @@ const INITIAL_FORM: CreateForm = {
  * Settings and back never loses a half-written script or a built storyboard.
  */
 export function useScriptWorkspace(): ScriptWorkspace {
-  const [projectId] = useState<string>(newProjectId);
+  const [projectId, setProjectId] = useState<string>(newProjectId);
+  const [studioId, setStudioId] = useState<string | null>(null);
+  const [studioType, setStudioType] = useState<StudioProjectType | null>(null);
   const [form, setForm] = useState<CreateForm>(INITIAL_FORM);
   const [project, setProject] = useState<Project>(EMPTY_PROJECT);
   const [view, setView] = useState<WorkspaceView>('create');
@@ -140,6 +167,43 @@ export function useScriptWorkspace(): ScriptWorkspace {
     setProject((prev) => ({ ...prev, scenes }));
   }, []);
 
+  const hydrateStudio = useCallback((input: StudioHydration) => {
+    setProjectId(input.projectId);
+    setStudioId(input.studioId);
+    setStudioType(input.type);
+    setForm({ ...INITIAL_FORM, ...(input.form ?? {}) });
+    setProject(input.project);
+    if (input.look) setLook(input.look);
+    setMyStyle(input.myStyleId ?? null);
+    setLyricsState(input.lyrics ?? '');
+    setLinesPerPictureState(input.linesPerPicture ?? 2);
+    if (input.rhymeSettings) setRhymeSettings(input.rhymeSettings);
+    setFocusScene(input.focusScene ?? null);
+    setView(input.view ?? 'create');
+  }, []);
+
+  const startStudio = useCallback((id: string, type: StudioProjectType) => {
+    setProjectId(id);
+    setStudioId(id);
+    setStudioType(type);
+    setForm({ ...INITIAL_FORM });
+    setProject(EMPTY_PROJECT);
+    setFocusScene(null);
+    setView('create');
+  }, []);
+
+  const snapshotForStudio = useCallback((): StudioSnapshot => ({
+    form: { ...form } as Record<string, unknown>,
+    project,
+    look,
+    myStyleId,
+    lyrics,
+    linesPerPicture,
+    rhymeSettings,
+    view,
+    focusScene,
+  }), [form, project, look, myStyleId, lyrics, linesPerPicture, rhymeSettings, view, focusScene]);
+
   const setLyrics = useCallback((value: string) => {
     setLyricsState(value);
     setRhymeSettings((prev) => ({ ...prev, lyrics: value }));
@@ -157,6 +221,8 @@ export function useScriptWorkspace(): ScriptWorkspace {
   return useMemo(
     () => ({
       projectId,
+      studioId,
+      studioType,
       form,
       project,
       view,
@@ -179,9 +245,14 @@ export function useScriptWorkspace(): ScriptWorkspace {
       loadScenes,
       setScenes,
       sendToScript,
+      hydrateStudio,
+      startStudio,
+      snapshotForStudio,
     }),
     [
       projectId,
+      studioId,
+      studioType,
       form,
       project,
       view,
@@ -198,6 +269,9 @@ export function useScriptWorkspace(): ScriptWorkspace {
       loadScenes,
       setScenes,
       sendToScript,
+      hydrateStudio,
+      startStudio,
+      snapshotForStudio,
     ],
   );
 }

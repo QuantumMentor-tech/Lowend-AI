@@ -769,6 +769,53 @@ The finished MP4 is played through `lowend-media://media?path=…`, served only 
 configured output folder. That keeps `media-src` free of `file:` while still allowing seeking and
 range requests, which a `data:` URL cannot do for a 100 MB video.
 
+## D94. Studio titles persist one resumable snapshot and hash-approve each part
+
+**Why:** long-form work needs to stop between episodes and reopen exactly where it stopped, and an
+approval must mean something. A Studio title stores one JSON snapshot of the workspace (form, project,
+look, music, lyrics, view, focused scene) plus format/position in SQLite, so the title library can
+resume the exact stage and point without reimplementing any of the existing engines. The eight parts
+reuse the same stage names as the single-video flow.
+
+Approvals are rows of `{stage, version hash, user, time}`. The hash is taken from the part's own
+artifact subset (script text; cast; places; scenes; narration inputs; look; music; everything for
+build), so editing unrelated data does not invalidate a part. A stage is approved only when its newest
+hash matches and every earlier stage is approved; a mismatch or an upstream break marks the stage and
+everything after it stale. Staleness is recomputed on every save and approval and mirrored to the
+`stale` column so reopening shows the same badges.
+
+Studio folders are named by sanitised title, not by id: the id-to-folder mapping is a table, and
+collisions get ` (2)` suffixes. Renaming moves the folder and keeps the mapping, so the human folder
+name can change without breaking references. The master DOCX is generated with `docx` on create,
+approval, rename and on demand; it is a record, never the source of truth.
+
+Continuity is a ledger, not a chat log: the bible and each episode summary are stored, but both stay
+draft until approved. The context builder includes only approved material, gives the bible a fixed
+share of the token budget, then the newest summaries, then older ones retrieved by keyword overlap.
+The checker is deterministic (dead/alive, relationship flips, missing scene citations, duplicate
+episodes) so two runs on the same ledger always agree.
+
+## D95. Ship only documented provider endpoints and discover models at runtime
+
+**Why:** guessing a provider URL or model id is how a "supported provider" turns into a support
+ticket. The provider layer now has one OpenAI-compatible chat adapter (OpenAI, DeepSeek, Moonshot,
+Qwen DashScope, xAI, Zhipu), an Anthropic Messages adapter, existing Gemini, OpenAI Images, Gemini
+image generation and a generic fal runner. Each adapter maps HTTP failures through the existing
+normalisation layer, so retries, rate limits, failover and ledger costs stay in one place.
+
+Providers declare an optional `modelsPath`. After a key is saved, the main process calls that list
+endpoint with the decrypted key, filters the block list, caches ids with a fetch timestamp (migration
+016) and the vault shows a model select. Providers without a list endpoint say so and fall back to
+the capability catalog; no empty dropdown is shown.
+
+The capability registry is data (`video_model_capabilities.json`) with `verifiedOn`, sources, status
+and route limits, and an optional remote refresh via `LOWEND_CAPABILITIES_URL`. Anything not verified
+is marked `unverified`; nothing is enabled by default from a guessed id. Sora and OpenAI Videos ids
+are dropped in catalog parsing, detection and UI rendering, not merely hidden in one component.
+
+Custom endpoints, BytePlus, Kling and MiniMax remain follow-ups because their docs could not be
+verified here; the code keeps disabled catalog entries and notes instead of fabricating endpoints.
+
 ## Open
 
 - Packaging (electron-builder vs forge) and auto-update

@@ -1,5 +1,10 @@
 import { geminiAdapter } from './llm/gemini';
 import { openRouterAdapter } from './llm/openrouter';
+import { openAiChatAdapter } from './llm/openai-chat';
+import { anthropicAdapter } from './llm/anthropic';
+import { openAiImagesAdapter } from './image/openai';
+import { geminiImageAdapter } from './image/gemini';
+import { falVideoAdapter } from './video/fal';
 import {
   edgeAdapter,
   elevenLabsTtsAdapter,
@@ -18,6 +23,11 @@ import type { ProviderAdapter } from './types';
 export const ADAPTERS: Record<string, ProviderAdapter> = {
   [openRouterAdapter.api]: openRouterAdapter,
   [geminiAdapter.api]: geminiAdapter,
+  [openAiChatAdapter.api]: openAiChatAdapter,
+  [anthropicAdapter.api]: anthropicAdapter,
+  [openAiImagesAdapter.api]: openAiImagesAdapter,
+  [geminiImageAdapter.api]: geminiImageAdapter,
+  [falVideoAdapter.api]: falVideoAdapter,
   [openAiTtsAdapter.api]: openAiTtsAdapter,
   [elevenLabsTtsAdapter.api]: elevenLabsTtsAdapter,
   [geminiTtsAdapter.api]: geminiTtsAdapter,

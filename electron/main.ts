@@ -41,6 +41,13 @@ import { createFfmpegToolchain } from '../src/core/render/ffmpeg';
 import { buildPreflight } from '../src/core/build/preflight';
 import { estimateBuild } from '../src/core/build/estimate';
 import { parseScript } from '../src/core/script';
+import { StudioService } from '../src/core/studio/service';
+import { StudioStore } from '../src/core/studio/store';
+import { isStudioStage } from '../src/core/studio/stages';
+import { detectProviderModels } from '../src/core/providers/models';
+import { ProviderModelStore } from '../src/core/providers/model-store';
+import { loadCapabilities, fetchCapabilities } from '../src/core/providers/capabilities';
+import { STUDIO_PROJECT_TYPES, type StudioProjectType, type StudioSnapshot } from '../src/shared/studio';
 import { probeFfmpeg } from './worker/ffmpeg-run';
 import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
 import { PROVIDERS } from '../src/core/settings/providers';
@@ -225,6 +232,7 @@ let entityStore: EntityStore;
 let characterService: CharacterService;
 let renderStore: RenderStore;
 let renderStats: RenderStatsStore;
+let studioService: StudioService;
 let styleStore: MyStyleStore;
 let shotStore: SceneShotStore;
 let overrideStore: SceneOverrideStore;
@@ -243,6 +251,7 @@ const countedBuilds = new Set<string>();
 const countedDownloads = new Set<string>();
 let mainWindow: BrowserWindow | null = null;
 let ai: AiService;
+let modelStore: ProviderModelStore;
 
 /** Paid calls crossing IPC return errors as data, never as thrown stacks. */
 async function paid<T>(label: string, fn: () => Promise<T>): Promise<AiResult<T>> {
@@ -738,6 +747,41 @@ function registerIpc(): void {
   });
 
   handleIpc(CH.keysTest, (_event, provider: string) => secrets.test(String(provider)));
+  handleIpc(CH.keysDetect, async (_event, provider: string) => {
+    const id = String(provider);
+    const config = ai.catalog.providers[id];
+    const apiKey = secrets.getKey(id);
+    if (!config || !apiKey) {
+      return {
+        ok: false,
+        provider: id,
+        source: 'unsupported' as const,
+        models: [],
+        blocked: [],
+        fetchedAt: Date.now(),
+        code: 'unsupported' as const,
+        message: 'Save a key for this provider first.',
+      };
+    }
+    const result = await detectProviderModels({
+      providerId: id,
+      provider: config,
+      apiKey,
+      fetch: (url, init) => fetch(url, init),
+      signal: AbortSignal.timeout(config.timeoutMs ?? 15_000),
+      now: Date.now,
+    });
+    modelStore.save(result);
+    return result;
+  });
+  handleIpc(CH.keysModels, (_event, provider: string) => modelStore.get(String(provider)));
+  handleIpc(CH.keysCapabilities, async () => {
+    const bundled = loadCapabilities(bundledResourcePath('video_model_capabilities.json'));
+    const remote = process.env.LOWEND_CAPABILITIES_URL;
+    if (!remote) return bundled;
+    const fresh = await fetchCapabilities(remote, (url, init) => fetch(url, init), AbortSignal.timeout(8_000));
+    return fresh ?? bundled;
+  });
 
   handleIpc(CH.jobsStart, (_event, input: JobStartInput) => {
     const kind = String(input?.kind ?? '');
@@ -936,6 +980,72 @@ function registerIpc(): void {
     if (result.ok && safe) pathPolicy.addRoot(safe);
     return result;
   });
+
+  handleIpc(CH.studioCreate, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const type = STUDIO_PROJECT_TYPES.includes(input.type as StudioProjectType)
+      ? (input.type as StudioProjectType)
+      : 'standalone';
+    return studioService.create({
+      title: String(input.title ?? ''),
+      type,
+      format: (input.format ?? undefined) as never,
+      snapshot: (input.snapshot ?? undefined) as StudioSnapshot | undefined,
+    });
+  });
+  handleIpc(CH.studioState, (_event, projectId: string) => studioService.state(String(projectId)));
+  handleIpc(CH.studioList, () => studioService.list());
+  handleIpc(CH.studioSave, (_event, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    if (!isStudioStage(input.stage)) throw new Error('Unknown Studio stage.');
+    if (!input.snapshot || typeof input.snapshot !== 'object') throw new Error('A snapshot is required.');
+    return studioService.save({
+      projectId: String(input.projectId ?? ''),
+      snapshot: input.snapshot as StudioSnapshot,
+      stage: input.stage,
+      progress: (input.progress ?? undefined) as never,
+    });
+  });
+  handleIpc(CH.studioPosition, (_event, projectId: string, raw: unknown) => {
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const position: Record<string, unknown> = {};
+    for (const key of [
+      'currentSeason',
+      'currentEpisode',
+      'currentPart',
+      'completedSeasons',
+      'completedEpisodes',
+      'completedParts',
+    ] as const) {
+      if (typeof input[key] === 'number') position[key] = input[key];
+    }
+    if (isStudioStage(input.stage)) position.stage = input.stage;
+    return studioService.setPosition(String(projectId), position);
+  });
+  handleIpc(CH.studioApprove, (_event, projectId: string, stage: string) => {
+    if (!isStudioStage(stage)) throw new Error('Unknown Studio stage.');
+    return studioService.approve(String(projectId), stage);
+  });
+  handleIpc(CH.studioRename, (_event, projectId: string, title: string) =>
+    studioService.rename(String(projectId), String(title)),
+  );
+  handleIpc(CH.studioDoc, (_event, projectId: string) => studioService.regenerateDoc(String(projectId)));
+  handleIpc(CH.studioBibleSave, (_event, projectId: string, text: string) =>
+    studioService.continuitySaveBible(String(projectId), String(text)),
+  );
+  handleIpc(CH.studioBibleApprove, (_event, projectId: string) =>
+    studioService.continuityApproveBible(String(projectId)),
+  );
+  handleIpc(CH.studioSummarySave, (_event, projectId: string, raw: unknown) =>
+    studioService.continuitySaveSummary(String(projectId), raw as never),
+  );
+  handleIpc(CH.studioSummaryApprove, (_event, projectId: string, summaryId: string) =>
+    studioService.continuityApproveSummary(String(projectId), String(summaryId)),
+  );
+  handleIpc(CH.studioCheck, (_event, projectId: string) => studioService.continuityCheck(String(projectId)));
+  handleIpc(CH.studioContext, (_event, projectId: string, budget: number, query?: string) =>
+    studioService.continuityContext(String(projectId), Number(budget), query ? String(query) : undefined),
+  );
 
   handleIpc(CH.licenseStatus, () => licenseService.status());
   handleIpc(CH.licenseActivate, (_event, key: string) => licenseService.activate(String(key)));
@@ -2618,6 +2728,7 @@ async function bootstrap(): Promise<void> {
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
   setComfyManager(comfyManager);
+  modelStore = new ProviderModelStore(readDb);
 
   ai = new AiService({
     db: readDb,
@@ -2639,6 +2750,12 @@ async function bootstrap(): Promise<void> {
   entityStore = new EntityStore(readDb);
   renderStore = new RenderStore(readDb);
   renderStats = new RenderStatsStore(readDb);
+  studioService = new StudioService({
+    store: new StudioStore(readDb),
+    projectsRoot: paths.projectsDir,
+    user: os.userInfo().username || 'this-user',
+    log: (message) => logger.info(message),
+  });
   styleStore = new MyStyleStore(readDb);
   shotStore = new SceneShotStore(readDb);
   overrideStore = new SceneOverrideStore(readDb);

@@ -18,6 +18,8 @@ import type { StorageSnapshot } from '../../src/shared/paths';
 import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from '../../src/shared/visuals';
 import type { CharacterStudioSnapshot } from '../../src/shared/characters';
 import type { BuildPreflight } from '../../src/shared/build';
+import type { StudioProjectState } from '../../src/shared/studio';
+import { DEFAULT_STUDIO_FORMAT, STUDIO_STAGE_ORDER } from '../../src/shared/studio';
 import { planVisuals } from '../../src/core/visuals/pacing';
 import type {
   AiAction,
@@ -330,6 +332,39 @@ export function createBackend(options: BackendOptions = {}): Backend {
   const state = (): SettingsState => ({ settings: { ...settings }, capabilities });
   const emitSettings = () => settingListeners.forEach((listener) => listener(state()));
 
+  const studioState = (overrides: Partial<StudioProjectState> = {}): StudioProjectState => ({
+    projectId: 'studio-1',
+    title: 'Test title',
+    type: 'series',
+    format: DEFAULT_STUDIO_FORMAT.series,
+    snapshot: { form: { title: 'Test title' }, project: { scenes: [] } },
+    progress: {
+      completedSeasons: 0,
+      completedEpisodes: 0,
+      completedParts: 0,
+      currentSeason: 1,
+      currentEpisode: 1,
+      currentPart: 1,
+      stage: 'script',
+      updatedAt: 1,
+    },
+    stage: 'script',
+    stages: STUDIO_STAGE_ORDER.map((stage) => ({
+      stage,
+      status: 'pending' as const,
+      approvedAt: null,
+      approvedBy: null,
+      versionHash: null,
+    })),
+    approvals: [],
+    folder: null,
+    bible: { text: '', approved: false, versionHash: '', updatedAt: 0 },
+    summaries: [],
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides,
+  });
+
   const api: LowendApi = {
     info: async () => state(),
     settings: {
@@ -388,6 +423,17 @@ export function createBackend(options: BackendOptions = {}): Backend {
         return { ok: true };
       },
       test: vi.fn(async () => ({ ok: true, message: 'stub', latencyMs: 42 })),
+      detect: vi.fn(async (provider: string) => ({
+        ok: true,
+        provider,
+        source: 'endpoint' as const,
+        models: ['model-a', 'model-b'],
+        blocked: [],
+        fetchedAt: 1,
+        message: 'Found 2 models.',
+      })),
+      models: vi.fn(async () => null),
+      capabilities: vi.fn(async () => ({ version: 1, updatedAt: '2026-12-11', models: [] })),
     },
     jobs: {
       start: vi.fn(async () => ({ jobId: 'job-1' })),
@@ -884,6 +930,24 @@ export function createBackend(options: BackendOptions = {}): Backend {
       readUsage: vi.fn(async () => ({ builds: 4, estimatedCostUsd: 1.23, downloads: 2, updatedAt: 1700000000000 })),
       resetUsage: vi.fn(async () => ({ builds: 0, estimatedCostUsd: 0, downloads: 0, updatedAt: 0 })),
       completeFirstRun: vi.fn(async () => ({ ok: true, dataRoot: 'C:/data' })),
+    },
+    studio: {
+      create: vi.fn(async () => studioState()),
+      state: vi.fn(async () => studioState()),
+      list: vi.fn(async () => []),
+      save: vi.fn(async () => studioState()),
+      setPosition: vi.fn(async () => studioState()),
+      approve: vi.fn(async () => studioState()),
+      rename: vi.fn(async () => studioState()),
+      regenerateDoc: vi.fn(async () => ({ ok: true, path: 'C:/data/projects/Test/Basic_Data/Test.docx' })),
+      continuity: {
+        saveBible: vi.fn(async () => studioState()),
+        approveBible: vi.fn(async () => studioState()),
+        saveSummary: vi.fn(async () => studioState()),
+        approveSummary: vi.fn(async () => studioState()),
+        check: vi.fn(async () => []),
+        context: vi.fn(async () => ({ text: '', tokens: 0, summaryIds: [], bibleIncluded: false, truncated: false })),
+      },
     },
     license: {
       status: vi.fn(async () => ({

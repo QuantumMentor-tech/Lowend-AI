@@ -13,6 +13,8 @@ import { migration011 } from './011-seasons';
 import { migration012 } from './012-formats';
 import { migration013 } from './013-model-queue';
 import { migration014 } from './014-build-history';
+import { migration015 } from './015-studio';
+import { migration016 } from './016-provider-models';
 
 export const MIGRATIONS: readonly Migration[] = [
   migration001,
@@ -29,4 +31,6 @@ export const MIGRATIONS: readonly Migration[] = [
   migration012,
   migration013,
   migration014,
+  migration015,
+  migration016,
 ];

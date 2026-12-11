@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-11",
+  "models": [
+    {
+      "id": "gemini-omni-1.2-flash",
+      "provider": "gemini",
+      "label": "Gemini Omni Flash",
+      "verifiedOn": "2026-12-11",
+      "sources": ["https://ai.google.dev/gemini-api/docs/video"],
+      "status": "verified",
+      "limits": { "minSeconds": 3, "maxSeconds": 15, "aspects": ["16:9"], "audio": true },
+      "notes": "Gemini API video generation model per the official video guide; uses the Interactions API."
+    },
+    {
+      "id": "veo-3.1-generate-preview",
+      "provider": "gemini",
+      "label": "Veo 3.1 Preview (retired)",
+      "verifiedOn": "2026-12-11",
+      "sources": ["https://ai.google.dev/gemini-api/docs/video", "https://ai.google.dev/gemini-api/docs/deprecations"],
+      "status": "deprecated",
+      "limits": { "maxSeconds": 8, "aspects": ["16:9", "9:16"] },
+      "notes": "Official guide says the Gemini API preview was shut down on 22 October 2026; do not route new work here."
+    }
+  ]
+}

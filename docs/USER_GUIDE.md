@@ -51,6 +51,18 @@ close it and reopen later; a paused or interrupted build offers to resume. Per-s
 stop the build: retry, switch the provider, or accept a placeholder. The result plays in the app and
 the history list compares actual spend with the estimate.
 
+## Studio mode
+
+Studio turns the single-video workspace into a titled, resumable project. Choose Film/Movie (seasons
+and parts), Series/Drama (seasons and episodes per season), Short/Micro-drama, or Standalone. Studio
+creates a folder named after your title with Basic_Data, Images_and_Consistency (Characters, Places,
+Buildings, Objects, Tools, Scenes), Novel, Audio, Voices, Script and Video. Each of the eight parts
+(Script, Cast, Places, Storyboard, Voice, Look, Music, Build) can be approved; approvals record who
+and when, and editing an approved part marks the later parts stale. The Title library shows progress
+like "S1 E3 of 10", the last stage and Resume. The continuity ledger keeps an approved Story Bible and
+per-episode summaries, offers a token-budgeted context builder, and checks for contradictions. The
+master DOCX in Basic_Data is regenerated whenever you approve a part.
+
 ## Free vs Pro / Cloud
 
 - **Free/local**: local models on a supported NVIDIA GPU, local ComfyUI, Kokoro/whisper, FFmpeg.

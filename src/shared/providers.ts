@@ -63,6 +63,8 @@ export interface ProviderConfig {
   api: string;
   auth: AuthStyle;
   docs?: string;
+  /** Path appended to baseUrl for GET model lists; absent means no list API. */
+  modelsPath?: string;
   timeoutMs?: number;
   enabled: boolean;
   /** Free engines (Edge, local Kokoro) need no key. Defaults to true. */
@@ -93,6 +95,45 @@ export interface Catalog {
   updatedAt: string;
   providers: Record<string, ProviderConfig>;
   offerings: Offering[];
+}
+
+export type ModelDetectionSource = 'endpoint' | 'catalog' | 'unsupported';
+
+export interface ModelDetection {
+  ok: boolean;
+  provider: string;
+  source: ModelDetectionSource;
+  models: string[];
+  blocked: string[];
+  fetchedAt: number;
+  message: string;
+  code?: 'no-list-endpoint' | 'auth' | 'rate_limit' | 'timeout' | 'network' | 'server' | 'unsupported';
+}
+
+export interface VideoModelLimits {
+  maxSeconds?: number;
+  minSeconds?: number;
+  aspects?: string[];
+  maxResolution?: string;
+  audio?: boolean;
+  imageToVideo?: boolean;
+}
+
+export interface VideoModelCapability {
+  id: string;
+  provider: string;
+  label: string;
+  verifiedOn: string | null;
+  sources: string[];
+  status: 'verified' | 'deprecated' | 'unverified';
+  limits: VideoModelLimits;
+  notes?: string;
+}
+
+export interface VideoCapabilityRegistry {
+  version: number;
+  updatedAt: string;
+  models: VideoModelCapability[];
 }
 
 export interface CostEstimate {

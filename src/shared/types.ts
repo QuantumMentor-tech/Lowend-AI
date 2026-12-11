@@ -207,6 +207,8 @@ export interface ProviderInfo {
   docsUrl?: string;
   /** Short note shown next to the key input. */
   hint?: string;
+  /** Vault group. */
+  category?: 'llm' | 'image' | 'video' | 'audio' | 'stock' | 'local';
 }
 
 export type KeyTestCode = 'missing-key' | 'encryption-unavailable' | 'invalid-key' | 'unreachable';
@@ -470,6 +472,12 @@ export interface LowendApi {
     set(provider: string, key: string): Promise<{ ok: boolean; error?: 'encryption-unavailable' | 'invalid-key' }>;
     clear(provider: string): Promise<{ ok: boolean }>;
     test(provider: string): Promise<KeyTestResult>;
+    /** List models from the provider after a key is saved. */
+    detect(provider: string): Promise<import('./providers').ModelDetection>;
+    /** Last cached detection result, or null. */
+    models(provider: string): Promise<import('./providers').ModelDetection | null>;
+    /** Verified video capability registry (bundled + optional remote). */
+    capabilities(): Promise<import('./providers').VideoCapabilityRegistry>;
   };
   jobs: {
     start(input: JobStartInput): Promise<JobStartResult>;
@@ -503,4 +511,5 @@ export interface LowendApi {
   music: import('./music').MusicApi;
   batch: import('./batch').BatchApi;
   storage: import('./paths').StorageApi;
+  studio: import('./studio').StudioApi;
 }

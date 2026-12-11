@@ -1048,6 +1048,61 @@ Not run in this environment: a real CPU-only Budget build and a GPU/cloud build 
 voice service or media on the build machine). The journey, failure states and snapshots use the
 test-only pre-flight injection; the render pipeline itself is covered by the core and worker suites.
 
+## Studio mode — **DONE, VERIFIED**
+
+- [x] Four project types with format settings and format-aware progress: Film/Movie (seasons + parts),
+      Series/Drama (seasons, episodes per season), Short/Micro-drama (episodes) and Standalone.
+      Progress stores completed seasons/episodes/parts plus the current season, episode, part and stage
+- [x] Eight-part stage graph (Script, Cast, Places, Storyboard, Voice, Look, Music, Build) with explicit
+      Approve actions. Each approval records stage, artifact version hash, OS user and time. Editing an
+      approved artifact marks that stage and every downstream approval stale, with a badge in the title
+      and workspace bars
+- [x] Everything is persisted: the workspace snapshot (form, project, look, music, lyrics, view, focused
+      scene) plus stage and position, so Resume reopens the exact stage and point
+- [x] Continuity ledger: editable Story Bible and structured per-episode summaries (events, character
+      states, relationship changes, open threads, scene citations). Writes stay draft until approved;
+      the token-budgeted context builder includes the approved bible, the newest summaries and older
+      summaries retrieved by query overlap; the checker flags dead/alive, relationship, missing-scene
+      and duplicate-episode contradictions
+- [x] Folder architecture under the data projects root, named after the sanitised title (reserved
+      names, illegal characters, 120-char cap), with collision suffixes and rename support. Creates
+      Basic_Data, Images_and_Consistency/{Characters,Places,Buildings,Objects,Tools,Scenes}, Novel,
+      Audio, Voices, Script and Video; the id-to-folder mapping lives in SQLite
+- [x] Master document: `Basic_Data/<title>.docx`, generated with the maintained `docx` package (v9.5.1),
+      regenerated on approval, create, rename and from the button; includes inputs, script, cast, places,
+      storyboard and the continuity ledger
+- [x] Title library shows type, progress (for example "S1 E3 of 10"), last stage and Resume; the detail
+      view edits approvals, position, bible and summaries
+- [x] Tests: stale propagation, resume after restart, folder collisions and rename, DOCX contents
+      (unzipped), continuity approval gating/context/checker and the library create/resume/approve flow
+- [x] Typecheck, ESLint, 894 unit/DOM tests (+1 opt-in), build, worker smoke and 20 Playwright e2e are green
+
+## Provider and vault extension — **PARTIAL (verified scope)**
+
+- [x] Adapters: OpenAI-compatible chat (OpenAI, DeepSeek, Moonshot/Kimi, Qwen DashScope, xAI,
+      Zhipu/GLM), Anthropic Messages, Gemini generateContent, OpenAI Images, Gemini image generation,
+      and a generic fal video runner. Only documented endpoints were coded
+- [x] Errors/retries/costs reuse the router (401 auth, 429 rate_limit, timeout, malformed -> server)
+- [x] Model auto-detection after key save using provider `modelsPath`, cached with a timestamp in
+      migration 016; the vault fills a model dropdown and shows a clear no-list-endpoint message
+- [x] Block list drops any Sora id and OpenAI Videos ids from catalog parsing, detection and the UI
+- [x] `resources/video_model_capabilities.json` with verifiedOn/sources/status/limits, shown in the
+      vault, plus an optional `LOWEND_CAPABILITIES_URL` refresh with bundled fallback
+- [x] Vault grouped LLM / Image / Video / Audio / Stock with status chips, Test, Remove, masked hints,
+      encrypted keys, model select and blocked-model count
+- [x] Mocked-HTTP tests cover success, 401, 429, timeout normalisation and malformed bodies for every
+      new adapter, plus detection/capability/block-list tests
+- [x] tsc, ESLint, 910 tests (+1 opt-in), build, worker and 20 e2e are green
+
+Deliberately not shipped without verified docs:
+
+- Custom endpoint creation UI/store is not wired yet; no fake endpoint was added.
+- BytePlus ModelArk reference pages did not resolve to an endpoint; the provider is disabled and has
+  no adapter. Kling stays on the fal gateway and is disabled until its fal model path is verified.
+- Gemini's API Veo preview is shut down per the official video guide (22 Oct 2026), so no Veo adapter
+  was added; Gemini Omni Flash is recorded in the capability registry.
+- MiniMax docs returned 404 in this session, so no MiniMax adapter was written.
+
 ## Next
 
 - Provide the Windows signing certificate/secrets and run the signed-release workflow
