@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -225,6 +226,31 @@ describe('Local Model Folder Scanner & Header Classifier', () => {
       } catch {
         /* best effort */
       }
+    }
+  });
+
+  it('handles unreadable model files without crashing the folder scan [BUG-004]', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'lowend-scan-unreadable-'));
+    const badFile = path.join(dir, 'locked.safetensors');
+    writeFileSync(badFile, Buffer.from('placeholder'));
+    const origStat = fs.statSync;
+    const spy = vi.spyOn(fs, 'statSync').mockImplementation((p, opts) => {
+      if (String(p) === badFile) {
+        const err = new Error('EACCES: permission denied') as NodeJS.ErrnoException;
+        err.code = 'EACCES';
+        throw err;
+      }
+      return origStat(p, opts as never);
+    });
+    try {
+      const scan = await scanModelFolder(dir, { allowlist: { version: 1, entries: [] } });
+      expect(scan.entries).toHaveLength(1);
+      expect(scan.entries[0].integrity).toBe('corrupt');
+      expect(scan.entries[0].runnable).toBe(false);
+      expect(scan.entries[0].diagnostic).toContain('Unreadable model file');
+    } finally {
+      spy.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

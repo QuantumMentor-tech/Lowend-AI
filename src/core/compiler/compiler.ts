@@ -38,15 +38,21 @@ const PRIORITY_ORDER: Record<AssetPriorityRole, number> = {
   style: 5,
 };
 
+function isSpeakingCharacter(entity: ConsistencyEntity, speakingNames: Set<string>): boolean {
+  if (entity.type !== 'character') return false;
+  return (
+    speakingNames.has(entity.name.toLowerCase()) ||
+    speakingNames.has(entity.tag.toLowerCase()) ||
+    speakingNames.has(entity.tag.replace(/^@/, '').toLowerCase())
+  );
+}
+
 function priorityForEntity(
   entity: ConsistencyEntity,
   speakingNames: Set<string>,
 ): AssetPriorityRole {
   if (entity.type === 'character') {
-    if (
-      speakingNames.has(entity.name.toLowerCase()) ||
-      speakingNames.has(entity.tag.toLowerCase())
-    ) {
+    if (isSpeakingCharacter(entity, speakingNames)) {
       return 'speaking_character';
     }
     return 'speaking_character';
@@ -170,8 +176,13 @@ export function compileScenePrompt(options: CompileSceneOptions): ScenePreflight
     .map((e) => ({
       entity: e,
       priorityRole: priorityForEntity(e, speakingNames),
+      speaking: isSpeakingCharacter(e, speakingNames),
     }))
-    .sort((a, b) => PRIORITY_ORDER[a.priorityRole] - PRIORITY_ORDER[b.priorityRole]);
+    .sort((a, b) => {
+      const roleDiff = PRIORITY_ORDER[a.priorityRole] - PRIORITY_ORDER[b.priorityRole];
+      if (roleDiff !== 0) return roleDiff;
+      return Number(b.speaking) - Number(a.speaking);
+    });
 
   // 3) Trim by priority against maxRefsByType and maxTotalRefs
   const maxTotal = limits.maxTotalRefs ?? 4;

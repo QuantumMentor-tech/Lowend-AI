@@ -229,7 +229,7 @@ describe('Soak Test Suite (Profiles 1–4 & Failure Injections)', () => {
     try {
       const db = openDatabase(path.join(dir, 'lowend.db'));
       const mig = migrate(db, MIGRATIONS);
-      expect(mig.applied.length).toBe(18);
+      expect(mig.applied.length).toBe(MIGRATIONS.length);
       db.close();
     } finally {
       try {

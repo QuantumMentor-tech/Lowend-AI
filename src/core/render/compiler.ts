@@ -102,7 +102,10 @@ function fadeFilter(clip: AudioClip): string {
 
 /** Build the FFmpeg arguments for a timeline. Pure: no process is started here. */
 export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): CompiledRender {
-  const { width, height, fps } = timeline;
+  // yuv420p / H.264 encoders require width and height to be divisible by 2.
+  const width = Math.max(2, Math.floor(timeline.width / 2) * 2);
+  const height = Math.max(2, Math.floor(timeline.height / 2) * 2);
+  const { fps } = timeline;
   const duration = Math.max(0.1, timeline.durationSec);
   const args: string[] = ['-y', '-hide_banner', '-nostdin'];
   const filters: string[] = [];

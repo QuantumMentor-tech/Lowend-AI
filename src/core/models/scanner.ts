@@ -452,9 +452,28 @@ function classifyAgainstAllowlist(
   return { entry: null, capability: 'Unsupported', confidence: 'low' };
 }
 
-function walkFilesAndDiffusers(rootDir: string, outFiles: string[], outDiffusersDirs: string[]): void {
+function walkFilesAndDiffusers(
+  rootDir: string,
+  outFiles: string[],
+  outDiffusersDirs: string[],
+  visitedRealDirs: Set<string> = new Set(),
+): void {
   if (!fs.existsSync(rootDir)) return;
-  const entries = fs.readdirSync(rootDir, { withFileTypes: true });
+  let realDir = rootDir;
+  try {
+    realDir = fs.realpathSync.native(rootDir);
+  } catch {
+    return;
+  }
+  if (visitedRealDirs.has(realDir)) return;
+  visitedRealDirs.add(realDir);
+
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(rootDir, { withFileTypes: true });
+  } catch {
+    return; // Skip unreadable directories instead of aborting the entire scan
+  }
   const hasModelIndex = entries.some((e) => e.isFile() && e.name === 'model_index.json');
   if (hasModelIndex) {
     outDiffusersDirs.push(rootDir);
@@ -463,7 +482,7 @@ function walkFilesAndDiffusers(rootDir: string, outFiles: string[], outDiffusers
   for (const entry of entries) {
     const full = path.join(rootDir, entry.name);
     if (entry.isDirectory()) {
-      walkFilesAndDiffusers(full, outFiles, outDiffusersDirs);
+      walkFilesAndDiffusers(full, outFiles, outDiffusersDirs, visitedRealDirs);
     } else if (entry.isFile() && MODEL_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
       outFiles.push(full);
     }
@@ -536,7 +555,32 @@ export async function scanModelFolder(
 
   for (const filePath of files) {
     const id = createHash('sha256').update(filePath).digest('hex').slice(0, 16);
-    const stat = fs.statSync(filePath);
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(filePath);
+    } catch (err) {
+      results.push({
+        id,
+        path: filePath,
+        fileName: path.basename(filePath),
+        sizeBytes: 0,
+        detectedFormat: 'unknown',
+        extension: path.extname(filePath).toLowerCase(),
+        architecture: null,
+        capability: 'Unsupported',
+        backend: null,
+        modelGroup: null,
+        confidence: 'low',
+        integrity: 'corrupt',
+        diagnostic: `Unreadable model file: ${err instanceof Error ? err.message : String(err)}`,
+        headerMetadata: {},
+        catalogMatchId: null,
+        hashVerified: null,
+        confirmed: false,
+        runnable: false,
+      });
+      continue;
+    }
     const ext = path.extname(filePath).toLowerCase();
     const inspection = inspectFileHeader(filePath, stat.size);
     const { entry, capability, confidence } = classifyAgainstAllowlist(inspection, options.allowlist);

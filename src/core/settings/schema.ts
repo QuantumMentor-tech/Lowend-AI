@@ -276,7 +276,12 @@ function normalizeHttpUrl(value: unknown, fallback: string): string {
   if (!raw) return fallback;
   try {
     const url = new URL(raw);
-    if (url.protocol === 'https:' || (url.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(url.hostname))) {
+    if (url.username || url.password) return fallback;
+    const host = url.hostname.toLowerCase();
+    if (host.startsWith('169.254.') || host.startsWith('[fe80:') || host === 'metadata.google.internal') {
+      return fallback;
+    }
+    if (url.protocol === 'https:' || (url.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(host))) {
       return url.toString().replace(/\/$/, '');
     }
   } catch {

@@ -15,7 +15,22 @@ const idArg = z.tuple([idValue]);
 const urlValue = z
   .string()
   .max(2048)
-  .refine((value) => /^https?:\/\//i.test(value), 'Only http(s) URLs are accepted');
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      if (parsed.username || parsed.password) return false;
+      const host = parsed.hostname.toLowerCase();
+      if (host.startsWith('169.254.') || host.startsWith('[fe80:') || host === 'metadata.google.internal') {
+        return false;
+      }
+      return (
+        parsed.protocol === 'https:' ||
+        (parsed.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1'))
+      );
+    } catch {
+      return false;
+    }
+  }, 'Only safe https (or localhost http) URLs without credentials are accepted');
 const urlArg = z.tuple([urlValue]);
 const modelGroup = z.enum([
   'core',

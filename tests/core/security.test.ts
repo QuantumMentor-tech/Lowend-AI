@@ -11,7 +11,7 @@ import { assertMinimumVersion, assertSafeUpdate, isSafeUpdateUrl, isUpgrade } fr
 const dirs: string[] = [];
 
 function tempRoot(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lowend-security-'));
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'lowend-security-')));
   dirs.push(dir);
   return dir;
 }
@@ -29,6 +29,8 @@ describe('IPC schemas', () => {
     expect(IPC_SCHEMAS[CH.jobsPause].safeParse(['job-1']).success).toBe(true);
     expect(IPC_SCHEMAS[CH.jobsPause].safeParse([42]).success).toBe(false);
     expect(IPC_SCHEMAS[CH.modelsCheckUrl].safeParse(['file:///etc/passwd']).success).toBe(false);
+    expect(IPC_SCHEMAS[CH.modelsCheckUrl].safeParse(['http://169.254.169.254/latest/meta-data/']).success).toBe(false);
+    expect(IPC_SCHEMAS[CH.modelsCheckUrl].safeParse(['https://user:secret@example.com/model.bin']).success).toBe(false);
   });
 });
 
@@ -63,6 +65,14 @@ describe('path policy', () => {
     expect(() =>
       assertPayloadPaths({ settings: { whisper: { binPath: path.join(data, 'tools', 'whisper.exe') } } }, policy),
     ).not.toThrow();
+    expect(() => assertPayloadPaths({ outPath: path.join(outside, 'leak.txt') }, policy)).toThrow(PathNotAllowedError);
+    expect(() => assertPayloadPaths({ sheetPath: path.join(outside, 'sheet.png') }, policy)).toThrow(PathNotAllowedError);
+    expect(() => assertPayloadPaths({ voiceAudioPath: path.join(outside, 'voice.wav') }, policy)).toThrow(
+      PathNotAllowedError,
+    );
+    expect(() => assertPayloadPaths({ stitchedVideoPath: path.join(outside, 'ep.mp4') }, policy)).toThrow(
+      PathNotAllowedError,
+    );
   });
 });
 

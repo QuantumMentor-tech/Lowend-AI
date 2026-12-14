@@ -226,6 +226,10 @@ export async function downloadFile(file: CatalogFile, options: DownloadOptions, 
         options.hooks.onProgress(mergeProgress(progress));
         throw new Error(entry.error);
       }
+      if (response.status === 416 && start > 0) {
+        fs.rmSync(partPath, { force: true });
+        continue;
+      }
       if (!response.ok && response.status !== 206) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -237,7 +241,7 @@ export async function downloadFile(file: CatalogFile, options: DownloadOptions, 
       let windowBytes = 0;
       let windowStart = options.hooks.now();
       entry.status = 'downloading';
-      entry.bytes = start;
+      entry.bytes = append ? start : 0;
       options.hooks.onProgress(mergeProgress(progress));
 
       while (true) {
