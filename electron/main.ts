@@ -18,7 +18,7 @@ import {
 import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { existsSync, promises as fsp, watch, type FSWatcher } from 'node:fs';
+import { existsSync, promises as fsp, readdirSync, watch, type FSWatcher } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { migrate } from '../src/core/db/migrate';
@@ -152,6 +152,7 @@ import type { HardwareReport, InstallMode, SetupSnapshot } from '../src/shared/s
 import { PathPolicy } from '../src/core/security/path-policy';
 import { configureIpcGuard, handleIpc } from './ipc-guard';
 import { ModelManager } from '../src/core/models/manager';
+import { modelTargetDir } from '../src/core/models/comfy-paths';
 import { ModelSettingsStore } from '../src/core/models/settings';
 import type { HardwareTier, ModelGroup } from '../src/shared/models';
 import { SecretStore } from './secret-store';
@@ -1697,11 +1698,13 @@ function registerIpc(): void {
       const outDir = state?.folder
         ? path.join(state.folder.folderPath, 'Video')
         : path.join(paths.projectsDir, 'compiled-video', input.projectId);
+      const stitchClips = await createDirectorStitcher();
 
       const result = await submitCompiledVideoJob(input, {
         entities,
         registry,
         outDir,
+        stitchClips,
         executeClip: async (req) => {
           const out = await ai.router.run(
             {
@@ -1821,12 +1824,14 @@ function registerIpc(): void {
         model: modelId,
       };
 
+      const stitchClips = await createDirectorStitcher();
       const res = await submitCompiledVideoJob(
         { projectId: ep.projectId, breakdown: singleSceneBreakdown, modelId },
         {
           entities,
           registry,
           outDir,
+          stitchClips,
           executeClip: async (req) => {
             const out = await ai.router.run(
               { kind: 'video', prompt: req.prompt, seconds: req.durationSec, aspect: req.aspect },
@@ -3630,11 +3635,14 @@ function pushWorkerConfig(): void {
   let ffmpegPath = '';
   try {
     outDir = pathPolicy.assertAllowed(settings.get().outputDir, { label: 'output folder', kind: 'dir' });
-    if (settings.get().render?.ffmpegPath) {
-      ffmpegPath = pathPolicy.assertAllowed(settings.get().render.ffmpegPath, {
+    const configured = settings.get().render?.ffmpegPath;
+    if (configured) {
+      ffmpegPath = pathPolicy.assertAllowed(configured, {
         label: 'FFmpeg executable',
         kind: 'file',
       });
+    } else if (!process.env.LOWEND_FFMPEG) {
+      ffmpegPath = installedFfmpegPath() ?? '';
     }
   } catch (error) {
     logger.warn(`worker config path rejected: ${error instanceof Error ? error.message : String(error)}`);
@@ -3647,6 +3655,27 @@ function pushWorkerConfig(): void {
   });
 }
 
+function installedFfmpegPath(): string | null {
+  const root = modelManager?.folderFor('ffmpeg');
+  if (!root) return null;
+  const directory = modelTargetDir(root, 'tools', { extractTo: 'tools/ffmpeg' });
+  const binary = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  try {
+    const candidates = [path.join(directory, binary), path.join(directory, 'bin', binary)];
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name.startsWith('ffmpeg-')) {
+        candidates.push(path.join(directory, entry.name, 'bin', binary));
+      }
+    }
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return pathPolicy.assertAllowed(candidate, { kind: 'file', allowMissing: false });
+    }
+  } catch {
+    // FFmpeg may be uninstalled or still extracting.
+  }
+  return null;
+}
+
 /** Decrypted keys live in worker memory only; they never touch the database. */
 function pushWorkerKeys(): void {
   workerHost?.send({ type: 'keys', keys: ai.allKeys(PROVIDERS.map((p) => p.id)) });
@@ -3657,7 +3686,7 @@ function pushWorkerKeys(): void {
  * the result is cached until the configured path changes.
  */
 const ffmpegToolchain = createFfmpegToolchain({
-  explicitPath: () => settings?.get().render?.ffmpegPath || process.env.LOWEND_FFMPEG || null,
+  explicitPath: () => settings?.get().render?.ffmpegPath || process.env.LOWEND_FFMPEG || installedFfmpegPath(),
   resourcesPath: process.resourcesPath ?? null,
   repoRoot: app.getAppPath(),
   exists: (file) =>
@@ -3689,6 +3718,37 @@ async function probeRenderFfmpeg(): Promise<RenderProbe> {
       error: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+/** Assemble standalone MP4 files with FFmpeg so the output has one valid container. */
+async function createDirectorStitcher(): Promise<(clips: string[], output: string) => Promise<void>> {
+  const ffmpeg = await ffmpegToolchain.info();
+  return async (clips, output) => {
+    if (clips.length === 0) throw new Error('There are no video clips to assemble.');
+    if (clips.length === 1) {
+      await fsp.copyFile(clips[0], output);
+      return;
+    }
+    const folder = path.dirname(output);
+    const names = clips.map((clip) => {
+      const name = path.basename(clip);
+      if (path.dirname(clip) !== folder || !/^[a-z0-9_-]+\.mp4$/i.test(name)) {
+        throw new Error('Cannot assemble clips outside the video job folder.');
+      }
+      return `file '${name}'`;
+    });
+    const listFile = `${output}.ffconcat`;
+    await fsp.writeFile(listFile, ['ffconcat version 1.0', ...names, ''].join('\n'));
+    try {
+      const result = await runTool(ffmpeg.path, [
+        '-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '1',
+        '-i', path.basename(listFile), '-c', 'copy', '-movflags', '+faststart', path.basename(output),
+      ], { cwd: folder, logName: 'director-stitch' });
+      if (result.code !== 0) throw new Error(`Could not assemble video clips: ${result.stderr.trim().slice(-1000)}`);
+    } finally {
+      await fsp.rm(listFile, { force: true });
+    }
+  };
 }
 
 /** Path to a file bundled under resources, unpacked out of ASAR when needed. */
@@ -3989,6 +4049,10 @@ async function bootstrap(): Promise<void> {
     broadcast(CH.modelsProgress, entries);
     for (const entry of entries) {
       if (entry.status === 'installed' && !countedDownloads.has(entry.id)) {
+        if (entry.id === 'ffmpeg') {
+          ffmpegToolchain.reset();
+          pushWorkerConfig();
+        }
         countedDownloads.add(entry.id);
         storageService.bumpUsage({ downloads: 1 });
       }

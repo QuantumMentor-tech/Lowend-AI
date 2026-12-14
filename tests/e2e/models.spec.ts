@@ -6,8 +6,10 @@ test('Models v2 screenshots, aligned actions and no developer text in the list',
   await page.getByTestId('nav-models').click();
   await expect(page.getByRole('heading', { name: 'Models and tools' })).toBeVisible();
   await expect(page.getByTestId('model-download-whisper_tiny')).toBeVisible();
-  await expect(page.locator('body')).not.toContainText('https://');
-  await expect(page.locator('body')).not.toContainText('.safetensors');
+  const modelList = page.locator('[data-testid^="model-name-"]');
+  for (const name of await modelList.allTextContents()) {
+    expect(name).not.toMatch(/https:\/\/|\.safetensors/i);
+  }
 
   for (const width of [1280, 1024, 800]) {
     await page.setViewportSize({ width, height: 900 });

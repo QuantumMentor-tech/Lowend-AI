@@ -57,7 +57,6 @@ export default function NewVideoPage({
   const { jobs } = useJobs();
   const lock = projectLock(jobs, workspace.projectId);
   const scenes = workspace.project.scenes;
-  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [locked, setLocked] = useState<FlowStage | null>(null);
   const [picturesReady, setPicturesReady] = useState(0);
 
@@ -97,10 +96,6 @@ export default function NewVideoPage({
   }, []);
 
   useEffect(() => {
-    setSavedAt(Date.now());
-  }, [workspace.form, workspace.project]);
-
-  useEffect(() => {
     void getApi()
       .visuals.assets(workspace.projectId)
       .then((assets) => setPicturesReady(new Set(assets.map((asset) => asset.sceneIdx)).size))
@@ -129,7 +124,7 @@ export default function NewVideoPage({
     <div>
       <PageHeader title={t('page.newVideo.title')} lede={t('page.newVideo.lede')} />
 
-      <StageStepper current={current} statuses={statuses} savedAt={savedAt} onStage={openStage} />
+      <StageStepper current={current} statuses={statuses} savedAt={null} autosave={Boolean(workspace.studioId)} onStage={openStage} />
       <StudioStageBar workspace={workspace} onOpenLibrary={() => onNavigate?.('projects')} />
 
       {workspace.view === 'create' && (

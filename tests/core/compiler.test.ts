@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../../src/core/db/sqlite';
@@ -334,6 +334,7 @@ describe('Prompt Compiler & Model Capability Adapter', () => {
           entities,
           registry,
           outDir: path.join(dir, 'out'),
+          stitchClips: async ([firstClip], output) => copyFileSync(firstClip, output),
           executeClip: async (req) => {
             seenModels.push(req.modelId);
             seenChainFrames.push(req.previousLastFramePath);

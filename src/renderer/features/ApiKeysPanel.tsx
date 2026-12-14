@@ -140,7 +140,7 @@ export default function ApiKeysPanel({ safeStorage }: { safeStorage: boolean }) 
           {t('keys.encryptionUnavailable')}
         </p>
       )}
-      <p className="mt-2 text-[11px] text-text-muted">{t('keys.stubNotice')}</p>
+      <p className="mt-2 text-[11px] text-text-muted">{t('keys.connectionNotice')}</p>
 
       <ul className="mt-4 divide-y divide-border dark:divide-border">
         {rows.map((row) => {

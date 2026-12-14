@@ -50,6 +50,7 @@ import { RenderStore } from '../../src/core/render/store';
 import { CostLedger } from '../../src/core/costs/ledger';
 import { PLACEHOLDER_FILE, placeholderPng } from '../../src/core/build/placeholder';
 import { createFfmpegToolchain, type FfmpegToolchainInfo } from '../../src/core/render/ffmpeg';
+import { pickEncoder } from '../../src/core/render/encoders';
 import { createEdgeSynth, createKokoroSynth } from '../tts-synth';
 import { ProcessSupervisor, isAbsoluteExecutable } from '../../src/core/process/supervisor';
 import { probeFfmpeg, runFfmpeg } from './ffmpeg-run';
@@ -302,7 +303,7 @@ const renderJob = createBuildEverythingJob({
         log,
       },
       timeline,
-      info.encoder,
+      meta?.encoderPreference === 'cpu' ? pickEncoder([]) : info.encoder,
       signal,
     );
     const size = await fsp.stat(result.mp4Path).then(

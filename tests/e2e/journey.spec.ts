@@ -43,6 +43,15 @@ async function setTheme(page: Page, theme: 'dark' | 'light'): Promise<void> {
   else await expect(page.locator('html')).not.toHaveClass(/dark/);
 }
 
+async function openStage(page: Page, stage: (typeof STAGES)[number]): Promise<void> {
+  await page.getByTestId(`stage-${stage.id}`).click();
+  await expect(page.getByTestId(stage.marker).first()).toBeVisible();
+  if (stage.id === 'storyboard') {
+    await expect(page.getByTestId('prompt-tag-linter')).toBeVisible();
+  }
+  await page.locator('main').evaluate((main) => { main.scrollTop = 0; });
+}
+
 test('journey: every stage renders in dark and light, and the build is reachable', async ({ browserName: _b }, testInfo) => {
   const { app, page } = await launchApp(testInfo.outputPath('userData'), {
     LOWEND_TEST_PREFLIGHT: READY_PREFLIGHT,
@@ -51,8 +60,7 @@ test('journey: every stage renders in dark and light, and the build is reachable
     await loadSample(page);
 
     for (const stage of STAGES) {
-      await page.getByTestId(`stage-${stage.id}`).click();
-      await page.getByTestId(stage.marker).first().waitFor({ timeout: 15_000 });
+      await openStage(page, stage);
       await expect(page.locator('main')).toHaveScreenshot(`${stage.shot}-dark.png`, {
         animations: 'disabled',
         caret: 'hide',
@@ -68,8 +76,7 @@ test('journey: every stage renders in dark and light, and the build is reachable
 
     await setTheme(page, 'light');
     for (const stage of STAGES) {
-      await page.getByTestId(`stage-${stage.id}`).click();
-      await page.getByTestId(stage.marker).first().waitFor({ timeout: 15_000 });
+      await openStage(page, stage);
       await expect(page.locator('main')).toHaveScreenshot(`${stage.shot}-light.png`, {
         animations: 'disabled',
         caret: 'hide',

@@ -4,7 +4,7 @@ dist-electron/
 coverage/
 playwright-report/
 test-results/
-release/
+/release/
 sbom.json
 licenses.txt
 *.log

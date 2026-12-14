@@ -14,6 +14,7 @@ export interface StageStepperProps {
   current: FlowStage;
   statuses: StageStatusMap;
   savedAt: number | null;
+  autosave?: boolean;
   onStage(stage: FlowStage): void;
 }
 
@@ -35,7 +36,7 @@ function stageIcon(state: string): 'check' | 'dot' | 'warning' | null {
   return null;
 }
 
-export default function StageStepper({ current, statuses, savedAt, onStage }: StageStepperProps) {
+export default function StageStepper({ current, statuses, savedAt, autosave = true, onStage }: StageStepperProps) {
   const currentIndex = FLOW_STAGE_ORDER.indexOf(current);
   const ref = useRef<HTMLElement>(null);
   const previous = previousStage(current);
@@ -115,8 +116,10 @@ export default function StageStepper({ current, statuses, savedAt, onStage }: St
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
         <span className="inline-flex items-center gap-1.5 text-caption text-text-muted" data-testid="stage-autosave">
-          <Icon name="check" className="h-3.5 w-3.5 text-success" />
-          {savedAt ? `Autosaved ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Autosave on'}
+          {savedAt && <Icon name="check" className="h-3.5 w-3.5 text-success" />}
+          {savedAt
+            ? `Autosaved ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+            : autosave ? 'Studio autosave on' : 'Unsaved draft'}
         </span>
         <div className="flex gap-2">
           <Button

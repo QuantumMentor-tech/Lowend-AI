@@ -47,7 +47,7 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Main">
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main">
         {NAV.map((item) => {
           const active = item.id === current;
           return (
@@ -71,7 +71,7 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
         })}
       </nav>
 
-      <div className="border-t border-border px-4 py-3 dark:border-border">
+      <div className="shrink-0 border-t border-border px-4 py-3 dark:border-border">
         <div className="flex items-center gap-2 text-xs text-text-muted">
           <span className={`h-2 w-2 rounded-full ${dot}`} />
           <span className="truncate">

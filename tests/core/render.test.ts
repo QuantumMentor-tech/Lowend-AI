@@ -218,11 +218,26 @@ describe('ffmpeg resolution', () => {
     expect(info.version).toBe('6.1.1');
 
     await toolchain.info();
-    expect(run).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenCalledTimes(3);
 
     toolchain.reset();
     await toolchain.info();
-    expect(run).toHaveBeenCalledTimes(4);
+    expect(run).toHaveBeenCalledTimes(6);
+  });
+
+  it('falls back to CPU when FFmpeg advertises hardware encoders the driver cannot open', async () => {
+    const run = vi.fn(async (_file: string, args: string[]) => {
+      if (args.includes('-encoders')) {
+        return { code: 0, stdout: ' V....D h264_nvenc\n V....D h264_qsv\n V....D libx264\n', stderr: '' };
+      }
+      return args.includes('-frames:v')
+        ? { code: 1, stdout: '', stderr: 'Could not open encoder' }
+        : { code: 0, stdout: 'ffmpeg version 9.0.2\n', stderr: '' };
+    });
+    const toolchain = createFfmpegToolchain({ explicitPath: '/ffmpeg', exists: async () => true, run });
+
+    expect((await toolchain.info()).encoder.name).toBe('libx264');
+    expect(run.mock.calls.filter(([, args]) => args.includes('-frames:v'))).toHaveLength(2);
   });
 
   it('still renders with libx264 when probing fails', async () => {

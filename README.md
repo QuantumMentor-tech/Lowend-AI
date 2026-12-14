@@ -97,7 +97,7 @@ All capabilities use unified provider interfaces and data files (`resources/cata
 - Electron `contextIsolation`, `sandbox`, no Node integration/webview, typed preload, strict CSP/navigation allowlist, `safeStorage`-only secrets.
 - ASAR integrity fuses (`scripts/check-fuses.mjs`), `RunAsNode`/inspect/options-env disabled; utility-process worker.
 - Per-user NSIS install (`perMachine: false`, `allowElevation: false`), uninstall prompt to keep or remove user data and downloaded models (`build/installer.nsh`), Authenticode signing, `SHA256SUMS.txt`, and `THIRD_PARTY_NOTICES.txt`.
-- Ed25519-signed update manifests with minimum-version gate, boot-failure rollback, and signed remote catalog updates with bundled fallback.
+- Includes Ed25519 verification for release manifests and remote catalog bundles. For this release, install app updates manually using the Windows installer.
 
 ## License
 

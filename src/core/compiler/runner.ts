@@ -30,8 +30,8 @@ export interface SubmitCompiledVideoDeps {
   outDir: string;
   /** Execute a single sub-clip against a provider (supports mocked providers in tests). */
   executeClip: (req: VideoExecutionRequest) => Promise<VideoExecutionResult>;
-  /** Optional stitcher; defaults to concatenating clip files in order. */
-  stitchClips?: (clipPaths: string[], outPath: string) => Promise<void>;
+  /** Assemble complete media files into one playable video. */
+  stitchClips: (clipPaths: string[], outPath: string) => Promise<void>;
 }
 
 export async function submitCompiledVideoJob(
@@ -48,7 +48,8 @@ export async function submitCompiledVideoJob(
   deps: SubmitCompiledVideoDeps,
 ): Promise<CompiledRenderResult> {
   const jobId = `vjob-${randomUUID()}`;
-  fs.mkdirSync(deps.outDir, { recursive: true });
+  const jobDir = path.join(deps.outDir, jobId);
+  fs.mkdirSync(jobDir, { recursive: true });
 
   const candidateModels = [input.modelId, ...(input.failoverModels ?? [])];
   const preflights: ScenePreflight[] = compileBreakdownPreflights({
@@ -94,9 +95,10 @@ export async function submitCompiledVideoJob(
             previousLastFramePath: supportsChain ? currentLastFramePath : null,
             compiledRequest: preflight.exactRequestPayload,
           });
+          if (res.clipBytes.byteLength === 0) throw new Error('The video provider returned an empty clip.');
 
           const clipPath = path.join(
-            deps.outDir,
+            jobDir,
             `scene_${String(preflight.sceneIndex).padStart(2, '0')}_sub_${sub.subClipIndex}.mp4`,
           );
           fs.writeFileSync(clipPath, res.clipBytes);
@@ -105,7 +107,7 @@ export async function submitCompiledVideoJob(
 
           if (supportsChain && res.lastFrameBytes) {
             const lfPath = path.join(
-              deps.outDir,
+              jobDir,
               `scene_${String(preflight.sceneIndex).padStart(2, '0')}_sub_${sub.subClipIndex}_last.png`,
             );
             fs.writeFileSync(lfPath, res.lastFrameBytes);
@@ -124,15 +126,10 @@ export async function submitCompiledVideoJob(
     }
 
     const stitchedPath = path.join(
-      deps.outDir,
+      jobDir,
       `scene_${String(preflight.sceneIndex).padStart(2, '0')}_stitched.mp4`,
     );
-    if (deps.stitchClips) {
-      await deps.stitchClips(clipPaths, stitchedPath);
-    } else {
-      const bufs = clipPaths.map((p) => fs.readFileSync(p));
-      fs.writeFileSync(stitchedPath, Buffer.concat(bufs));
-    }
+    await deps.stitchClips(clipPaths, stitchedPath);
 
     allSceneClips.push(stitchedPath);
     prevSceneLastFramePath = currentLastFramePath;
@@ -148,13 +145,8 @@ export async function submitCompiledVideoJob(
     });
   }
 
-  const finalStitchedPath = path.join(deps.outDir, `${jobId}_final.mp4`);
-  if (deps.stitchClips) {
-    await deps.stitchClips(allSceneClips, finalStitchedPath);
-  } else {
-    const bufs = allSceneClips.map((p) => fs.readFileSync(p));
-    fs.writeFileSync(finalStitchedPath, Buffer.concat(bufs));
-  }
+  const finalStitchedPath = path.join(jobDir, `${jobId}_final.mp4`);
+  await deps.stitchClips(allSceneClips, finalStitchedPath);
 
   const result: CompiledRenderResult = {
     jobId,

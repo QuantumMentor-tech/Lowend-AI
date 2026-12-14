@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../../src/core/db/sqlite';
@@ -163,6 +163,7 @@ describe('End-to-End: 2-Episode Micro-Drama through all 8 parts', () => {
             entities,
             registry,
             outDir: path.join(dir, 'video', `ep${epNum}`),
+            stitchClips: async ([firstClip], output) => copyFileSync(firstClip, output),
             executeClip: async () => ({
               clipBytes: Uint8Array.from([10, 20, 30, 40]),
               lastFrameBytes: Uint8Array.from([1, 1, 1]),

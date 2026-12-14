@@ -17,6 +17,7 @@ export interface PipelineScene extends NarrationSceneInput {
 }
 
 export interface BuildJobParams {
+  encoderPreference?: 'auto' | 'gpu' | 'cpu';
   projectId: string;
   /** preview | full | changed. `preview` is also honoured from the old flag. */
   mode?: BuildMode;
@@ -111,6 +112,7 @@ export interface PipelineDeps {
 }
 
 export interface BuildRenderMeta {
+  encoderPreference?: 'auto' | 'gpu' | 'cpu';
   failedScenes: number[];
   lowUsd: number;
   highUsd: number;
@@ -303,6 +305,7 @@ export function createBuildEverythingJob(deps: PipelineDeps): JobDefinition {
         cacheKey: JSON.stringify({
           projectId: input.projectId,
           timelineOptions,
+          encoderPreference: input.encoderPreference ?? 'auto',
           nonce: input.mode === 'changed' ? null : (input.nonce ?? null),
         }),
         async run(ctx) {
@@ -319,6 +322,7 @@ export function createBuildEverythingJob(deps: PipelineDeps): JobDefinition {
             },
             {
               failedScenes: [...failed].sort((a, b) => a - b),
+              encoderPreference: input.encoderPreference,
               lowUsd: input.estimate?.lowUsd ?? 0,
               highUsd: input.estimate?.highUsd ?? 0,
               startedAt: since,

@@ -120,8 +120,8 @@ export function parseFfmpegVersion(output: string): string | null {
 }
 
 /**
- * Resolve + probe once per process. The result is cached because probing
- * spawns FFmpeg twice and the binary cannot change mid-session.
+ * Resolve and cache the encoder check. An advertised hardware encoder may
+ * still be unusable with the installed driver or without a supported GPU.
  */
 export function createFfmpegToolchain(deps: FfmpegToolchainDeps): {
   info(): Promise<FfmpegToolchainInfo>;
@@ -143,7 +143,19 @@ export function createFfmpegToolchain(deps: FfmpegToolchainDeps): {
       version = null;
       encoders = [];
     }
-    return { ...resolved, version, encoders, encoder: pickEncoder(encoders) };
+    let candidates = encoders;
+    let encoder = pickEncoder(candidates);
+    while (encoder.hardware) {
+      const check = await deps.run(resolved.path, [
+        '-hide_banner', '-nostdin', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'color=size=320x240:rate=25',
+        '-frames:v', '1', '-c:v', encoder.name, ...encoder.args, '-f', 'null', '-',
+      ]).catch(() => null);
+      if (check?.code === 0) break;
+      candidates = candidates.filter((name) => name !== encoder.name);
+      encoder = pickEncoder(candidates);
+    }
+    return { ...resolved, version, encoders, encoder };
   };
 
   return {
