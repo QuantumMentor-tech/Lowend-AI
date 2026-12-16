@@ -140,8 +140,8 @@ export class JobWorkerHost {
         if (message.recovered.length) {
           this.opts.logger.info(`worker recovered ${message.recovered.length} interrupted job(s)`);
         }
-        this.flush();
         this.opts.onReady?.();
+        this.flush();
         break;
       }
       case 'event':

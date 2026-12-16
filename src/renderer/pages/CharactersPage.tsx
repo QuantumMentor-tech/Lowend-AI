@@ -321,7 +321,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
         </p>
       )}
 
-      <div className="grid gap-4">
+      <div className="studio-split">
         <Card>
           <CardTitle>{t('characters.castTitle')}</CardTitle>
           {!snapshot || snapshot.characters.length === 0 ? (
@@ -342,7 +342,7 @@ export default function CharactersPage({ workspace }: { workspace: ScriptWorkspa
           )}
         </Card>
 
-        <Card>
+        <Card className="studio-span">
           <CardTitle>{t('characters.contactSheet')}</CardTitle>
           <p className="mt-1 text-xs text-text-muted">{t('characters.contactSheetHint')}</p>
           {!snapshot || snapshot.contactSheet.length === 0 ? (

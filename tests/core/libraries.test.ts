@@ -173,8 +173,8 @@ describe('Camera Angle Library, AI Proposal & Model Mapping', () => {
       expect(mapped.provider).toBe('gemini');
       expect(mapped.modelStatus).toBe('verified');
       expect(mapped.clampedLimits.durationSec).toBe(15);
-      expect(mapped.clampedLimits.aspect).toBe('16:9');
-      expect(mapped.warnings.length).toBeGreaterThanOrEqual(2);
+      expect(mapped.clampedLimits.aspect).toBe('9:16');
+      expect(mapped.warnings.length).toBeGreaterThanOrEqual(1);
     } finally {
       cleanup();
     }

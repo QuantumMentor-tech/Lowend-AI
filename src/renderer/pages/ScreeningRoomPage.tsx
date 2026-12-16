@@ -5,6 +5,7 @@ import type {
   ScreeningScene,
 } from '../../shared/screening';
 import type { ScriptWorkspace } from '../features/script/useScriptWorkspace';
+import { mediaUrlFor } from '../../shared/media';
 import TimelineEditor from '../features/render/TimelineEditor';
 import { getApi } from '../lib/bridge';
 import Button from '../components/Button';
@@ -238,8 +239,8 @@ export default function ScreeningRoomPage({ workspace }: ScreeningRoomPageProps)
           <TimelineEditor workspace={workspace} />
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-2 lg:col-span-4">
+        <div className="studio-voice">
+          <aside className="studio-pin space-y-2" aria-label="Episodes">
             <CardTitle>Episodes ({episodes.length})</CardTitle>
             {episodes.length === 0 ? (
               <Card>
@@ -249,13 +250,12 @@ export default function ScreeningRoomPage({ workspace }: ScreeningRoomPageProps)
               </Card>
             ) : (
               episodes.map((ep) => (
-                <div
+                <button
                   key={ep.id}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
+                  aria-pressed={selectedId === ep.id}
                   onClick={() => setSelectedId(ep.id)}
-                  onKeyDown={(e) => e.key === 'Enter' && setSelectedId(ep.id)}
-                  className={`cursor-pointer rounded-xl border p-3 text-xs transition-colors ${
+                  className={`block w-full rounded-lg border p-3 text-left text-xs transition-colors ${
                     selectedId === ep.id
                       ? 'border-primary bg-primary/5'
                       : 'border-border bg-white hover:border-primary/50 dark:border-border dark:bg-surface'
@@ -272,12 +272,12 @@ export default function ScreeningRoomPage({ workspace }: ScreeningRoomPageProps)
                   <div className="mt-1 text-[11px] text-text-muted">
                     {ep.scenes.length} scene(s) · {ep.modelId}
                   </div>
-                </div>
+                </button>
               ))
             )}
-          </div>
+          </aside>
 
-          <div className="space-y-4 lg:col-span-8">
+          <div className="min-w-0 space-y-4">
             {activeEpisode && (
               <>
                 <Card>
@@ -290,27 +290,25 @@ export default function ScreeningRoomPage({ workspace }: ScreeningRoomPageProps)
                       Mark Episode Approved
                     </Button>
                   </div>
-                  <div className="mt-3 rounded-lg border border-border/80 bg-black/5 p-3 dark:bg-black/30">
+                  <div className="studio-preview mt-3">
                     {activeTake?.clipPath || activeEpisode.stitchedVideoPath ? (
                       <video
                         controls
-                        className="max-h-64 w-full rounded"
-                        src={activeTake?.clipPath ?? activeEpisode.stitchedVideoPath ?? undefined}
+                        preload="metadata"
+                        aria-label="Episode preview"
+                        src={mediaUrlFor(activeTake?.clipPath || activeEpisode.stitchedVideoPath || '')}
                       />
                     ) : (
-                      <div className="text-xs text-text-muted">No playable clip path yet.</div>
+                      <div className="grid min-h-44 place-items-center p-5 text-caption">No playable clip yet.</div>
                     )}
-                    <div className="mt-2 text-[11px] text-text-muted">
-                      Stitched episode: <code>{activeEpisode.stitchedVideoPath ?? 'none'}</code>
-                    </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-medium text-text-muted">Export:</span>
                     {(
                       ['mp4', 'timeline_json', 'fcpxml', 'premiere', 'edl', 'srt'] as const
                     ).map((fmt) => (
-                      <Button key={fmt} variant="ghost" onClick={() => void handleExport(fmt)}>
-                        {fmt}
+                      <Button key={fmt} variant={fmt === 'mp4' ? 'primary' : 'ghost'} onClick={() => void handleExport(fmt)}>
+                        {fmt === 'mp4' ? 'Export MP4' : fmt}
                       </Button>
                     ))}
                   </div>
@@ -402,7 +400,7 @@ export default function ScreeningRoomPage({ workspace }: ScreeningRoomPageProps)
                           </div>
                           {side.take && (
                             <>
-                              <video controls className="w-full rounded" src={side.take.clipPath} />
+                              <video controls preload="metadata" aria-label={side.label} className="w-full rounded" src={mediaUrlFor(side.take.clipPath)} />
                               <div className="text-[11px] text-text-muted">
                                 Provider: {side.take.provider} · {side.take.durationSec}s
                               </div>

@@ -408,6 +408,10 @@ export function createBackend(options: BackendOptions = {}): Backend {
       providers: async () => [...PROVIDERS],
       list: async () =>
         PROVIDERS.map((p) => metas[p.id] ?? { provider: p.id, configured: false, hint: null, updatedAt: null }),
+      connect: vi.fn(async (provider: string, key: string) => {
+        metas[provider] = { provider, configured: true, hint: `••••${key.slice(-4)}`, updatedAt: Date.now() };
+        return { ok: true, message: 'Connection verified.', latencyMs: 42 };
+      }),
       set: async (provider, key) => {
         if (key.trim().length < 8) return { ok: false, error: 'invalid-key' };
         metas[provider] = {
@@ -619,6 +623,7 @@ export function createBackend(options: BackendOptions = {}): Backend {
       swap: vi.fn(async (): Promise<AiResult<VisualAssetInfo>> => ({ ok: true, value: FAKE_VISUAL })),
       upload: vi.fn(async (): Promise<AiResult<VisualAssetInfo>> => ({ ok: true, value: FAKE_VISUAL })),
       importClip: vi.fn(async (): Promise<AiResult<VisualAssetInfo>> => ({ ok: true, value: FAKE_VISUAL })),
+      generateClip: vi.fn(async (): Promise<AiResult<VisualAssetInfo>> => ({ ok: true, value: FAKE_VISUAL })),
       openAsset: vi.fn(async () => ({ ok: true })),
     },
     narration: {

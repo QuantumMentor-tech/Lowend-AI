@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openDatabase } from '../../src/core/db/sqlite';
@@ -10,6 +10,14 @@ import { StudioService } from '../../src/core/studio/service';
 import { ConsistencyStore } from '../../src/core/consistency';
 import { CameraPresetStore } from '../../src/core/camera';
 import { NovelStore } from '../../src/core/novels';
+import { pcmToWav } from '../../src/core/audio/wav';
+import { inspectAudio, inspectImage } from '../../src/core/director/media';
+import { lintPromptTags } from '../../src/core/consistency/linter';
+import { CLOCK_SCRIPT } from '../clock-story';
+
+const previewPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY/i/lOE/AAbvAqQmCdQ0AAAAAElFTkSuQmCC', 'base64');
+const sheetPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAASSURBVBhXY/i/lOE/AwIwMAAAKUMCpG9GwFwAAAAASUVORK5CYII=', 'base64');
+const sampleWav = pcmToWav(new Uint8Array(4800));
 import {
   approveAssetsAndSync,
   approveCastAndWorld,
@@ -57,6 +65,67 @@ function makeEnv() {
 }
 
 describe('Director 3-Part Pipeline', () => {
+  it('keeps locations scoped to each scene and flags ambiguous or missing project places', async () => {
+    const { db, consistencyStore, cleanup } = makeEnv();
+    try {
+      const projectId = 'clock-garden';
+      const addPlace = (name: string, owner = projectId, aliases: string[] = []) =>
+        consistencyStore.save({ name, tag: name, type: 'place', scope: 'project', projectId: owner, prompt: name, aliases });
+      addPlace('Platform');
+      addPlace('Greenhouse', projectId, ['@glasshouse']);
+      addPlace('Depot', 'another-project');
+      const input = {
+        projectId,
+        sceneFrameMode: 2 as const,
+        screenplayText: [
+          '## Scene 1: Repairs\n@Mira works at the @glasshouse before sunset.',
+          '## Scene 2: The bell\nDev hears the brass clock strike on the Platform.',
+          '## Scene 3: In transit\n@Greenhouse and @Platform are both mentioned.',
+          '## Scene 4: Elsewhere\n@Dev looks for the @Depot.',
+        ].join('\n\n'),
+      };
+      const deps = { cameraStore: new CameraPresetStore(db), consistencyStore };
+      const offline = await buildSceneBreakdown(input, deps);
+      expect(offline.scenes.map((scene) => scene.place)).toEqual([
+        '@greenhouse', '@platform', 'Multiple locations mentioned — confirm scene location', 'Location to be confirmed',
+      ]);
+      expect(offline.scenes[0]!.keyframePrompts.every((frame) => frame.prompt.includes('@greenhouse'))).toBe(true);
+      expect(offline.scenes[1]!.keyframePrompts.every((frame) => frame.prompt.includes('@platform'))).toBe(true);
+
+      const provider = await buildSceneBreakdown(input, {
+        ...deps,
+        runLlm: async () => ({
+          provider: 'stub',
+          model: 'stub',
+          text: JSON.stringify({ scenes: offline.scenes.slice(0, 2).map((scene) => ({
+            ...scene, place: '@depot', keyframePrompts: [
+              { slot: 'start', prompt: 'Opening shot at @depot' }, { slot: 'end', prompt: 'Closing shot at @depot' },
+            ],
+          })) }),
+        }),
+      });
+      expect(provider.scenes.map((scene) => scene.place)).toEqual(['@greenhouse', '@platform']);
+      expect(provider.scenes.flatMap((scene) => scene.keyframePrompts).every((frame) => !frame.prompt.includes('@depot'))).toBe(true);
+    } finally {
+      cleanup();
+    }
+  });
+  it('resolves project declarations, flags real ambiguity and hides tags from other projects', () => {
+    const { consistencyStore, cleanup } = makeEnv();
+    try {
+      const declarations = [{ name: 'Mira', type: 'character' }, { name: 'Greenhouse', type: 'place' }] as const;
+      const other = consistencyStore.save({ name: 'Dev', tag: '@dev', type: 'character', prompt: 'Mechanic', scope: 'project', projectId: 'other' });
+      const prompt = '@Mira at the @Greenhouse with @Dev and @Missing';
+      const report = lintPromptTags(prompt, [other], 'clock', declarations);
+      expect(report.unknownTags).toEqual(['@Dev', '@Missing']);
+      expect(report.matches.slice(0, 2).map((match) => match.status)).toEqual(['resolved', 'resolved']);
+      expect(lintPromptTags('@Dev', [other], 'other').ok).toBe(true);
+      expect(lintPromptTags('@Mira', [], 'clock', [...declarations, { name: 'Mira', type: 'place' }])
+        .ambiguousTags).toEqual(['@Mira']);
+    } finally {
+      cleanup();
+    }
+  });
   it('Part 1: enforces transcript rights notice and produces schema-validated Story Bible', async () => {
     await expect(
       generateStoryBibleDraft({
@@ -189,7 +258,7 @@ describe('Director 3-Part Pipeline', () => {
           studioService,
           synthesizeChunk: async () => {
             synthCalls++;
-            return { bytes: Uint8Array.from([1, 2, 3, 4]) };
+            return { bytes: sampleWav };
           },
         },
       );
@@ -216,7 +285,7 @@ describe('Director 3-Part Pipeline', () => {
           studioService,
           synthesizeChunk: async () => {
             resumedCalls++;
-            return { bytes: Uint8Array.from([5, 6]) };
+            return { bytes: sampleWav };
           },
         },
       );
@@ -237,7 +306,7 @@ describe('Director 3-Part Pipeline', () => {
   });
 
   it('Parts 4-6: generates & approves sheets/Voices, converts/recreates screenplay, breaks down scenes (2/3 frames) & gates Part 7', async () => {
-    const { db, studioService, consistencyStore, novelStore, cleanup } = makeEnv();
+    const { dir, db, studioService, consistencyStore, novelStore, cleanup } = makeEnv();
     try {
       const cameraStore = new CameraPresetStore(db);
       const setup = {
@@ -252,8 +321,8 @@ describe('Director 3-Part Pipeline', () => {
         genres: ['Mystery'],
         visualStyle: 'Donghua',
         culturalVersion: 'East Asian',
-        storyInputKind: 'description' as const,
-        storyInputText: 'Lantern keepers solve spirit mysteries.',
+        storyInputKind: 'partial_script' as const,
+        storyInputText: CLOCK_SCRIPT,
         transcriptRightsConfirmed: false,
       };
       const bible = await generateStoryBibleDraft(setup);
@@ -264,20 +333,55 @@ describe('Director 3-Part Pipeline', () => {
         consistencyStore,
       });
 
-      // Part 4: Generate consistency sheets & Voices/ samples, then approve + sync
-      const assets = await generateConsistencyAssets(
-        { projectId: created.projectId, imageModel: 'flux2-klein', ttsVoice: 'en-US-AriaNeural' },
-        { studioService, consistencyStore },
-      );
-      expect(assets.items.length).toBeGreaterThanOrEqual(5);
+      studioService.continuitySaveBible(created.projectId, bible.rawText);
+      const deps = { studioService, consistencyStore };
+      const input = { projectId: created.projectId };
+      const entities = consistencyStore.list({ scope: 'project', projectId: created.projectId });
+      const mira = entities.find((entity) => entity.name === 'Mira')!;
+      expect(mira).toBeDefined();
+      expect(entities.map((entity) => entity.name)).toEqual(expect.arrayContaining(['Mira', 'Dev', 'Greenhouse', 'Platform']));
+      const imported = path.join(dir, 'imported.png');
+      writeFileSync(imported, sheetPng);
+      consistencyStore.save({ ...mira, images: [imported] });
+      const missing = await generateConsistencyAssets(input, deps);
+      expect(missing.items.filter((item) => item.imageStatus?.status === 'failed')).toHaveLength(missing.items.length - 1);
+      expect(missing.items.find((item) => item.name === 'Mira')?.imageStatus?.status).toBe('user-supplied');
+      expect(() => approveAssetsAndSync(input.projectId, missing, deps)).toThrow(/must be usable/);
+
+      let quotaCalls = 0;
+      const partial = await generateConsistencyAssets(input, {
+        ...deps,
+        generateImage: async () => {
+          if (++quotaCalls === 1) return { bytes: sheetPng, mime: 'image/png' };
+          throw new Error('429 RESOURCE_EXHAUSTED: quota is zero');
+        },
+        synthesizeVoice: async () => ({ bytes: pcmToWav(new Uint8Array()), mime: 'audio/wav' }),
+      });
+      expect(partial.items.find((item) => item.imageStatus?.status === 'failed')?.imageStatus?.detail).toContain('quota is zero');
+      expect(partial.items.find((item) => item.type === 'character')?.voiceStatus?.status).toBe('failed');
+      expect(inspectAudio(pcmToWav(new Uint8Array()))).toBeNull();
+
+      let retryCalls = 0;
+      const assets = await generateConsistencyAssets(input, {
+        ...deps,
+        generateImage: async () => { retryCalls++; return { bytes: sheetPng, mime: 'image/png' }; },
+        synthesizeVoice: async () => ({ bytes: sampleWav, mime: 'audio/wav' }),
+      });
+      expect(retryCalls).toBe(assets.items.length - 2);
+      for (const original of partial.items.filter((item) => item.imagePath)) {
+        expect(assets.items.find((item) => item.entityId === original.entityId)?.imagePath).toBe(original.imagePath);
+      }
       const charItem = assets.items.find((i) => i.type === 'character');
       expect(charItem?.voiceAudioPath).toContain('Voices');
       expect(existsSync(charItem!.imagePath)).toBe(true);
       expect(existsSync(charItem!.voiceAudioPath!)).toBe(true);
 
-      const approvedAssets = approveAssetsAndSync(created.projectId, assets, {
-        consistencyStore,
-      });
+      expect(inspectImage(readFileSync(charItem!.imagePath))).toMatchObject({ width: 2, height: 2, usable: true });
+      expect(inspectAudio(readFileSync(charItem!.voiceAudioPath!))).toMatchObject({ mime: 'audio/wav', durationSec: 0.1 });
+      const approvedAssets = approveAssetsAndSync(created.projectId, assets, deps);
+      const reopened = await generateConsistencyAssets({ ...input, inspectOnly: true }, deps);
+      expect(reopened.approved).toBe(true);
+      expect(reopened.items.find((item) => item.name === 'Mira')?.imagePath).toBe(imported);
       expect(approvedAssets.state.approved).toBe(true);
       expect(approvedAssets.syncedCount).toBe(assets.items.length);
 
@@ -297,6 +401,9 @@ describe('Director 3-Part Pipeline', () => {
         { novelStore, studioService },
       );
       expect(existsSync(screenplay.scriptFilePath)).toBe(true);
+      expect(screenplay.screenplayText).toMatch(/Mira repairs a brass clock.*Greenhouse/);
+      expect(screenplay.screenplayText).toMatch(/Dev.*Platform/);
+      expect(screenplay.screenplayText).not.toMatch(/Lin Mei|Kai Ren|lantern courtyard/i);
 
       const recreated = await recreateEpisodeFromPart3(
         {
@@ -334,10 +441,22 @@ describe('Director 3-Part Pipeline', () => {
         ),
       ).rejects.toThrow(/Part 4/);
 
+      const failed = await renderSceneKeyframes({ projectId: created.projectId, breakdown, part4Approved: true }, {
+        ...deps, generateImage: async () => { throw new Error('429 RESOURCE_EXHAUSTED'); },
+      });
+      expect(failed.renderedCount).toBe(0);
+      expect(failed.breakdown.scenes[0]?.keyframePrompts[0]?.imageStatus?.detail).toContain('RESOURCE_EXHAUSTED');
+      const legacy = path.join(studioService.state(created.projectId)!.folder!.folderPath,
+        'Images_and_Consistency', 'Scenes', 'scene_01_start.png');
+      writeFileSync(legacy, previewPng);
+      const preview = await renderSceneKeyframes({ projectId: created.projectId, breakdown, part4Approved: true }, deps);
+      expect(preview.renderedCount).toBe(0);
+      expect(preview.breakdown.scenes[0]?.keyframePrompts[0]?.imageStatus?.status).toBe('placeholder');
       const rendered = await renderSceneKeyframes(
-        { projectId: created.projectId, breakdown, part4Approved: true },
-        { studioService, consistencyStore },
+        { projectId: created.projectId, breakdown: preview.breakdown, part4Approved: true },
+        { ...deps, generateImage: async () => ({ bytes: sheetPng }) },
       );
+      expect(readFileSync(legacy)).toEqual(previewPng);
       expect(rendered.renderedCount).toBe(breakdown.scenes.length * 3);
       expect(existsSync(rendered.breakdown.scenes[0]!.keyframePrompts[0]!.imagePath!)).toBe(true);
 

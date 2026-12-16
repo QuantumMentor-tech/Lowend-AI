@@ -149,7 +149,7 @@ describe('filling a plan', () => {
   });
 
   it('records uploaded files as user-supplied', async () => {
-    const { deps, store } = setup();
+    const { deps, store, run } = setup();
     const plan = planVisuals(SCENES, SETTINGS);
     const asset = await saveUploadedAsset(deps, {
       projectId: 'p1',
@@ -161,6 +161,8 @@ describe('filling a plan', () => {
     expect(asset.source).toBe('upload');
     expect(asset.license).toContain('User-supplied');
     expect(store.list('p1')[0].model).toBe('my-photo.png');
+    expect(await fillGroup(deps, { projectId: 'p1', group: plan.groups[0], settings: SETTINGS })).toEqual(asset);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('hashes the same prompt to the same key', () => {

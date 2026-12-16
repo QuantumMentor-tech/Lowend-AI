@@ -3,6 +3,9 @@
 import { Card, CardTitle } from '../../components/Page';
 import Button from '../../components/Button';
 import type { EditorClip, EditorTimeline, TimelineIssue } from '../../../shared/editor';
+import { mediaUrlFor } from '../../../shared/media';
+import { planVisuals } from '../../../core/visuals/pacing';
+import { getApi } from '../../lib/bridge';
 import {
   applyFix,
   buildEditorTimeline,
@@ -51,7 +54,7 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
           idx: scene.idx,
           title: scene.chapter || `Scene ${scene.idx + 1}`,
           text: scene.narration,
-          durationSec: Math.max(2.5, Math.min(8, scene.narration.split(/\s+/).length / 2.6 || 3)),
+          durationSec: scene.estDurationSec || 3,
           imagePath: null,
         })),
         '16:9',
@@ -67,13 +70,39 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
   const [playing, setPlaying] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
-  const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const objectUrls = useRef<string[]>([]);
   const mediaInput = useRef<HTMLInputElement>(null);
   const pictureInput = useRef<HTMLInputElement>(null);
   const issues = useMemo(() => checkTimeline(timeline), [timeline]);
   const selected = timeline.clips.find((clip) => clip.id === selectedId) ?? null;
   const activePicture = clipsAt(timeline, 'pictures', playhead)[0];
   const activeVoice = clipsAt(timeline, 'voice', playhead)[0];
+  const previewUrl = activePicture?.previewUrl ?? (activePicture?.path ? mediaUrlFor(activePicture.path) : null);
+
+  useEffect(() => {
+    const urls = objectUrls.current;
+    return () => urls.splice(0).forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    const plan = planVisuals(workspace.project.scenes, { pacing: 'normal', source: 'auto', aspect: '16:9', mood: '' });
+    void getApi().visuals.assets(workspace.projectId).then((assets) => {
+      if (!current || assets.length === 0) return;
+      const byGroup = new Map(assets.map((asset) => [asset.groupIndex, asset]));
+      setHistory((entries) => entries.map((entry) => ({
+        ...entry,
+        clips: entry.clips.map((clip) => {
+          if (clip.track !== 'pictures' || clip.path || typeof clip.sceneIdx !== 'number') return clip;
+          const mapping = plan.sceneMap[clip.sceneIdx];
+          const asset = mapping ? byGroup.get(mapping.group) : undefined;
+          if (!asset) return clip;
+          return { ...clip, path: asset.path, media: /\.(mp4|mov|webm|mkv|m4v)$/i.test(asset.path) ? 'video' : 'still' };
+        }),
+      })));
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [workspace.projectId, workspace.project.scenes]);
 
   useEffect(() => {
     if (!playing) return;
@@ -126,7 +155,7 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
   const importMedia = (file: File | undefined) => {
     if (!file) return;
     const url = URL.createObjectURL(file);
-    setMediaUrl(url);
+    objectUrls.current.push(url);
     commit({
       ...timeline,
       clips: [
@@ -148,11 +177,13 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
   const replaceClip = (file: File | undefined) => {
     if (!file || !selected) return;
     const url = URL.createObjectURL(file);
-    setMediaUrl(url);
+    objectUrls.current.push(url);
     commit({
       ...timeline,
       clips: timeline.clips.map((clip) =>
-        clip.id === selected.id ? { ...clip, label: file.name, path: file.name, previewUrl: url } : clip,
+        clip.id === selected.id
+          ? { ...clip, label: file.name, path: file.name, previewUrl: url, media: file.type.startsWith('video') ? 'video' : 'still' }
+          : clip,
       ),
     });
   };
@@ -246,8 +277,10 @@ export default function TimelineEditor({ workspace }: { workspace: ScriptWorkspa
         <div className="rounded-lg border border-border p-2 text-xs dark:border-border" data-testid="timeline-preview">
           <p className="text-[11px] uppercase tracking-wide text-text-muted">Live preview</p>
           <div className="mt-2 flex aspect-video items-center justify-center overflow-hidden rounded bg-black text-text-muted">
-            {mediaUrl || activePicture?.previewUrl ? (
-              <img src={mediaUrl ?? activePicture?.previewUrl} alt="timeline preview" className="h-full w-full object-cover" />
+            {previewUrl ? (
+              activePicture?.media === 'video'
+                ? <video src={previewUrl} aria-label="Timeline video preview" controls muted className="h-full w-full object-cover" />
+                : <img src={previewUrl} alt="Timeline picture preview" className="h-full w-full object-cover" />
             ) : (
               <span>{activePicture?.label ?? 'No picture'}</span>
             )}

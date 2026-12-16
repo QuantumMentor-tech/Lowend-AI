@@ -28,7 +28,11 @@ function setup() {
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as Logger,
     onEvent: (event) => events.push(event),
     onStatus: (status) => statuses.push(status),
-    onReady: () => { readyCount += 1; },
+    onReady: () => {
+      readyCount += 1;
+      host.send({ type: 'config', outDir: '/exports' });
+      host.send({ type: 'keys', keys: {} });
+    },
     forkChild: () => child,
   });
   return { child, host, events, statuses, ready: () => readyCount };
@@ -42,7 +46,9 @@ describe('JobWorkerHost', () => {
     expect(child.send).not.toHaveBeenCalled();
 
     child.emit('message', { type: 'ready', recovered: [] });
-    expect(child.send).toHaveBeenCalledWith({ type: 'start', input: { id: 'a' } });
+    expect(child.send).toHaveBeenNthCalledWith(1, { type: 'config', outDir: '/exports' });
+    expect(child.send).toHaveBeenNthCalledWith(2, { type: 'keys', keys: {} });
+    expect(child.send).toHaveBeenNthCalledWith(3, { type: 'start', input: { id: 'a' } });
     expect(ready()).toBe(1);
     expect(host.status().ready).toBe(true);
     expect(events).toEqual([]);

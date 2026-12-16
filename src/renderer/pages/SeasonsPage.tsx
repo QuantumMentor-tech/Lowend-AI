@@ -259,8 +259,8 @@ export default function SeasonsPage({ workspace }: { workspace: ScriptWorkspace 
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <div className="grid gap-4">
+      <div className="studio-voice">
+        <div className="studio-pin grid min-w-0 gap-4">
           <Card id="season-new">
             <CardTitle>{t('season.new')}</CardTitle>
             <label className={LABEL}>

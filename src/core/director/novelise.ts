@@ -12,6 +12,10 @@ import type { NovelStore } from '../novels';
 import { sanitizeFolderName } from '../studio/folders';
 import type { StudioService } from '../studio/service';
 import type { DirectorLlmDeps } from './bible';
+import { STORY_SOURCE_HEADING } from './bible';
+import { parseScript } from '../script';
+import { concatWav } from '../audio';
+import { inspectAudio, readMedia } from './media';
 
 /**
  * Split long prose into sentence-boundary chunks of at most `maxChars`
@@ -59,7 +63,7 @@ export async function noveliseEpisodeChunked(
     studioService: StudioService;
     novelStore: NovelStore;
   },
-): Promise<{ chapter: NovelChapter; novelFilePath: string; chunksGenerated: number }> {
+): Promise<{ chapter: NovelChapter; novelFilePath: string; chunksGenerated: number; draftMode: 'provider' | 'source' | 'template' }> {
   const chunkCount = Math.max(1, Math.min(6, input.chunks ?? 3));
   const continuity = deps.studioService.continuityContext(
     input.projectId,
@@ -67,6 +71,9 @@ export async function noveliseEpisodeChunked(
     input.title,
   );
   const state = deps.studioService.state(input.projectId);
+  const bible = state?.bible?.text ?? '';
+  const sourceIndex = bible.indexOf(STORY_SOURCE_HEADING);
+  const source = sourceIndex < 0 ? '' : bible.slice(sourceIndex + STORY_SOURCE_HEADING.length).trim();
 
   const existingList = deps.novelStore.list({
     projectId: input.projectId,
@@ -76,6 +83,7 @@ export async function noveliseEpisodeChunked(
 
   const beats = ['Opening & Atmosphere', 'Rising Conflict & Confrontation', 'Climax & Episode Hook'];
   const parts: string[] = [];
+  let usedFallback = false;
 
   for (let i = 0; i < chunkCount; i++) {
     const beat = beats[i] ?? `Section ${i + 1}`;
@@ -85,6 +93,7 @@ export async function noveliseEpisodeChunked(
         const prompt = [
           `Write chunk ${i + 1}/${chunkCount} (${beat}) of Season ${input.seasonNumber}, Episode ${input.episodeNumber}: "${input.title}".`,
           `Continuity context:\n${continuity.text}`,
+          source ? `Source story:\n${source}` : '',
           prevTail ? `Continue seamlessly from:\n...${prevTail}` : '',
           'Write vivid, cohesive novel prose (no markdown headers).',
         ]
@@ -100,12 +109,16 @@ export async function noveliseEpisodeChunked(
       }
     }
 
-    parts.push(
-      `[${beat}] In Season ${input.seasonNumber}, Episode ${input.episodeNumber} ("${input.title}"), the scene unfolds with deliberate pacing. ` +
-        (continuity.text
-          ? `Grounded in continuity: ${continuity.text.slice(0, 180).replace(/\s+/g, ' ')}.`
-          : 'The characters step forward into the lantern-lit courtyard as tension mounts.'),
-    );
+    usedFallback = true;
+    if (source) {
+      const scenes = parseScript(source).scenes;
+      const adapted = scenes.map((scene) => [scene.imgPrompt, scene.narration,
+        ...scene.dialogue.map(({ speaker, text }) => `${speaker}: ${text}`)].filter(Boolean).join('\n'));
+      parts.splice(0, parts.length, ...adapted.filter(Boolean));
+      if (!parts.length) parts.push(source);
+      break;
+    }
+    parts.push(`[Template — ${beat}] Add the source events for "${input.title}" here.`);
   }
 
   const fullText = parts.join('\n\n');
@@ -118,7 +131,8 @@ export async function noveliseEpisodeChunked(
     title: input.title,
     text: fullText,
     regenerate: Boolean(existing),
-    note: existing ? 'Re-novelised (chunked)' : 'Novelised (chunked)',
+    note: usedFallback ? (source ? 'Offline draft from source scenes' : 'Novel template — source needed')
+      : existing ? 'Re-novelised (chunked)' : 'Novelised (chunked)',
   });
 
   // Save to <projectFolder>/Novel/S{s}E{e}_{title}.txt
@@ -130,7 +144,8 @@ export async function noveliseEpisodeChunked(
   const novelFilePath = path.join(novelDir, fileName);
   fs.writeFileSync(novelFilePath, `${chapter.title}\n\n${chapter.text}\n`, 'utf8');
 
-  return { chapter, novelFilePath, chunksGenerated: parts.length };
+  return { chapter, novelFilePath, chunksGenerated: parts.length,
+    draftMode: usedFallback ? source ? 'source' : 'template' : 'provider' };
 }
 
 export async function runChunkedTts(
@@ -144,6 +159,7 @@ export async function runChunkedTts(
     novelStore: NovelStore;
     studioService: StudioService;
     synthesizeChunk: (text: string, voice: string, outPath: string) => Promise<{ bytes: Uint8Array }>;
+    joinAudio?: (inputs: string[], output: string) => Promise<void>;
     onProgress?: (progress: ChunkedTtsProgress) => void;
   },
 ): Promise<ChunkedTtsProgress> {
@@ -159,14 +175,20 @@ export async function runChunkedTts(
   fs.mkdirSync(audioDir, { recursive: true });
 
   const chunkPaths: string[] = [...(input.resumeFrom?.chunkPaths ?? [])];
-  let completed = Math.min(input.resumeFrom?.completedChunks ?? 0, chunks.length);
+  let completed = 0;
+  const resumeLimit = Math.min(input.resumeFrom?.completedChunks ?? 0, chunks.length);
+  while (completed < resumeLimit && inspectAudio(readMedia(chunkPaths[completed]))) completed++;
+  chunkPaths.length = completed;
 
   for (let i = completed; i < chunks.length; i++) {
-    const chunkPath = path.join(
+    const chunkBase = path.join(
       audioDir,
-      `${chapter.id}_chunk_${String(i + 1).padStart(3, '0')}.wav`,
+      `${chapter.id}_chunk_${String(i + 1).padStart(3, '0')}`,
     );
-    const { bytes } = await deps.synthesizeChunk(chunks[i]!, voice, chunkPath);
+    const { bytes } = await deps.synthesizeChunk(chunks[i]!, voice, chunkBase + '.wav');
+    const media = inspectAudio(bytes);
+    if (!media) throw new Error('Narration provider returned empty or invalid audio.');
+    const chunkPath = chunkBase + '.' + media.extension;
     fs.writeFileSync(chunkPath, bytes);
     chunkPaths[i] = chunkPath;
     completed = i + 1;
@@ -180,13 +202,17 @@ export async function runChunkedTts(
     });
   }
 
-  // Stitch chunk files into final Audio/S{s}E{e}_{title}.wav
-  const finalName = `S${chapter.seasonNumber}E${chapter.chapterNumber}_${sanitizeFolderName(chapter.title)}.wav`;
-  const outputPath = path.join(audioDir, finalName);
-  const buffers = chunkPaths
-    .filter((p) => fs.existsSync(p))
-    .map((p) => fs.readFileSync(p));
-  fs.writeFileSync(outputPath, buffers.length > 0 ? Buffer.concat(buffers) : Buffer.alloc(0));
+  const buffers = chunkPaths.map((file) => fs.readFileSync(file));
+  if (!buffers.length || buffers.some((bytes) => !inspectAudio(bytes))) throw new Error('No usable narration was produced.');
+  const joined = buffers.length === 1 ? buffers[0] : concatWav(buffers);
+  const extension = joined ? inspectAudio(joined)?.extension : 'wav';
+  if (!extension) throw new Error('Could not validate the final narration.');
+  const outputPath = path.join(audioDir,
+    `S${chapter.seasonNumber}E${chapter.chapterNumber}_${sanitizeFolderName(chapter.title)}.${extension}`);
+  if (joined) fs.writeFileSync(outputPath, joined);
+  else if (deps.joinAudio) await deps.joinAudio(chunkPaths, outputPath);
+  else throw new Error('Set up FFmpeg to join these narration files.');
+  if (!inspectAudio(readMedia(outputPath))) throw new Error('Could not validate the final narration.');
 
   // Archive previous version in NovelStore with the new narrated audio path
   deps.novelStore.save({

@@ -94,8 +94,9 @@ export default function HowToUsePage() {
         body="Type any error code (like auth, rate_limit, ENOSPC, or VULKAN_UNAVAILABLE) in the search box to jump to its fix."
       />
 
-      <div className="grid gap-4 lg:grid-cols-[270px_1fr]">
-        <Card className="h-fit">
+      <div className="studio-voice">
+        <Card className="studio-pin">
+          <div className="studio-section-header"><CardTitle>Help topics</CardTitle></div>
           <label className="text-[11px] uppercase tracking-wide text-text-muted">
             {t('howTo.search')}
             <input
@@ -106,7 +107,7 @@ export default function HowToUsePage() {
               placeholder="Search: timeline, voice, costs…"
             />
           </label>
-          <nav className="mt-3 max-h-[60vh] space-y-1 overflow-auto" aria-label="How-to topics">
+          <nav className="scrollbar-thin mt-3 max-h-[54vh] space-y-1 overflow-auto" aria-label="How-to topics">
             {topics.map((entry) => (
               <button
                 key={entry.id}

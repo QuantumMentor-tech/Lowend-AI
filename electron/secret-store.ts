@@ -41,6 +41,7 @@ const KEY_CHECKS: Record<string, (key: string) => KeyCheck> = {
     url: 'https://openrouter.ai/api/v1/key',
     headers: { Authorization: `Bearer ${key}` },
   }),
+  huggingface: (key) => ({ url: 'https://huggingface.co/api/whoami-v2', headers: { Authorization: `Bearer ${key}` } }),
   gemini: (key) => ({
     url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
     headers: { 'x-goog-api-key': key },
@@ -51,9 +52,8 @@ const KEY_CHECKS: Record<string, (key: string) => KeyCheck> = {
     acceptStatuses: [404],
   }),
   fal: (key) => ({
-    url: 'https://api.fal.ai/v1/models/usage?limit=1',
+    url: 'https://api.fal.ai/v1/models?limit=1',
     headers: { Authorization: `Key ${key}` },
-    acceptStatuses: [403],
   }),
   elevenlabs: (key) => ({
     url: 'https://api.elevenlabs.io/v1/user',
@@ -77,7 +77,8 @@ const KEY_CHECKS: Record<string, (key: string) => KeyCheck> = {
 
 const KEY_FORMATS: Record<string, RegExp | null> = {
   openrouter: /^sk-or-v1-.{16,}$/,
-  gemini: /^AIza[A-Za-z0-9_-]{20,}$/,
+  huggingface: /^hf_[A-Za-z0-9_-]{8,}$/,
+  gemini: /^(?:AIza[A-Za-z0-9_-]{20,}|AQ\.[A-Za-z0-9._=-]{8,})$/,
   higgsfield: /^[^:]+:.+$/,
   fal: /^\S{8,}$/,
   elevenlabs: /^sk_.{8,}$/,
@@ -187,7 +188,6 @@ export class SecretStore {
    * No key is ever returned, logged, or sent anywhere except that provider.
    */
   async test(provider: string): Promise<KeyTestResult> {
-    const started = Date.now();
     if (!this.cipher.isEncryptionAvailable()) {
       return {
         ok: false,
@@ -205,12 +205,39 @@ export class SecretStore {
         latencyMs: 0,
       };
     }
+    return this.check(provider, key);
+  }
+
+  /** Validate a candidate before updating encrypted storage. */
+  async connect(provider: string, rawKey: string): Promise<KeyTestResult> {
+    if (!this.cipher.isEncryptionAvailable()) {
+      return { ok: false, code: 'encryption-unavailable', message: 'Windows credential encryption is unavailable. The key could not be saved.', latencyMs: 0 };
+    }
+    const key = rawKey.trim();
+    const previous = this.read().providers[provider]?.cipher;
+    const result = await this.check(provider, key);
+    if (!result.ok) return result;
+    try {
+      if (this.read().providers[provider]?.cipher !== previous) {
+        return { ...result, ok: false, code: 'storage-error', message: 'The saved key changed during the check. Try connecting again.' };
+      }
+      if (this.save(provider, key).ok) return result;
+    } catch {
+      // A filesystem or encryption error must not expose the key in the renderer.
+    }
+    return { ...result, ok: false, code: 'storage-error', message: 'The provider accepted the key, but it could not be saved on this PC.' };
+  }
+
+  private async check(provider: string, key: string): Promise<KeyTestResult> {
+    const started = Date.now();
     const format = KEY_FORMATS[provider];
-    if (format && !format.test(key)) {
+    if (key.length < MIN_KEY_LENGTH || (format && !format.test(key))) {
       return {
         ok: false,
         code: 'invalid-key',
-        message: 'That key does not match the provider’s documented format.',
+        message: provider === 'gemini'
+          ? 'Paste the complete API key from Google AI Studio. It should begin with AQ. or AIza.'
+          : 'That key does not match the provider’s documented format.',
         latencyMs: Date.now() - started,
       };
     }
@@ -227,6 +254,7 @@ export class SecretStore {
       const response = await this.fetcher(check.url, {
         method: 'GET',
         headers: check.headers,
+        redirect: 'error',
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       const latencyMs = Date.now() - started;
@@ -237,7 +265,7 @@ export class SecretStore {
           latencyMs,
         };
       }
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401 || (provider === 'gemini' && response.status === 400)) {
         return {
           ok: false,
           code: 'invalid-key',
@@ -245,10 +273,21 @@ export class SecretStore {
           latencyMs,
         };
       }
+      if (response.status === 403) {
+        return {
+          ok: false,
+          code: 'permission-denied',
+          message: provider === 'gemini'
+            ? 'Google denied access (HTTP 403). Check the project status in Google AI Studio and confirm the key allows the Gemini API.'
+            : `${provider} denied access (HTTP 403). Check the key’s permissions for this provider.`,
+          latencyMs,
+        };
+      }
       if (response.status === 429) {
         return {
-          ok: true,
-          message: `${provider} accepted the key, but the account is rate limited right now (HTTP 429).`,
+          ok: false,
+          code: 'rate-limited',
+          message: `${provider} is rate limiting requests (HTTP 429). Wait a moment and retry.`,
           latencyMs,
         };
       }
@@ -262,7 +301,9 @@ export class SecretStore {
       return {
         ok: false,
         code: 'unreachable',
-        message: `Could not reach ${provider}: ${error instanceof Error ? error.message : String(error)}`,
+        message: error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+          ? `The connection to ${provider} timed out. Check your connection and retry.`
+          : `Could not reach ${provider}. Check your network connection and try again.`,
         latencyMs: Date.now() - started,
       };
     }

@@ -3,6 +3,8 @@
 // resources/catalog.json; these types only describe the shape.
 
 export type ProviderKind = 'llm' | 'image' | 'video' | 'tts' | 'music' | 'sfx' | 'stock';
+export const ROUTED_TASKS = ['llm', 'image', 'video', 'tts', 'music', 'sfx'] as const;
+export type ModelRouting = Partial<Record<(typeof ROUTED_TASKS)[number], string>>;
 
 export type PriceUnit = 'llm_tokens' | 'image' | 'video_second' | 'audio_second' | 'tts_1k_chars' | 'request' | 'clip';
 
@@ -27,6 +29,8 @@ export interface ProviderCapabilities {
   streaming?: boolean;
   /** Accepts reference images (identity/place sheets) as input. */
   reference?: boolean;
+  videoReferenceImages?: number;
+  videoFrameInterpolation?: boolean;
   maxSeconds?: number;
   maxCharacters?: number;
   formats?: string[];
@@ -73,6 +77,7 @@ export interface ProviderConfig {
 }
 
 export interface Offering {
+  timeoutMs?: number;
   id: string;
   kind: ProviderKind;
   provider: string;
@@ -105,6 +110,7 @@ export interface ModelDetection {
   source: ModelDetectionSource;
   models: string[];
   blocked: string[];
+  offerings?: Offering[];
   fetchedAt: number;
   message: string;
   code?: 'no-list-endpoint' | 'auth' | 'rate_limit' | 'timeout' | 'network' | 'server' | 'unsupported';
@@ -225,9 +231,12 @@ export interface ScriptWriterInput {
   minutes: number;
   tone: string;
   facts: 'facts' | 'fiction';
+  storyConstraint?: string;
   presetId?: string;
   mode?: string;
 }
+
+export type ScriptWriterBrief = Pick<ScriptWriterInput, 'topic' | 'minutes' | 'tone' | 'facts' | 'storyConstraint'>;
 
 export interface HookDoctorInput {
   projectId: string;
@@ -301,6 +310,7 @@ export interface CatalogView {
   configuredProviders: string[];
   /** Provider ids enabled in settings. */
   enabledProviders: string[];
+  modelRouting?: Record<string, { options: Offering[]; automatic: string | null; selected: string | null }>;
 }
 
 /* ------------------------------------------------------------ narration */

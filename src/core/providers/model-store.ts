@@ -17,12 +17,16 @@ export class ProviderModelStore {
       )
       .run(
         detection.provider,
-        JSON.stringify(detection.models),
+        JSON.stringify({ models: detection.models, offerings: detection.offerings ?? [] }),
         JSON.stringify(detection.blocked),
         detection.source,
         detection.message,
         detection.fetchedAt,
       );
+  }
+
+  clear(provider: string): void {
+    this.db.prepare('DELETE FROM provider_models WHERE provider = ?').run(provider);
   }
 
   get(provider: string): ModelDetection | null {
@@ -47,11 +51,20 @@ export class ProviderModelStore {
         return [];
       }
     };
+    const stored = (() => {
+      try {
+        const value = JSON.parse(row.models_json) as Pick<ModelDetection, 'models' | 'offerings'> | string[];
+        if (Array.isArray(value)) return { models: parse(row.models_json), offerings: [] };
+        return { models: Array.isArray(value?.models) ? value.models : [], offerings: Array.isArray(value?.offerings) ? value.offerings : [] };
+      } catch {
+        return { models: [], offerings: [] };
+      }
+    })();
     return {
       ok: row.source === 'endpoint',
       provider: row.provider,
       source: row.source as ModelDetection['source'],
-      models: parse(row.models_json),
+      ...stored,
       blocked: parse(row.blocked_json),
       message: row.message,
       fetchedAt: row.fetched_at,

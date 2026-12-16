@@ -260,8 +260,9 @@ export default function CameraLibraryPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-2 lg:col-span-5">
+      <div className="studio-split">
+        <div className="space-y-2">
+          <div className="studio-section-header"><CardTitle>Camera presets ({presets.length})</CardTitle></div>
           {presets.map((preset) => (
             <div
               key={preset.id}
@@ -303,7 +304,7 @@ export default function CameraLibraryPage() {
           ))}
         </div>
 
-        <div className="space-y-4 lg:col-span-7">
+        <div className="studio-pin space-y-4">
           <Card>
             <CardTitle>{selectedId ? 'Edit Camera Preset' : 'New Camera Preset'}</CardTitle>
             {error && <p className="mt-2 text-xs text-danger">{error}</p>}

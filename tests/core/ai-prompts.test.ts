@@ -77,6 +77,21 @@ describe('script writer prompt', () => {
 });
 
 describe('request builders', () => {
+  it('uses clarified requirements in both generation and estimation', () => {
+    const input = {
+      projectId: 'clock-garden',
+      topic: 'A clock needs fixing.',
+      minutes: 3,
+      tone: 'suspenseful',
+      facts: 'fiction' as const,
+      storyConstraint: 'Dev must hear exactly three brass chimes on the Platform.',
+    };
+    const request = scriptWriterRequest(input);
+    expect(textOf(request)).toContain('Story requirements to preserve: ' + input.storyConstraint);
+    expect(textOf(request)).toContain('about 3 minute(s)');
+    expect(textOf(request)).toContain('Tone: suspenseful.');
+    expect(requestForAction('script-writer', input)).toEqual(request);
+  });
   it('scales the output budget with the requested minutes', () => {
     const short = scriptWriterRequest({ projectId: 'p', topic: 't', minutes: 1, tone: 'calm', facts: 'fiction' });
     const long = scriptWriterRequest({ projectId: 'p', topic: 't', minutes: 20, tone: 'calm', facts: 'fiction' });

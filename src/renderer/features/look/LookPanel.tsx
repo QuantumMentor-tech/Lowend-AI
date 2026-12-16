@@ -26,7 +26,7 @@ import { FONT_CANDIDATES } from '../../../core/look/font-families';
 import { t } from '../../i18n';
 import { getApi } from '../../lib/bridge';
 import Button from '../../components/Button';
-import { Card, CardTitle } from '../../components/Page';
+import { Card, CardTitle, DetailsSection } from '../../components/Page';
 
 const FIELD =
   'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
@@ -256,11 +256,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
           <CardTitle>{t('look.title')}</CardTitle>
           <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('look.lede')}</p>
         </div>
-        {gradeReason && (
-          <span data-testid="look-grade-reason" className="text-[11px] text-text-muted">
-            {t('look.gradeReason', { reason: gradeReason })}
-          </span>
-        )}
+
       </div>
 
       {message && (
@@ -288,7 +284,7 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
         </ul>
       )}
 
-      <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(290px,1fr)_minmax(0,1.15fr)]">
         <div>
           {/* ----- presets ----- */}
           <h3 className={LABEL}>{t('look.styleSection')}</h3>
@@ -433,8 +429,14 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
             )}
           </div>
 
+          <DetailsSection label={t('look.advancedColor')} className={SECTION} testId="look-color-settings">
+            {gradeReason && (
+              <p data-testid="look-grade-reason" className="text-xs text-text-muted">
+                {t('look.gradeReason', { reason: gradeReason })}
+              </p>
+            )}
           {/* ----- grade ----- */}
-          <div className={SECTION}>
+          <div>
             <h3 className={LABEL}>{t('look.grade')}</h3>
             <div className="mt-2 flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1">
@@ -553,6 +555,8 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
             </div>
           </div>
 
+          </DetailsSection>
+
           {/* ----- captions ----- */}
           <div className={SECTION}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -585,6 +589,9 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                   ))}
                 </select>
               </label>
+            </div>
+            <DetailsSection label={t('look.captionDetails')} className="mt-2" testId="look-caption-settings">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <label className="flex flex-col gap-1">
                 <span className={LABEL}>{t('look.captionFont')}</span>
                 <select
@@ -699,7 +706,8 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 />
                 {t('look.captionUppercase')}
               </label>
-            </div>
+              </div>
+            </DetailsSection>
           </div>
 
           {/* ----- watermark ----- */}
@@ -716,9 +724,9 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 {t('look.watermarkOn')}
               </label>
             </div>
-            <p className="mt-1 text-[11px] text-text-muted">{t('look.watermarkHint')}</p>
-
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <DetailsSection label={t('look.watermarkOptions')} className="mt-2" testId="look-watermark-settings">
+              <p className="text-[11px] text-text-muted">{t('look.watermarkHint')}</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <label className="flex flex-col gap-1">
                 <span className={LABEL}>{t('look.watermarkKind')}</span>
                 <select
@@ -841,11 +849,12 @@ export default function LookPanel({ projectId, look, onChange, myStyleId, onMySt
                 </span>
               </div>
             )}
+            </DetailsSection>
           </div>
         </div>
 
         {/* ----- preview ----- */}
-        <div>
+        <div className="studio-pin min-w-0 rounded-lg border border-border bg-background p-4">
           <h3 className={LABEL}>{t('look.preview')}</h3>
           <p className="mt-1 text-[11px] text-text-muted">{t('look.previewHint')}</p>
           <div

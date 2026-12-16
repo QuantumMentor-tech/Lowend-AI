@@ -128,3 +128,108 @@ export const geminiAdapter: ProviderAdapter = {
     };
   },
 };
+
+interface InteractionResponse {
+  status?: string;
+  steps?: { type: string; content?: { type: string; text?: string }[] }[];
+  usage?: {
+    total_input_tokens?: number;
+    total_output_tokens?: number;
+    total_thought_tokens?: number;
+  };
+}
+
+/** Gemini 4 uses the Interactions REST API. */
+export const geminiInteractionsAdapter: ProviderAdapter = {
+  api: 'gemini-interactions',
+  kind: 'llm',
+
+  async run(request, ctx) {
+    if (request.kind !== 'llm') {
+      throw new ProviderError({
+        code: 'unsupported',
+        provider: 'gemini',
+        message: 'Gemini Interactions only handles LLM requests',
+        retryable: false,
+      });
+    }
+
+    const system = request.messages
+      .filter((message) => message.role === 'system')
+      .map((message) => message.content)
+      .join('\n\n');
+    const turns = request.messages.filter((message) => message.role !== 'system');
+    // The app stores plain conversation text, without the signed model steps required for replay.
+    const input = turns.length === 1
+      ? turns[0].content
+      : turns.map((message) => `${message.role}: ${message.content}`).join('\n\n');
+    const response = await ctx.fetch(`${ctx.provider.baseUrl}/interactions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Api-Revision': '2026-05-20',
+        'x-goog-api-key': ctx.apiKey,
+      },
+      body: JSON.stringify({
+        model: ctx.offering.model,
+        input,
+        store: false,
+        system_instruction: system || undefined,
+        generation_config: {
+          max_output_tokens: request.maxOutputTokens,
+          thinking_level: 'low',
+        },
+        response_format: request.json ? { type: 'text', mime_type: 'application/json' } : undefined,
+      }),
+      signal: ctx.signal,
+    });
+    const body = await response.text();
+    if (!response.ok) throw httpError('gemini', response.status, body);
+
+    let result: InteractionResponse;
+    try {
+      result = JSON.parse(body) as InteractionResponse;
+    } catch {
+      throw new ProviderError({
+        code: 'server',
+        provider: 'gemini',
+        message: 'Gemini Interactions returned a non-JSON body',
+      });
+    }
+    const content = (result?.steps ?? [])
+      .filter((step) => step.type === 'model_output')
+      .flatMap((step) => step.content ?? [])
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text ?? '')
+      .join('')
+      .trim();
+    if (result?.status === 'incomplete') {
+      throw new ProviderError({
+        code: 'bad_request',
+        provider: 'gemini',
+        message: 'Gemini reached its output limit before completing the response.',
+      });
+    }
+    if (!content) {
+      throw new ProviderError({
+        code: 'server',
+        provider: 'gemini',
+        message: 'Gemini Interactions returned no text output',
+        detail: result?.status,
+      });
+    }
+
+    const usage = result.usage;
+    return {
+      text: content,
+      usage: {
+        inputTokens: usage?.total_input_tokens,
+        outputTokens: usage?.total_output_tokens === undefined
+          ? undefined
+          : usage.total_output_tokens + (usage.total_thought_tokens ?? 0),
+        raw: usage,
+      },
+      raw: result,
+    };
+  },
+};

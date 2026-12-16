@@ -196,6 +196,26 @@ describe('model detection', () => {
     expect(result.fetchedAt).toBe(123);
   });
 
+  it('discovers video and audio across Google model-list pages using the same key', async () => {
+    const result = await detectProviderModels({
+      providerId: 'gemini',
+      provider: { label: 'Google', baseUrl: 'https://gemini.test/v1beta', api: 'gemini-generate-content',
+        auth: 'x-goog-api-key', enabled: true, modelsPath: '/models?pageSize=1000' },
+      apiKey: 'fixture-key',
+      fetch: async (url, init) => {
+        expect(init.headers['x-goog-api-key']).toBe('fixture-key');
+        const page = new URL(url).searchParams.get('pageToken');
+        if (!page) return Response.json({ models: [{ name: 'models/gemini-3.8-flash-tts' }], nextPageToken: 'second+page' });
+        expect(page).toBe('second+page');
+        return Response.json({ models: [{ name: 'models/gemini-omni-1.2-flash' }, { name: 'models/lyria-4' }] });
+      },
+      signal: new AbortController().signal,
+      now: () => 1,
+    });
+    expect(result.models).toEqual(['gemini-3.8-flash-tts', 'gemini-omni-1.2-flash', 'lyria-4']);
+    expect(result.ok).toBe(true);
+  });
+
   it('reports no list endpoint and normalises 401/malformed responses', async () => {
     const noList = await detectProviderModels({
       providerId: 'openai',

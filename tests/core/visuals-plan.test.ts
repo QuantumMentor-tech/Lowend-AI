@@ -91,8 +91,10 @@ describe('camera moves', () => {
     expect(filter).toContain('zoompan');
     expect(filter).toContain('s=1280x720');
     expect(filter).toContain('fps=30');
-    expect(cameraFilter('zoom-out', { width: 720, height: 1280 })).toContain('max(1.25');
-    expect(cameraFilter('pan-left', { width: 1280, height: 720 })).toContain('max(iw-iw/zoom');
+    expect(cameraFilter('zoom-out', { width: 720, height: 1280 })).toContain('1.25-0.25*min(on/239,1)');
+    expect(cameraFilter('pan-left', { width: 1280, height: 720 })).toContain('(iw-iw/zoom)*(1-min(on/239,1))');
+    expect(cameraFilter('zoom-in', { width: 1280, height: 720, fps: 24, durationSec: 26.4 }))
+      .toContain('0.25*min(on/633,1)');
     expect(cameraFilter('none', { width: 1280, height: 720 })).toContain('scale=1280:720');
   });
 });

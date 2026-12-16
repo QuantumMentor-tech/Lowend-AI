@@ -2,24 +2,30 @@ import type { PageId } from '../lib/pages';
 import { t } from '../i18n';
 import { Icon } from './Icon';
 
-const NAV: { id: PageId; labelKey: string }[] = [
+const NAV: { label: string; items: { id: PageId; labelKey: string }[] }[] = [
+  { label: 'Workspace', items: [
   { id: 'new-video', labelKey: 'nav.newVideo' },
   { id: 'projects', labelKey: 'nav.projects' },
   { id: 'seasons', labelKey: 'nav.seasons' },
+  { id: 'batch', labelKey: 'nav.batch' },
+  { id: 'screening', labelKey: 'nav.screening' },
+  ] },
+  { label: 'Libraries', items: [
   { id: 'cast', labelKey: 'nav.characters' },
   { id: 'consistency', labelKey: 'nav.consistency' },
   { id: 'camera', labelKey: 'nav.camera' },
   { id: 'novels', labelKey: 'nav.novels' },
-  { id: 'screening', labelKey: 'nav.screening' },
   { id: 'voice', labelKey: 'nav.voiceStudio' },
+  ] },
+  { label: 'Studio tools', items: [
   { id: 'models', labelKey: 'nav.models' },
   { id: 'accounts', labelKey: 'nav.accounts' },
   { id: 'ledger', labelKey: 'nav.ledger' },
   { id: 'pro', labelKey: 'nav.pro' },
-  { id: 'batch', labelKey: 'nav.batch' },
   { id: 'setup', labelKey: 'nav.setup' },
   { id: 'settings', labelKey: 'nav.settings' },
   { id: 'how-to-use', labelKey: 'nav.howToUse' },
+  ] },
 ];
 
 export interface SidebarProps {
@@ -36,19 +42,21 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
     state === 'online' ? 'bg-success/100' : state === 'starting' ? 'bg-warning animate-pulse' : 'bg-danger/100';
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-white dark:border-border dark:bg-surface">
-      <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
-        <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-contrast shadow-sm">
+    <aside className="flex w-42 shrink-0 flex-col border-r border-border bg-surface xl:w-48">
+      <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-3">
+        <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary text-primary-contrast">
           <Icon name="play" className="h-4 w-4" />
         </div>
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">{t('app.name')}</div>
-          <div className="truncate text-[11px] text-text-muted">{t('app.tagline')}</div>
         </div>
       </div>
 
-      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main">
-        {NAV.map((item) => {
+      <nav className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-3" aria-label="Main">
+        {NAV.map((group) => (
+          <div key={group.label} role="group" aria-label={group.label}>
+            <div className="px-2 pb-1 text-caption font-semibold text-text-muted">{group.label}</div>
+            {group.items.map((item) => {
           const active = item.id === current;
           return (
             <button
@@ -58,7 +66,7 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
               aria-current={active ? 'page' : undefined}
               onClick={() => onNavigate(item.id)}
               className={[
-                'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors',
+                'flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-caption transition-colors',
                 active
                   ? 'bg-primary/10 font-medium text-primary dark:bg-primary/15 dark:text-primary'
                   : 'text-text-muted hover:bg-surface-raised dark:text-text-muted dark:hover:bg-surface-raised/70',
@@ -68,7 +76,9 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
               <span className="truncate">{t(item.labelKey)}</span>
             </button>
           );
-        })}
+            })}
+          </div>
+        ))}
       </nav>
 
       <div className="shrink-0 border-t border-border px-4 py-3 dark:border-border">
@@ -82,9 +92,7 @@ export default function Sidebar({ current, onNavigate, engineReady, engineRunnin
                 : t('engine.offline')}
           </span>
         </div>
-        <div className="mt-1 text-[11px] text-text-muted">
-          {t('engine.restarts', { count: restarts })}
-        </div>
+        <div className="sr-only">{t('engine.restarts', { count: restarts })}</div>
       </div>
     </aside>
   );

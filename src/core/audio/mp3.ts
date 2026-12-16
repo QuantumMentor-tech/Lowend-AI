@@ -55,7 +55,7 @@ export function mp3DurationSec(bytes: Uint8Array): number | null {
 
     const samplesPerFrame = isMpeg1 ? 1152 : 576;
     const frameLength = Math.floor(((samplesPerFrame / 8) * bitrate) / sampleRate) + padding;
-    if (frameLength <= 0) {
+    if (frameLength < 4 || offset + frameLength > bytes.length) {
       offset += 1;
       continue;
     }

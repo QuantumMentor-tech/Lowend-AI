@@ -69,6 +69,7 @@ import { ProviderModelStore } from '../src/core/providers/model-store';
 import { loadCapabilities, fetchCapabilities } from '../src/core/providers/capabilities';
 import { STUDIO_PROJECT_TYPES, type StudioProjectType, type StudioSnapshot } from '../src/shared/studio';
 import { ConsistencyStore, lintPromptTags, rewriteTagInPrompt } from '../src/core/consistency';
+import { available as directorMediaAvailable, inspectImage as inspectDirectorImage, readMedia as readDirectorMedia } from '../src/core/director/media';
 import { CameraPresetStore, mapPresetToVideoModel, proposeCameraPreset } from '../src/core/camera';
 import { exportNovelChapter, NovelStore } from '../src/core/novels';
 import {
@@ -120,7 +121,7 @@ import type {
   NovelSaveInput,
 } from '../src/shared/libraries';
 import { probeFfmpeg } from './worker/ffmpeg-run';
-import { estimateVisuals, fillGroup, saveUploadedAsset, type VisualDeps } from '../src/core/visuals/service';
+import { estimateVisuals, fillGroup, saveUploadedAsset, uploadedPictureForGroup, type VisualDeps } from '../src/core/visuals/service';
 import { PROVIDERS } from '../src/core/settings/providers';
 import { CH } from '../src/shared/channels';
 import type { AppSettings, JobEvent, JobStartInput, JobsSnapshot, SettingsState } from '../src/shared/types';
@@ -171,7 +172,10 @@ import type {
   NarrationRenderInput,
   ScriptWriterInput,
 } from '../src/shared/providers';
-import type { VisualControls as VisualControlsShape, VisualSettings } from '../src/shared/visuals';
+import type { VisualControls as VisualControlsShape, VisualSceneInput, VisualSettings } from '../src/shared/visuals';
+import { sceneClipSlot, type SceneClipInput } from '../src/shared/visuals';
+import type { ImageReference, VideoRequest } from '../src/core/providers/types';
+import type { VideoExecutionRequest } from '../src/core/compiler/runner';
 import type { AiResult } from '../src/shared/types';
 import type { LookSettings, MyStyleInput } from '../src/shared/look';
 import { MAX_REFERENCE_IMAGES } from '../src/shared/look';
@@ -258,7 +262,7 @@ function csp(dev: boolean): string {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: " + MEDIA_SCHEME + ":",
     "media-src 'self' data: blob: " + MEDIA_SCHEME + ":",
     "font-src 'self' data:",
     dev
@@ -360,6 +364,7 @@ function scriptWriterInput(raw: unknown): ScriptWriterInput {
     minutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(60, minutes) : 5,
     tone: typeof value.tone === 'string' ? value.tone.slice(0, 60) : 'warm',
     facts: value.facts === 'fiction' ? 'fiction' : 'facts',
+    storyConstraint: typeof value.storyConstraint === 'string' ? value.storyConstraint.trim().slice(0, 1000) : undefined,
     presetId: typeof value.presetId === 'string' ? value.presetId : undefined,
     mode: typeof value.mode === 'string' ? value.mode : undefined,
   };
@@ -668,6 +673,28 @@ async function createErrorReport(): Promise<{ ok: boolean; path?: string; error?
   }
 }
 
+async function discoverAccountModels(provider: string) {
+  const config = ai.catalog.providers[provider];
+  const key = secrets.getKey(provider);
+  if (!config || !key) return {
+    ok: false, provider, source: 'unsupported' as const, models: [], blocked: [], fetchedAt: Date.now(),
+    code: 'unsupported' as const, message: 'Save a key for a supported provider first.',
+  };
+  const result = await detectProviderModels({
+    providerId: provider, provider: config, apiKey: key, fetch: (url, init) => fetch(url, init),
+    signal: AbortSignal.timeout(10_000), now: Date.now,
+  });
+  if (secrets.getKey(provider) === key) {
+    if (result.ok || !modelStore.get(provider)?.ok) modelStore.save(result);
+    if (result.ok) {
+      ai.setModelDetection(provider, result);
+      pushWorkerConfig();
+      broadcast(CH.aiCatalogUpdated, ai.catalogView());
+    }
+  }
+  return result;
+}
+
 function registerIpc(): void {
   handleIpc(CH.appInfo, () => buildSettingsState());
   handleIpc(CH.settingsGet, () => buildSettingsState());
@@ -816,45 +843,54 @@ function registerIpc(): void {
     // Register the literal secret so it can never leak into a log line.
     logger.addSecret(key.trim());
     logger.info(`api key saved for ${provider}`, { ok: result.ok });
-    if (result.ok) pushWorkerKeys();
+    if (result.ok) {
+      modelStore.clear(provider);
+      ai.setModelDetection(provider, null);
+      pushWorkerConfig();
+      pushWorkerKeys();
+      broadcast(CH.aiCatalogUpdated, ai.catalogView());
+      if (ai.catalog.providers[provider]?.modelsPath) {
+        void discoverAccountModels(provider).catch(() => logger.warn('Saved account model discovery failed', { provider }));
+      }
+    }
     return result;
   });
 
   handleIpc(CH.keysClear, (_event, provider: string) => {
     secrets.remove(String(provider));
+    modelStore.clear(provider);
+    ai.setModelDetection(provider, null);
     logger.info(`api key cleared for ${String(provider)}`);
+    pushWorkerConfig();
     pushWorkerKeys();
+    broadcast(CH.aiCatalogUpdated, ai.catalogView());
     return { ok: true };
   });
 
   handleIpc(CH.keysTest, (_event, provider: string) => secrets.test(String(provider)));
-  handleIpc(CH.keysDetect, async (_event, provider: string) => {
-    const id = String(provider);
-    const config = ai.catalog.providers[id];
-    const apiKey = secrets.getKey(id);
-    if (!config || !apiKey) {
-      return {
-        ok: false,
-        provider: id,
-        source: 'unsupported' as const,
-        models: [],
-        blocked: [],
-        fetchedAt: Date.now(),
-        code: 'unsupported' as const,
-        message: 'Save a key for this provider first.',
-      };
+  handleIpc(CH.keysConnect, async (_event, { provider, key }: { provider: string; key: string }) => {
+    if (!PROVIDERS.some((entry) => entry.id === provider)) {
+      return { ok: false, code: 'invalid-key', message: 'Choose a supported provider.', latencyMs: 0 };
     }
-    const result = await detectProviderModels({
-      providerId: id,
-      provider: config,
-      apiKey,
-      fetch: (url, init) => fetch(url, init),
-      signal: AbortSignal.timeout(config.timeoutMs ?? 15_000),
-      now: Date.now,
-    });
-    modelStore.save(result);
+    const result = await secrets.connect(provider, key);
+    if (result.ok) {
+      modelStore.clear(provider);
+      ai.setModelDetection(provider, null);
+      logger.addSecret(key.trim());
+      pushWorkerConfig();
+      pushWorkerKeys();
+      try {
+        const models = await discoverAccountModels(provider);
+        if (ai.catalog.providers[provider]?.modelsPath && !models.ok) {
+          return { ...result, message: `${result.message} ${models.message} Showing catalog models for this account.` };
+        }
+      } catch {
+        return { ...result, message: `${result.message} Model discovery could not finish. Try refreshing models in Settings.` };
+      }
+    }
     return result;
   });
+  handleIpc(CH.keysDetect, (_event, provider: string) => discoverAccountModels(provider));
   handleIpc(CH.keysModels, (_event, provider: string) => modelStore.get(String(provider)));
   handleIpc(CH.keysCapabilities, async () => {
     const bundled = loadCapabilities(bundledResourcePath('video_model_capabilities.json'));
@@ -957,8 +993,9 @@ function registerIpc(): void {
         properties: ['openDirectory', 'createDirectory'],
       });
       if (picked.canceled || !picked.filePaths[0]) return { ok: false, error: 'Canceled.' };
+      // The native folder picker is the user's authorization for this location.
+      pathPolicy.addRoot(picked.filePaths[0]);
       const folder = pathPolicy.assertAllowed(picked.filePaths[0], { label: 'model folder', kind: 'dir' });
-      pathPolicy.addRoot(folder);
       modelManager.setFolder(item.group, folder);
     }
     return modelManager.download(item.id);
@@ -1166,9 +1203,10 @@ function registerIpc(): void {
     }
   });
   handleIpc(CH.consistencyLint, (_event, raw: unknown) => {
-    const input = (raw ?? {}) as { prompt?: string; projectId?: string | null };
+    const input = (raw ?? {}) as Parameters<import('../src/shared/libraries').ConsistencyApi['lint']>[0];
     const entities = consistencyStore.list({ projectId: input.projectId ?? undefined });
-    return lintPromptTags(String(input.prompt ?? ''), entities, input.projectId);
+    return lintPromptTags(String(input.prompt ?? ''), entities, input.projectId,
+      Array.isArray(input.declarations) ? input.declarations : []);
   });
   handleIpc(CH.consistencyRewriteTag, (_event, raw: unknown) => {
     const input = (raw ?? {}) as { prompt?: string; fromTag?: string; toTag?: string };
@@ -1453,6 +1491,22 @@ function registerIpc(): void {
             }
             return { bytes: Buffer.from(synth.dataBase64, 'base64') };
           },
+          joinAudio: async (inputs, output) => {
+            const ffmpeg = await ffmpegToolchain.info().catch(() => null);
+            if (!ffmpeg) throw new Error('Set up FFmpeg in Setup Center to join the narration.');
+            const temporary = output + '.' + randomUUID() + '.wav';
+            try {
+              const filter = inputs.map((_, index) => `[${index}:a]aformat=sample_fmts=s16:sample_rates=24000:channel_layouts=mono[a${index}]`).join(';')
+                + ';' + inputs.map((_, index) => `[a${index}]`).join('') + `concat=n=${inputs.length}:v=0:a=1[out]`;
+              const result = await runTool(ffmpeg.path, ['-hide_banner', '-nostdin', '-v', 'error',
+                ...inputs.flatMap((file) => ['-i', file]), '-filter_complex', filter, '-map', '[out]', temporary],
+              { logName: 'director-narration' });
+              if (result.code !== 0) throw new Error('FFmpeg could not join the narration chunks.');
+              await fsp.rename(temporary, output);
+            } finally {
+              await fsp.rm(temporary, { force: true });
+            }
+          },
         },
       );
       return { ok: true, progress };
@@ -1475,6 +1529,48 @@ function registerIpc(): void {
 
 
 
+  const decodeDirectorImage = (bytes: Uint8Array) => nativeImage.createFromBuffer(Buffer.from(bytes)).getSize();
+  const readDirectorAssets = (projectId: string) => generateConsistencyAssets({ projectId, inspectOnly: true }, {
+    studioService, consistencyStore, decodeImage: decodeDirectorImage,
+  });
+
+  function directorBreakdownFile(projectId: string): string {
+    const folder = studioService.state(projectId)?.folder?.folderPath;
+    if (!folder) throw new Error('Open the Studio project folder first.');
+    return path.join(folder, 'Images_and_Consistency', 'Scenes', 'director-keyframes.json');
+  }
+
+  async function readDirectorBreakdown(projectId: string): Promise<SceneBreakdown | undefined> {
+    const file = directorBreakdownFile(projectId);
+    const text = await fsp.readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    });
+    return text ? JSON.parse(text) as SceneBreakdown : undefined;
+  }
+
+  async function saveDirectorBreakdown(breakdown: SceneBreakdown): Promise<void> {
+    const file = directorBreakdownFile(breakdown.projectId);
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    const temporary = file + '.' + randomUUID() + '.tmp';
+    try {
+      await fsp.writeFile(temporary, JSON.stringify(breakdown, null, 2), 'utf8');
+      await fsp.rename(temporary, file);
+    } finally {
+      await fsp.rm(temporary, { force: true });
+    }
+  }
+
+  function directorFramesReady(projectId: string, breakdown: SceneBreakdown): boolean {
+    return breakdown.projectId === projectId && breakdown.scenes.length > 0 &&
+      breakdown.scenes.every((scene) => {
+        const slots = new Set(scene.keyframePrompts.map((frame) => frame.slot));
+        return slots.size === breakdown.sceneFrameMode && slots.has('start') && slots.has('end') &&
+          scene.keyframePrompts.length === slots.size && scene.keyframePrompts.every((frame) =>
+            directorMediaAvailable(frame.imageStatus) && inspectDirectorImage(readDirectorMedia(frame.imagePath), decodeDirectorImage)?.usable);
+      });
+  }
+
   // Part 4: Asset-First Rule (Consistency Sheets + Voices/ + Sync)
   handleIpc(CH.directorGenerateAssets, async (_event, raw: unknown) => {
     try {
@@ -1483,7 +1579,16 @@ function registerIpc(): void {
         imageModel?: string;
         ttsProvider?: string;
         ttsVoice?: string;
+        inspectOnly?: boolean;
       };
+      if (input.inspectOnly) {
+        const state = await readDirectorAssets(input.projectId);
+        const saved = await readDirectorBreakdown(input.projectId);
+        const breakdown = saved && (await renderSceneKeyframes({ projectId: input.projectId,
+          breakdown: saved, part4Approved: state.approved, inspectOnly: true },
+        { studioService, consistencyStore, decodeImage: decodeDirectorImage })).breakdown;
+        return { ok: true, state, breakdown };
+      }
       const imageReady = ai.usableOfferings('image').length > 0;
       const ttsProvider = input.ttsProvider || settings.get().narration.storyteller.provider || 'edge';
       const ttsVoice = input.ttsVoice || settings.get().narration.storyteller.voice || 'en-US-AriaNeural';
@@ -1493,6 +1598,7 @@ function registerIpc(): void {
         {
         studioService,
         consistencyStore,
+        decodeImage: decodeDirectorImage,
         generateImage: imageReady
           ? async (prompt) => {
               const out = await ai.router.run(
@@ -1516,10 +1622,11 @@ function registerIpc(): void {
     }
   });
 
-  handleIpc(CH.directorApproveAssets, (_event, raw: unknown) => {
+  handleIpc(CH.directorApproveAssets, async (_event, raw: unknown) => {
     try {
       const input = raw as { projectId: string; state: Part4AssetsState };
-      const res = approveAssetsAndSync(input.projectId, input.state, { consistencyStore });
+      const res = approveAssetsAndSync(input.projectId, await readDirectorAssets(input.projectId),
+        { consistencyStore, studioService, decodeImage: decodeDirectorImage });
       return { ok: true, ...res };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -1595,6 +1702,17 @@ function registerIpc(): void {
         consistencyStore,
         runLlm: directorLlmFor(input.directorProvider, input.directorModel),
       });
+      const prior = await readDirectorBreakdown(input.projectId);
+      if (prior) {
+        for (const scene of breakdown.scenes) {
+          const previous = prior.scenes.find((entry) => entry.sceneIndex === scene.sceneIndex);
+          scene.keyframePrompts = scene.keyframePrompts.map((frame) => {
+            const old = previous?.keyframePrompts.find((entry) => entry.slot === frame.slot && entry.prompt === frame.prompt);
+            return old ?? frame;
+          });
+        }
+      }
+      await saveDirectorBreakdown(breakdown);
       return { ok: true, breakdown };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -1610,9 +1728,10 @@ function registerIpc(): void {
         imageModel?: string;
       };
       const imageReady = ai.usableOfferings('image').length > 0;
-      const res = await renderSceneKeyframes(input, {
+      const res = await renderSceneKeyframes({ ...input, part4Approved: (await readDirectorAssets(input.projectId)).approved }, {
         studioService,
         consistencyStore,
+        decodeImage: decodeDirectorImage,
         generateImage: imageReady
           ? async (prompt, references) => {
               const out = await ai.router.run(
@@ -1623,24 +1742,32 @@ function registerIpc(): void {
             }
           : undefined,
       });
+      await saveDirectorBreakdown(res.breakdown);
       return { ok: true, ...res };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
 
-  handleIpc(CH.directorApproveBreakdown, (_event, raw: unknown) => {
+  handleIpc(CH.directorApproveBreakdown, async (_event, raw: unknown) => {
     try {
       const input = raw as {
         projectId: string;
         breakdown: SceneBreakdown;
         part4Approved?: boolean;
       };
-      const approvedBreakdown: SceneBreakdown = { ...input.breakdown, approved: true };
+      const assets = await readDirectorAssets(input.projectId);
+      const saved = await readDirectorBreakdown(input.projectId);
+      if (!saved || !assets.approved || !directorFramesReady(input.projectId, saved)) {
+        return { ok: false, error: 'Approve usable consistency assets and render every required keyframe before approval.' };
+      }
+      const framesReady = true;
+      const approvedBreakdown: SceneBreakdown = { ...saved, approved: true };
+      await saveDirectorBreakdown(approvedBreakdown);
       return {
         ok: true,
         breakdown: approvedBreakdown,
-        canStartPart7: canStartPart7(input.part4Approved ?? true, true),
+        canStartPart7: canStartPart7(assets.approved, framesReady),
       };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -1698,27 +1825,19 @@ function registerIpc(): void {
       const outDir = state?.folder
         ? path.join(state.folder.folderPath, 'Video')
         : path.join(paths.projectsDir, 'compiled-video', input.projectId);
+      const approved = await readDirectorBreakdown(input.projectId);
+      if (!approved?.approved || !directorFramesReady(input.projectId, approved) ||
+          !(await readDirectorAssets(input.projectId)).approved) {
+        return { ok: false, error: 'Approve usable consistency assets and every required keyframe before starting production.' };
+      }
       const stitchClips = await createDirectorStitcher();
 
-      const result = await submitCompiledVideoJob(input, {
+      const result = await submitCompiledVideoJob({ ...input, breakdown: approved }, {
         entities,
         registry,
         outDir,
         stitchClips,
-        executeClip: async (req) => {
-          const out = await ai.router.run(
-            {
-              kind: 'video',
-              prompt: req.prompt,
-              seconds: req.durationSec,
-              aspect: req.aspect,
-            },
-            { preferProvider: req.provider, preferModel: req.modelId },
-          );
-          return {
-            clipBytes: out.binary?.bytes ?? new Uint8Array(),
-          };
-        },
+        executeClip: (req) => executeDirectorClip(input.projectId, req),
       });
       // Save compiled episode into Screening Room
       screeningStore.save({
@@ -1832,13 +1951,7 @@ function registerIpc(): void {
           registry,
           outDir,
           stitchClips,
-          executeClip: async (req) => {
-            const out = await ai.router.run(
-              { kind: 'video', prompt: req.prompt, seconds: req.durationSec, aspect: req.aspect },
-              { preferProvider: req.provider, preferModel: req.modelId },
-            );
-            return { clipBytes: out.binary?.bytes ?? new Uint8Array() };
-          },
+          executeClip: (req) => executeDirectorClip(ep.projectId, req),
         },
       );
 
@@ -2414,6 +2527,67 @@ function registerIpc(): void {
     return plan.groups[groupIndex];
   };
 
+  const clipGroupFor = (input: VisualControlsShape, sceneIdx: number) => {
+    if (!Number.isSafeInteger(sceneIdx) || sceneIdx < 0) return null;
+    const scene = input.scenes?.find((entry) => entry.idx === sceneIdx);
+    if (!scene) return null;
+    const single = planVisuals([scene], input.settings).groups[0];
+    return single ? { ...single, index: sceneClipSlot(sceneIdx) } : null;
+  };
+
+  const readVideoReference = async (file: string): Promise<ImageReference> => {
+    const stat = await fsp.stat(file);
+    if (!stat.isFile() || stat.size > 20 * 1024 * 1024) {
+      throw new Error('Each reference must be an image file under 20 MB.');
+    }
+    let image = nativeImage.createFromPath(file);
+    if (image.isEmpty()) throw new Error(`Could not read reference image ${path.basename(file)}.`);
+    const { width, height } = image.getSize();
+    if (Math.max(width, height) > 1600) {
+      image = image.resize(width >= height ? { width: 1600 } : { height: 1600 });
+    }
+    return { bytes: image.toJPEG(88), mime: 'image/jpeg' };
+  };
+
+  const clipBytes = async (result: Awaited<ReturnType<typeof ai.router.run>>): Promise<Uint8Array> => {
+    if (result.binary?.bytes.byteLength) return result.binary.bytes;
+    if (result.provider === 'fal' && result.asset.uri) {
+      const uri = new URL(result.asset.uri);
+      if (uri.protocol === 'https:' && !uri.username && !uri.password && !uri.port &&
+          (uri.hostname === 'fal.media' || uri.hostname.endsWith('.fal.media'))) {
+        const response = await fetch(uri, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
+        if (response.ok) return new Uint8Array(await response.arrayBuffer());
+      }
+    }
+    throw new Error('The video provider did not return a downloadable clip.');
+  };
+
+  const executeDirectorClip = async (projectId: string, input: VideoExecutionRequest) => {
+    const model = ai.router.usableOfferings('video').find((entry) => entry.model === input.modelId);
+    if (!model) throw new Error(`Connect or configure ${input.modelId} to generate the Director shot.`);
+    const useFrames = input.compiledRequest.frameMode !== 'references_only' || input.referenceImages.length === 0;
+    const firstPath = useFrames ? (input.framePaths[0] || input.previousLastFramePath) : null;
+    const lastPath = useFrames && firstPath && input.framePaths.length > 1 ? input.framePaths.at(-1) : null;
+    const frameCount = Number(Boolean(firstPath)) + Number(Boolean(lastPath));
+    if ((frameCount && !model.capabilities.videoFrameInterpolation) ||
+        frameCount + input.referenceImages.length > (model.capabilities.videoReferenceImages ?? 0)) {
+      throw new Error(`${model.label} cannot accept the references and keyframes selected for this shot.`);
+    }
+    const readAllowed = (file: string) => readVideoReference(
+      pathPolicy.assertAllowed(file, { kind: 'file', label: 'shot reference' }),
+    );
+    const references = await Promise.all(input.referenceImages.map((reference) => readAllowed(reference.path)));
+    const shiftTag = (_match: string, number: string) => `[Image ${Number(number) + frameCount}]`;
+    const prompt = input.prompt.replace(/\[Image (\d+)\]/g, shiftTag);
+    const result = await ai.router.run({
+      kind: 'video', prompt, seconds: input.durationSec, aspect: input.aspect,
+      firstFrame: firstPath ? await readAllowed(firstPath) : undefined,
+      lastFrame: lastPath ? await readAllowed(lastPath) : undefined,
+      references,
+    }, { projectId, action: 'director-clip', onlyOfferingId: model.id, maxAttempts: 1 });
+    return { clipBytes: await clipBytes(result) };
+  };
+
   /** Character/place sheets for the scene that anchors this picture. */
   const referencesForGroup = (input: VisualControlsShape, group: ReturnType<typeof groupFor>) => {
     const anchor = input.scenes?.find((scene) => scene.idx === group?.scenes[0]?.idx);
@@ -2452,8 +2626,9 @@ function registerIpc(): void {
     );
   });
 
-  const importFile = async (input: VisualControlsShape & { groupIndex: number }, kind: 'image' | 'clip') => {
-    const group = groupFor(input, input.groupIndex);
+  const importFile = async (input: VisualControlsShape & { groupIndex: number; sceneIdx?: number }, kind: 'image' | 'clip') => {
+    const group = kind === 'clip' && input.sceneIdx !== undefined
+      ? clipGroupFor(input, input.sceneIdx) : groupFor(input, input.groupIndex);
     if (!group)
       return { ok: false as const, error: { code: 'bad_request', message: 'That picture no longer exists.' } };
     const filters =
@@ -2497,9 +2672,69 @@ function registerIpc(): void {
 
   handleIpc(CH.visualsImportClip, (_event, raw: unknown) =>
     paid('import clip', async () => {
-      const result = await importFile(raw as VisualControlsShape & { groupIndex: number }, 'clip');
+      const result = await importFile(raw as VisualControlsShape & { groupIndex: number; sceneIdx?: number }, 'clip');
       if (!result.ok) throw new Error(result.error.message);
       return result.value;
+    }),
+  );
+
+  handleIpc(CH.visualsGenerateClip, (_event, raw: unknown) =>
+    paid('generate scene clip', async () => {
+      const input = raw as SceneClipInput;
+      const group = clipGroupFor(input, input.sceneIdx);
+      if (!group) throw new Error('Select a storyboard scene first.');
+      const models = ai.router.cloudOfferings('video');
+      if (!models.length) {
+        throw new Error('No connected video model is available. Connect a video provider in Cloud accounts or import a clip.');
+      }
+      const stillPlan = planVisuals(input.scenes, input.settings);
+      const existing = visualStore.get(input.projectId, stillPlan.sceneMap[input.sceneIdx]?.group ?? 0);
+      const firstFramePath = !input.pickReferences && existing && /\.(png|jpe?g|webp)$/i.test(existing.path)
+        ? existing.path : undefined;
+      let paths = referencesForGroup(input, group);
+      if (input.pickReferences) {
+        const options: Electron.OpenDialogOptions = {
+          title: 'Choose up to six reference images to send to the video provider',
+          properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+        };
+        const picked = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+        if (picked.canceled) throw new ProviderError({ code: 'canceled', provider: 'video', message: 'No reference images selected.' });
+        paths = picked.filePaths.map((file) => ({ path: file, label: path.parse(file).name, mime: '' }));
+      }
+      const imageCount = paths.length + Number(Boolean(firstFramePath));
+      const compatible = models.filter((model) =>
+        imageCount <= (model.capabilities.videoReferenceImages ?? 0) &&
+        (!firstFramePath || model.capabilities.videoFrameInterpolation),
+      );
+      const preferred = ai.catalogView().modelRouting?.video.selected;
+      const model = compatible.find((entry) => entry.id === preferred) ?? compatible[0];
+      if (!model) {
+        throw new Error(`The connected video models cannot use these ${imageCount} reference images in one shot. Choose fewer references or connect a compatible model.`);
+      }
+      const references = await Promise.all(paths.map((ref) => readVideoReference(ref.path)));
+      const firstFrame = firstFramePath ? await readVideoReference(firstFramePath) : undefined;
+      const labels = paths.map((ref, index) => `Image ${index + (firstFrame ? 2 : 1)} is ${ref.label}.`).join(' ');
+      const scene = input.scenes.find((entry) => entry.idx === input.sceneIdx)!;
+      const request: VideoRequest = {
+        kind: 'video',
+        prompt: [
+          scene.imgPrompt || scene.narration || scene.chapter,
+          labels,
+          'Make one continuous shot with movement inside the scene. Avoid simulating action by only zooming a still.',
+        ].filter(Boolean).join('\n'),
+        seconds: Math.max(3, Math.min(model.capabilities.maxSeconds ?? 15, Math.round(Number(input.seconds) || 6))),
+        aspect: input.settings.aspect,
+        references,
+        firstFrame,
+      };
+      const result = await ai.router.run(request, {
+        projectId: input.projectId, action: 'scene-clip', onlyOfferingId: model.id, maxAttempts: 1,
+      });
+      return saveUploadedAsset(visualDeps, {
+        projectId: input.projectId, group, bytes: await clipBytes(result), mime: 'video/mp4',
+        fileName: 'scene-clip.mp4', generated: { provider: result.provider, model: result.model },
+      });
     }),
   );
 
@@ -2528,7 +2763,7 @@ function registerIpc(): void {
     const input = (raw ?? {}) as {
       projectId?: string;
       scenes?: number;
-      picturesReady?: number;
+      sceneInputs?: VisualSceneInput[];
       pictureSource?: 'auto' | 'stock' | 'ai';
       previewScenes?: number;
       videoDurationSec?: number;
@@ -2542,8 +2777,9 @@ function registerIpc(): void {
       Number(input.previewScenes) > 0 ? Math.min(sceneCount, Number(input.previewScenes)) : sceneCount;
 
     const coveredParsed = parsed.scenes.slice(0, Math.max(1, coverCount));
-    const planScenes =
-      parsed.scenes.length > 0
+    const planScenes = Array.isArray(input.sceneInputs)
+      ? input.sceneInputs.slice(0, coverCount)
+      : parsed.scenes.length > 0
         ? coveredParsed.map((scene) => ({
             idx: scene.idx,
             chapter: scene.chapter,
@@ -2563,13 +2799,28 @@ function registerIpc(): void {
       mood: '',
     };
     const plan = planVisuals(planScenes, visual);
+    const projectId = typeof input.projectId === 'string' ? input.projectId : '';
+    const sceneHasClip = (idx: number) => {
+      const asset = visualStore.get(projectId, sceneClipSlot(idx));
+      return Boolean(asset && existsSync(asset.path));
+    };
+    const suppliedGroups = plan.groups.filter((group) => {
+      const asset = uploadedPictureForGroup(visualStore, projectId, group);
+      return (asset !== null && existsSync(asset.path)) || group.scenes.every(({ idx }) => sceneHasClip(idx));
+    });
+    const picturesReady = plan.groups.reduce((count, group) =>
+      count + (suppliedGroups.includes(group) ? group.scenes.length : group.scenes.filter(({ idx }) => sceneHasClip(idx)).length), 0);
     const dimensions = renderDimensions(current.render.aspect, current.render.resolution);
 
     const narration = current.narration;
     const voiceProvider = narration.storyteller.provider;
+    const autoVoice = voiceProvider === 'edge' && narration.storyteller.voice === 'en-US-AriaNeural';
+    const voiceRoute = ai.router.estimate({ kind: 'tts', text: 'Preview voice' }, autoVoice ? {} : { preferProvider: voiceProvider });
     const localVoice = voiceProvider === 'edge' || voiceProvider === 'kokoro';
     const voiceReady = localVoice || secrets.has(voiceProvider) || ai.usableOfferings('tts').length > 0;
-    const voiceDetail = localVoice
+    const voiceDetail = autoVoice && voiceRoute.offering?.provider !== 'edge' && voiceRoute.offering
+      ? `${voiceRoute.offering.label} · automatic`
+      : localVoice
       ? `${voiceProvider} voice · ${narration.storyteller.voice}`
       : voiceReady
         ? `${voiceProvider} key saved`
@@ -2581,6 +2832,7 @@ function registerIpc(): void {
     );
     const voiceCost = ai.router.estimate({ kind: 'tts', text: 'x'.repeat(Math.max(40, Math.min(80_000, chars))) }, {
       action: 'build-voice',
+      preferProvider: autoVoice ? undefined : voiceProvider,
     });
     const pictureCost = ai.router.estimate(
       {
@@ -2599,7 +2851,7 @@ function registerIpc(): void {
         : Math.max(5, coverCount * 3 + plan.pictureCount * 0.2);
     const estimate = estimateBuild({
       sceneCount: Math.max(1, coverCount),
-      pictureCount: plan.pictureCount,
+      pictureCount: plan.pictureCount - suppliedGroups.length,
       voicePerSceneUsd: (voiceCost.estimate?.amount ?? 0) / Math.max(1, coverCount),
       pictureUsd: pictureCost.estimate?.amount ?? 0,
       videoDurationSec: durationSec,
@@ -2624,8 +2876,8 @@ function registerIpc(): void {
 
     return buildPreflight({
       script,
-      sceneCount,
-      picturesReady: Math.max(0, Math.min(sceneCount, Number(input.picturesReady) || 0)),
+      sceneCount: coverCount,
+      picturesReady,
       autoFill: true,
       voice: { ready: voiceReady, detail: voiceDetail },
       pictureSource: input.pictureSource ?? 'auto',
@@ -2691,6 +2943,7 @@ function registerIpc(): void {
       // A "changed" build omits the nonce so an unchanged storyboard reuses the
       // previous MP4 instead of re-encoding it.
       nonce: jobId,
+      visualRevision: visualStore.list(projectId).map((asset) => [asset.groupIndex, asset.promptHash, asset.path]),
       startedAt,
       spendingCapUsd:
         typeof input.spendingCapUsd === 'number' && input.spendingCapUsd > 0 ? input.spendingCapUsd : null,
@@ -3330,7 +3583,7 @@ function registerIpc(): void {
     const input = (raw ?? {}) as Record<string, unknown>;
     const { deps } = musicDeps();
     const scenes = (Array.isArray(input.scenes) ? input.scenes : []) as never;
-    const { plan, library } = await planFromLibrary(
+    const { plan, library: initialLibrary } = await planFromLibrary(
       {
         projectId: String(input.projectId ?? 'default'),
         settings: (input.settings ?? {}) as never,
@@ -3339,6 +3592,46 @@ function registerIpc(): void {
       },
       deps,
     );
+    let library = initialLibrary;
+    const musicTargets = plan.settings.source === 'cloud' ? plan.chapters : [];
+    const effectTargets = plan.settings.sfxSource === 'cloud' ? plan.sfx : [];
+    if (input.generateAudio === true) {
+      const generated = new Map<string, string>();
+      const root = path.join(paths.libraryDir, 'audio');
+      for (const row of [...musicTargets, ...effectTargets]) {
+        const placeholder = row.trackId;
+        if (!placeholder) continue;
+        if (!generated.has(placeholder)) {
+          const kind = 'mood' in row ? 'music' : 'sfx';
+          if (ai.router.cloudOfferings(kind).length === 0) {
+            plan.warnings.push(`Connect a provider for ${kind === 'music' ? 'music' : 'sound effects'} in Cloud accounts.`);
+            break;
+          }
+          const result = await paid(`generate ${kind}`, async () => {
+            const response = await ai.router.run(kind === 'music' && 'mood' in row
+              ? { kind, prompt: `A ${row.mood} instrumental background score, no vocals.`, seconds: 30 }
+              : { kind: 'sfx', prompt: row.title, count: 1 },
+            { projectId: plan.projectId, action: `music-panel-${kind}` });
+            const audio = response.audio ?? response.binary;
+            if (!audio?.bytes.length) throw new Error('The model returned no audio.');
+            const extension = audio.mime.includes('wav') ? 'wav' : 'mp3';
+            const imported = planImport({ path: `${row.title} ${randomUUID()}.${extension}`, kind, sizeBytes: audio.bytes.length });
+            if (!imported.ok) throw new Error(imported.error);
+            const file = path.join(root, imported.plan.relative);
+            await fsp.mkdir(path.dirname(file), { recursive: true });
+            await fsp.writeFile(file, audio.bytes);
+            return imported.plan.id;
+          });
+          if (!result.ok) {
+            plan.warnings.push(result.error.message);
+            break;
+          }
+          generated.set(placeholder, result.value);
+        }
+        row.trackId = generated.get(placeholder) ?? placeholder;
+      }
+      library = await loadLibrary(deps);
+    }
     const totalSec = (scenes as { durationSec: number }[]).reduce(
       (sum, scene) => sum + Math.max(0, scene.durationSec),
       0,
@@ -3346,8 +3639,14 @@ function registerIpc(): void {
     const estimate = estimateMusic({
       plan,
       videoSec: totalSec,
-      estimateMusic: () => null,
-      estimateSfx: () => null,
+      estimateMusic: () => {
+        const { offering, estimate } = ai.router.estimate({ kind: 'music', prompt: '', seconds: 30 });
+        return offering && estimate ? { ...estimate, amount: estimate.amount * new Set(musicTargets.map((chapter) => chapter.trackId)).size, provider: offering.provider, model: offering.model } : null;
+      },
+      estimateSfx: () => {
+        const { offering, estimate } = ai.router.estimate({ kind: 'sfx', prompt: '', count: 1 });
+        return offering && estimate ? { ...estimate, amount: estimate.amount * new Set(effectTargets.map((effect) => effect.trackId)).size, provider: offering.provider, model: offering.model } : null;
+      },
     });
     return {
       plan,
@@ -3422,11 +3721,15 @@ function registerIpc(): void {
   });
 
   handleIpc(CH.musicPreviewMix, async (_event, raw: unknown) => {
-    const input = (raw ?? {}) as Record<string, unknown>;
+    const input = (raw ?? {}) as Partial<Parameters<import('../src/shared/music').MusicApi['previewMix']>[0]>;
     const projectId = String(input.projectId ?? '');
     const seconds = Math.max(1, Math.min(120, Number(input.seconds) || 30));
-    const plan = projectId ? musicStore.get(projectId) : null;
+    let plan = input.plan?.projectId === projectId && input.plan.version === 1 ? input.plan
+      : projectId ? musicStore.get(projectId) : null;
     if (!plan) return { ok: false, audioDataUrl: null, durationSec: 0, error: 'Save a music plan first.' };
+    const chapter = input.chapterIndex !== undefined ? plan.chapters[input.chapterIndex] : undefined;
+    const chapterScenes = chapter ? new Set(chapter.scenes) : null;
+    if (chapter && chapterScenes) plan = { ...plan, chapters: [chapter], sfx: plan.sfx.filter((row) => chapterScenes.has(row.sceneIdx)) };
 
     const { deps } = musicDeps();
     const library = await loadLibrary(deps);
@@ -3441,8 +3744,12 @@ function registerIpc(): void {
     // Scene lengths come from the measured narration; a missing one falls back
     // to a short cue so the preview still plays in the right order.
     const measured = sceneAudioStore.list(projectId);
+    const supplied = input.scenes?.filter((scene) => !chapterScenes || chapterScenes.has(scene.idx));
     const scenes =
-      measured.length > 0
+      supplied?.length ? supplied.map((scene) => ({
+        idx: scene.idx,
+        durationSec: Math.max(0.6, measured.find((audio) => audio.sceneIdx === scene.idx)?.durationSec ?? scene.durationSec),
+      })) : measured.length > 0
         ? measured.map((info) => ({ idx: info.sceneIdx, durationSec: Math.max(0.6, info.durationSec) }))
         : [{ idx: 0, durationSec: seconds }];
     const total = Math.max(seconds, scenes.reduce((sum, scene) => sum + scene.durationSec, 0));
@@ -3451,12 +3758,12 @@ function registerIpc(): void {
     let ffmpeg: string;
     try {
       ffmpeg = (await ffmpegToolchain.info()).path;
-    } catch (err) {
+    } catch {
       return {
         ok: false,
         audioDataUrl: null,
         durationSec: 0,
-        error: err instanceof Error ? err.message : String(err),
+        error: 'FFmpeg is unavailable. Open Setup Center and set up FFmpeg to play the mix preview.',
       };
     }
 
@@ -3651,6 +3958,7 @@ function pushWorkerConfig(): void {
     type: 'config',
     outDir,
     catalog: ai.catalog,
+    modelRouting: settings.get().modelRouting,
     ffmpegPath,
   });
 }
@@ -3779,19 +4087,21 @@ async function bootstrap(): Promise<void> {
   const userData = app.getPath('userData');
   const appRoot = app.getAppPath();
   const videosDir = (() => {
+    if (userDataOverride) return path.join(userData, 'Videos');
     try {
       return app.getPath('videos');
     } catch {
       return app.getPath('documents');
     }
   })();
+  const defaultOutputDir = path.join(videosDir, 'Lowend AI');
   paths = resolveAppPaths({
     appRoot,
     defaultRoot: localDefaultRoot(),
     bootstrapDir: userData,
     portableFlagPath: portableFlagFor(appRoot),
     envRoot: process.env.LOWEND_DATA_DIR,
-    defaultOutputDir: path.join(videosDir, 'Lowend AI'),
+    defaultOutputDir,
   });
   logger = new Logger(paths.logsPath);
   logger.info('app starting', {
@@ -3808,21 +4118,29 @@ async function bootstrap(): Promise<void> {
   }
   for (const issue of legacy.issues) logger.warn(`legacy data: ${issue}`);
 
-  settings = new SettingsStore(paths.configPath, path.join(videosDir, 'Lowend AI'));
+  settings = new SettingsStore(paths.configPath, defaultOutputDir);
   settings.load();
+  if (settings.get().outputDir === defaultOutputDir) {
+    try {
+      await fsp.mkdir(defaultOutputDir, { recursive: true });
+    } catch (error) {
+      logger.warn(`Could not create the default output folder: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
-  // Finished videos stream through our own scheme; only the configured output
-  // folder is served, and traversal is rejected.
+  // The media route serves output assets and video clips from saved projects.
   protocol.handle(MEDIA_SCHEME, async (request) => {
     try {
       const target = new URL(request.url).searchParams.get('path') ?? '';
       const root = path.resolve(settings.get().outputDir);
       const resolved = path.resolve(target);
-      const relative = path.relative(root, resolved);
-      if (!target || relative.startsWith('..') || path.isAbsolute(relative)) {
+      if (!target || !path.isAbsolute(target)) return new Response('Forbidden', { status: 403 });
+      const roots = /\.(mp4|mov|webm|mkv|m4v)$/i.test(resolved) ? [root, paths.projectsDir] : [root];
+      const mediaPath = new PathPolicy(roots).assertAllowed(target, { kind: 'file', allowMissing: false });
+      if (roots.length > 1 && !/\.(mp4|mov|webm|mkv|m4v)$/i.test(mediaPath)) {
         return new Response('Forbidden', { status: 403 });
       }
-      return await net.fetch(pathToFileURL(resolved).toString());
+      return await net.fetch(pathToFileURL(mediaPath).toString());
     } catch {
       return new Response('Not found', { status: 404 });
     }
@@ -3887,6 +4205,7 @@ async function bootstrap(): Promise<void> {
     userCatalogPath: path.join(paths.configDir, 'catalog.json'),
     hasKey: (provider) => secrets.has(provider),
     apiKeyFor: (provider) => secrets.getKey(provider),
+    modelRouting: () => settings.get().modelRouting ?? {},
     providerEnabled: (provider) => {
       if (provider === 'comfyui-local') {
         const folder = modelManager.snapshot().comfyUiPath;
@@ -3898,6 +4217,9 @@ async function bootstrap(): Promise<void> {
     onCostRecorded: (actualUsd) => storageService.bumpUsage({ estimatedCostUsd: actualUsd }),
     log: (message) => logger.info(message),
   });
+  for (const { id } of PROVIDERS) {
+    if (secrets.has(id)) ai.setModelDetection(id, modelStore.get(id));
+  }
   entityStore = new EntityStore(readDb);
   renderStore = new RenderStore(readDb);
   renderStats = new RenderStatsStore(readDb);
@@ -3937,6 +4259,7 @@ async function bootstrap(): Promise<void> {
 
   visualDeps = {
     store: visualStore,
+    exists: existsSync,
     router: ai.router,
     outDir: (projectId) => path.join(settings.get().outputDir, 'visuals', projectId.replace(/[^a-zA-Z0-9._-]+/g, '-')),
     saveFile: (file, bytes) => fsp.writeFile(file, bytes),
@@ -4122,6 +4445,11 @@ async function bootstrap(): Promise<void> {
 
   registerIpc();
   createWindow();
+  for (const { id } of PROVIDERS) {
+    if (secrets.has(id) && ai.catalog.providers[id]?.modelsPath && (id === 'gemini' || !modelStore.get(id)?.ok)) {
+      void discoverAccountModels(id).catch(() => logger.warn(`Could not refresh models for ${id}`));
+    }
+  }
 }
 
 let quitting = false;

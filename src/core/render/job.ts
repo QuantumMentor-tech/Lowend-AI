@@ -41,6 +41,7 @@ export interface BuildJobParams {
    * unchanged storyboard returns the previous MP4 instead of re-encoding.
    */
   nonce?: string;
+  visualRevision?: readonly (readonly [number, string, string])[];
   /**
    * Scenes to re-record. Their voice and picture steps skip the cache, so a
    * "re-record this scene" never returns the take the user asked to replace.
@@ -80,6 +81,7 @@ export interface TimelineOptions {
 }
 
 export interface PipelineDeps {
+  clipForScene?(projectId: string, sceneIdx: number): string | null;
   voiceScene(
     projectId: string,
     scene: PipelineScene,
@@ -246,7 +248,9 @@ export function createBuildEverythingJob(deps: PipelineDeps): JobDefinition {
               result = await deps.picture(input.projectId, group, input.visual, references, ctx.signal);
             } catch (err) {
               const text = message(err);
-              for (const idx of groupScenes) failed.add(idx);
+              for (const idx of groupScenes) {
+                if (!deps.clipForScene?.(input.projectId, idx)) failed.add(idx);
+              }
               ctx.log('picture failed: ' + text);
               enforceCap();
               return { failed: true, error: text };
@@ -305,8 +309,10 @@ export function createBuildEverythingJob(deps: PipelineDeps): JobDefinition {
         cacheKey: JSON.stringify({
           projectId: input.projectId,
           timelineOptions,
+          cameraTimingVersion: 2,
+          visualRevision: input.visualRevision ?? null,
           encoderPreference: input.encoderPreference ?? 'auto',
-          nonce: input.mode === 'changed' ? null : (input.nonce ?? null),
+          nonce: input.mode === 'changed' && !forced.size ? null : (input.nonce ?? null),
         }),
         async run(ctx) {
           if (deps.placeholder) timelineOptions.placeholderPath = await deps.placeholder(input.outputDir!);

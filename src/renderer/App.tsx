@@ -52,6 +52,13 @@ const PAGE_LABEL: Record<PageId, string> = {
   batch: 'nav.batch',
 };
 
+const RELATED_PAGES: readonly (readonly PageId[])[] = [
+  ['projects', 'seasons', 'batch'],
+  ['consistency', 'camera', 'novels'],
+  ['models', 'setup', 'accounts', 'ledger'],
+  ['settings', 'pro', 'how-to-use'],
+];
+
 export default function App() {
   useLocale();
   const api = getApi();
@@ -183,6 +190,7 @@ export default function App() {
         return null;
     }
   };
+  const related = RELATED_PAGES.find((group) => group.includes(page));
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background text-text">
@@ -201,9 +209,15 @@ export default function App() {
         restarts={worker.restarts}
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/70 px-6 backdrop-blur">
-          <span className="text-body font-medium text-text-muted">{t(PAGE_LABEL[page])}</span>
-          <div className="flex items-center gap-3">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 xl:px-6">
+          <div className="flex min-w-0 items-center gap-2 text-body">
+            <span className="shrink-0 text-text-muted">{t(PAGE_LABEL[page])}</span>
+            {page === 'new-video' && (workspace.project.title || workspace.form.title) && (
+              <span className="min-w-0 truncate border-l border-border pl-2 font-semibold">{workspace.project.title || workspace.form.title}</span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {page === 'new-video' && <button type="button" aria-label="Open project cost ledger" onClick={() => navigate('ledger')} className="hidden rounded-md border border-border px-2.5 py-1 text-caption hover:bg-surface-raised lg:inline-flex">{t('nav.ledger')}</button>}
             <SetupPills engines={engines} setup={setup} onOpen={openSetup} />
             <button
               type="button"
@@ -225,8 +239,8 @@ export default function App() {
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-5xl px-6 py-8 sm:px-8">
+        <main id="main" tabIndex={-1} className="scrollbar-thin flex-1 overflow-y-auto">
+          <div className={`mx-auto w-full px-4 py-5 xl:px-6 ${page === 'new-video' || page === 'projects' || page === 'screening' ? 'max-w-[1680px]' : 'max-w-6xl'}`}>
             {controller.error && (
               <p
                 role="alert"
@@ -234,6 +248,12 @@ export default function App() {
               >
                 {controller.error}
               </p>
+            )}
+            {state && related && (
+              <nav className="studio-context" aria-label="Related workspaces">
+                {related.map((id) => <button key={id} type="button" aria-label={`Open ${t(PAGE_LABEL[id])} workspace`} aria-current={id === page ? 'page' : undefined}
+                  onClick={() => navigate(id)}>{t(PAGE_LABEL[id])}</button>)}
+              </nav>
             )}
             {state ? content() : <p className="text-sm text-text-muted">{t('common.loading')}</p>}
           </div>

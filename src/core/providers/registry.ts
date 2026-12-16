@@ -1,14 +1,17 @@
-import { geminiAdapter } from './llm/gemini';
+import { geminiAdapter, geminiInteractionsAdapter } from './llm/gemini';
 import { openRouterAdapter } from './llm/openrouter';
 import { openAiChatAdapter } from './llm/openai-chat';
 import { anthropicAdapter } from './llm/anthropic';
 import { openAiImagesAdapter } from './image/openai';
 import { geminiImageAdapter } from './image/gemini';
 import { falVideoAdapter } from './video/fal';
+import { geminiOmniVideoAdapter, geminiVideoAdapter } from './video/gemini';
+import { geminiMusicAdapter, elevenLabsSfxAdapter } from './tts/generated-audio';
 import {
   edgeAdapter,
   elevenLabsTtsAdapter,
   geminiTtsAdapter,
+  geminiInteractionsTtsAdapter,
   kokoroAdapter,
   openAiTtsAdapter,
   type SpeechSynth,
@@ -23,14 +26,20 @@ import type { ProviderAdapter } from './types';
 export const ADAPTERS: Record<string, ProviderAdapter> = {
   [openRouterAdapter.api]: openRouterAdapter,
   [geminiAdapter.api]: geminiAdapter,
+  [geminiInteractionsAdapter.api]: geminiInteractionsAdapter,
   [openAiChatAdapter.api]: openAiChatAdapter,
   [anthropicAdapter.api]: anthropicAdapter,
   [openAiImagesAdapter.api]: openAiImagesAdapter,
   [geminiImageAdapter.api]: geminiImageAdapter,
   [falVideoAdapter.api]: falVideoAdapter,
+  [geminiVideoAdapter.api]: geminiVideoAdapter,
+  [geminiOmniVideoAdapter.api]: geminiOmniVideoAdapter,
+  [geminiMusicAdapter.api]: geminiMusicAdapter,
+  [elevenLabsSfxAdapter.api]: elevenLabsSfxAdapter,
   [openAiTtsAdapter.api]: openAiTtsAdapter,
   [elevenLabsTtsAdapter.api]: elevenLabsTtsAdapter,
   [geminiTtsAdapter.api]: geminiTtsAdapter,
+  [geminiInteractionsTtsAdapter.api]: geminiInteractionsTtsAdapter,
   [pixabayAdapter.api]: pixabayAdapter,
   [pexelsAdapter.api]: pexelsAdapter,
   [openRouterImageAdapter.api]: openRouterImageAdapter,

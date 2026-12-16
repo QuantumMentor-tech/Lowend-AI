@@ -12,6 +12,7 @@ import {
 import type { LookSettings } from '../../../shared/look';
 import { DEFAULT_LOOK } from '../../../shared/look';
 import type { StudioProjectType, StudioSnapshot } from '../../../shared/studio';
+import type { ScriptWriterBrief } from '../../../shared/providers';
 import type { RhymeLinesPerPicture, RhymeSettings } from '../../../shared/formats';
 import { getApi } from '../../lib/bridge';
 
@@ -24,6 +25,7 @@ export interface CreateForm {
   thumbnail: string;
   script: string;
   topic: string;
+  writerBrief?: ScriptWriterBrief;
 }
 
 export interface StudioHydration {

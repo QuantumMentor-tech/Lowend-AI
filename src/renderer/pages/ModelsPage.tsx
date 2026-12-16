@@ -398,9 +398,10 @@ export default function ModelsPage({ embedded = false }: { embedded?: boolean })
 
       {offline && <Banner tone="warning" title="You are offline" action={<Button variant="secondary" onClick={() => void refresh()}>Retry</Button>}>Local tools still work; downloads and cloud accounts need a connection.</Banner>}
 
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4">
         <div>
-          <p className="text-body text-text-muted">Installed {formatSize(installedBytes)}. Recommended for your PC: {formatSize(recommendedBytes)}.</p>
+          <h2 className="text-section font-semibold">Local model library</h2>
+          <p className="mt-1 text-caption text-text-muted">Installed {formatSize(installedBytes)} · Recommended for your PC {formatSize(recommendedBytes)}</p>
           <p className="mt-1 break-all text-caption text-text-muted">Models folder: {currentFolder || 'Not chosen yet'}</p>
         </div>
         <div className="flex gap-2">
@@ -416,7 +417,7 @@ export default function ModelsPage({ embedded = false }: { embedded?: boolean })
       <Card className="mt-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-section">External Model Folder Scanner (Header-Verified)</h2>
+            <h2 className="text-section font-semibold">Scan an existing model folder</h2>
             <p className="text-caption text-text-muted">
               Scans .safetensors, .gguf, diffusers, .onnx and ComfyUI checkpoints by file header
               without loading weights into memory.

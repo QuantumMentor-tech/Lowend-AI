@@ -175,8 +175,9 @@ export default function NovelLibraryPage({ onOpenInScriptPipeline }: NovelLibrar
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-5">
+      <div className="studio-voice">
+        <div className="studio-pin space-y-3">
+          <div className="studio-section-header"><CardTitle>Chapters and episodes</CardTitle></div>
           {grouped.size === 0 ? (
             <Card>
               <p className="text-sm text-text-muted">No chapters or episodes found.</p>
@@ -231,7 +232,7 @@ export default function NovelLibraryPage({ onOpenInScriptPipeline }: NovelLibrar
           )}
         </div>
 
-        <div className="space-y-4 lg:col-span-7">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardTitle>{selectedId ? 'Edit Chapter / Episode' : 'New Chapter / Episode'}</CardTitle>
             {error && <p className="mt-2 text-xs text-danger">{error}</p>}

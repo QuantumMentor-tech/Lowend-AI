@@ -1,7 +1,7 @@
 // Job worker process. Runs with ELECTRON_RUN_AS_NODE, so it is a real separate
 // OS process: a render crash never takes the UI down, and the queue survives
 // both the worker and the app being killed.
-import { promises as fsp } from 'node:fs';
+import { existsSync, promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { migrate } from '../../src/core/db/migrate';
@@ -40,6 +40,7 @@ import { writeScript } from '../../src/core/ai/scriptWriter';
 import { scriptWriterRequest } from '../../src/core/ai/requests';
 import type { NarrationSettings } from '../../src/shared/providers';
 import type { VisualSettings } from '../../src/shared/visuals';
+import { sceneClipSlot } from '../../src/shared/visuals';
 import { musicLibraryDeps, musicRoots } from '../music-library';
 import { loadLibrary } from '../../src/core/music/library';
 import { buildProjectTimeline, renderOutputDir } from '../../src/core/render/build';
@@ -102,6 +103,7 @@ const state: { keys: Record<string, string>; outDir: string; ffmpegPath: string 
  * after a settings change without rebuilding the engine.
  */
 const catalog: Catalog = { version: 0, currency: 'USD', updatedAt: '', providers: {}, offerings: [] };
+let modelRouting: import('../../src/shared/providers').ModelRouting = {};
 
 const log = (message: string): void => {
   console.error(redactSecrets(message));
@@ -113,6 +115,7 @@ const router = new ProviderRouter({
   hasKey: (provider) => Boolean(state.keys[provider]),
   apiKeyFor: (provider) => state.keys[provider] ?? null,
   providerEnabled: () => true,
+  modelRouting: () => modelRouting,
   fetch: (url, init) => fetch(url, init),
   logger: log,
 });
@@ -124,6 +127,20 @@ const narration = new NarrationService({
   writeFile: (file, data) => fsp.writeFile(file, data),
   mkdirp: async (dir) => {
     await fsp.mkdir(dir, { recursive: true });
+  },
+  async joinSegments(files, outputFile, signal) {
+    const { path: binary } = await ffmpegInfo();
+    const labels = files.map((_, index) => `line${index}`);
+    const normalized = labels.map((label, index) =>
+      `[${index}:a]aformat=sample_rates=24000:channel_layouts=mono,asetpts=PTS-STARTPTS[${label}]`,
+    );
+    const concat = labels.map((label) => `[${label}]`).join('') + `concat=n=${files.length}:v=0:a=1[voice]`;
+    const result = await runFfmpeg(binary, [
+      '-y', '-nostdin', '-loglevel', 'error',
+      ...files.flatMap((file) => ['-i', file]),
+      '-filter_complex', [...normalized, concat].join(';'), '-map', '[voice]', '-c:a', 'pcm_s16le', outputFile,
+    ], { signal, onLine: log }, transientProcesses);
+    if (result.code !== 0) throw new Error('FFmpeg could not join the scene voice lines. ' + result.stderr.trim());
   },
   log,
 });
@@ -209,6 +226,10 @@ async function ffmpegInfo(): Promise<FfmpegToolchainInfo> {
 }
 
 const renderJob = createBuildEverythingJob({
+  clipForScene(projectId, sceneIdx) {
+    const clip = visuals.get(projectId, sceneClipSlot(sceneIdx));
+    return clip && existsSync(clip.path) ? clip.path : null;
+  },
   async voiceScene(projectId, scene, settingsInput, signal) {
     const info = await narration.renderScene({ projectId, scene, settings: settingsInput, signal });
     if (!info.scenePath) throw new Error('voice for scene ' + (scene.idx + 1) + ' could not be joined into one file');
@@ -229,6 +250,7 @@ const renderJob = createBuildEverythingJob({
           await fsp.mkdir(dir, { recursive: true });
         },
         available: availableSources,
+        exists: existsSync,
         readFile: (file) => fsp.readFile(file).then((buffer) => new Uint8Array(buffer)),
         log,
       },
@@ -248,6 +270,7 @@ const renderJob = createBuildEverythingJob({
     return characters.referencesForScene(projectId, scene.characterNames ?? [], scene.placeName ?? null);
   },
   async buildTimeline(options) {
+    await refreshMusicLibrary();
     return buildProjectTimeline(
       {
         sceneAudio,
@@ -334,6 +357,7 @@ const renderJob = createBuildEverythingJob({
 /** The visuals deps are shared by the fill and regenerate jobs. */
 const visualDeps: VisualDeps = {
   store: visuals,
+  exists: existsSync,
   router,
   outDir: (projectId) => path.join(state.outDir, 'visuals', safeId(projectId)),
   saveFile: (file, bytes) => fsp.writeFile(file, bytes),
@@ -526,10 +550,22 @@ async function shutdown(): Promise<void> {
   process.exit(0);
 }
 
+let keysReceived = false;
+let engineStarted = false;
+
+function startWhenConfigured(): void {
+  if (engineStarted || !state.outDir || !keysReceived) return;
+  engineStarted = true;
+  engine.start().catch((err) => {
+    send({ type: 'error', message: 'engine stopped: ' + text(err) });
+  });
+}
+
 async function handle(message: MainToWorker): Promise<void> {
   switch (message.type) {
     case 'config': {
       state.outDir = message.outDir ?? '';
+      modelRouting = message.modelRouting ?? {};
       if (typeof message.ffmpegPath === 'string') {
         if (message.ffmpegPath !== state.ffmpegPath) {
           state.ffmpegPath = message.ffmpegPath;
@@ -545,10 +581,13 @@ async function handle(message: MainToWorker): Promise<void> {
         catalog.offerings = parsed.catalog.offerings;
         for (const issue of parsed.issues.slice(0, 10)) log('catalog: ' + issue);
       }
+      startWhenConfigured();
       break;
     }
     case 'keys':
       state.keys = message.keys ?? {};
+      keysReceived = true;
+      startWhenConfigured();
       break;
     case 'start': {
       try {
@@ -606,7 +645,3 @@ process.on('unhandledRejection', (reason) => {
 
 const recovered = engine.recover();
 send({ type: 'ready', recovered });
-
-engine.start().catch((err) => {
-  send({ type: 'error', message: 'engine stopped: ' + text(err) });
-});

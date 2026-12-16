@@ -145,7 +145,7 @@ export default function BatchPage() {
         </p>
       )}
 
-      <div className="grid gap-4">
+      <div className="studio-queue">
         <Card>
           <CardTitle>{t('batch.importTitle')}</CardTitle>
           <p className="mt-1 max-w-3xl text-xs text-text-muted">{t('batch.importLede')}</p>
@@ -277,7 +277,7 @@ export default function BatchPage() {
           </Card>
         )}
 
-        <Card>
+        <Card className="studio-span">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <CardTitle>{t('batch.planTitle')}</CardTitle>

@@ -19,6 +19,7 @@ import LegalPages from './LegalPages';
 import { defaultSettings, normalizeSettings } from '../../core/settings/schema';
 import { validateSettings } from '../../core/settings/validate';
 import { getApi } from '../lib/bridge';
+import { readReducedMotion, setReducedMotion } from '../lib/motion';
 
 const DRAFT_KEY = 'lowend.settings.draft.v1';
 
@@ -66,6 +67,7 @@ function recommended(base: AppSettings, hardware: HardwareReport | null): AppSet
 }
 
 export default function SettingsPage({ controller }: { controller: SettingsController }) {
+  const [reduceMotion, setReduceMotion] = useState(readReducedMotion);
   const { state, update, openOutputDir } = controller;
   const api = getApi();
   const settings = state?.settings;
@@ -157,9 +159,26 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
   return (
     <div className="pb-16">
       <PageHeader title={t('settings.title')} lede={t('settings.lede')} />
+      <nav aria-label="Settings sections" className="mb-3 flex flex-wrap gap-1 border-b border-border pb-2">
+        {[
+          ['appearance', 'Appearance'],
+          ['accessibility', 'Accessibility'],
+          ['storage', 'Storage'],
+          ['video', 'Video'],
+          ['audio', 'Audio'],
+          ['accounts', 'API keys'],
+          ['privacy', 'Privacy'],
+        ].map(([id, label]) => (
+          <Button key={id} variant="ghost" onClick={() => {
+            const target = document.getElementById(`settings-section-${id}`);
+            target?.focus({ preventScroll: true });
+            target?.scrollIntoView({ block: 'start' });
+          }}>{label}</Button>
+        ))}
+      </nav>
       <div
         data-testid="settings-apply-notice"
-        className="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10/95 px-4 py-3 text-xs text-primary shadow-sm backdrop-blur dark:border-primary/40 dark:bg-primary/20 dark:text-primary">
+        className="sticky top-0 z-10 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-xs text-text-muted shadow-raised">
         <span>
           Changes apply to <strong>new jobs only</strong>. Drafts autosave locally, but nothing changes until you press Save.
         </span>
@@ -198,7 +217,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
           >
             Auto-tune for this PC
           </Button>
-          <Button data-testid="settings-save" onClick={() => void save()} disabled={errors.length > 0}>
+          <Button variant="primary" data-testid="settings-save" onClick={() => void save()} disabled={errors.length > 0}>
             Save
           </Button>
         </div>
@@ -216,6 +235,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
       )}
 
       <div className="grid gap-4">
+        <section tabIndex={-1} id="settings-section-appearance" className="scroll-mt-32">
         <Card>
           <CardTitle>Appearance &amp; Contrast</CardTitle>
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
@@ -270,6 +290,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
             {contrastCheck.message}
           </p>
         </Card>
+        </section>
 
         <Card>
           <CardTitle>Look and folders</CardTitle>
@@ -336,6 +357,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
           </div>
         </Card>
 
+        <section tabIndex={-1} id="settings-section-video" className="scroll-mt-32">
         <Card>
           <CardTitle>Images</CardTitle>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -364,6 +386,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
             </label>
           </div>
         </Card>
+        </section>
 
         <Card>
           <CardTitle>Final video</CardTitle>
@@ -519,6 +542,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
 
         <StockKeysPanel />
 
+        <section tabIndex={-1} id="settings-section-audio" className="scroll-mt-32">
         <Card>
           <CardTitle>Audio</CardTitle>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
@@ -530,6 +554,7 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
             <label className={LABEL}>Pause between sentences (s)<input type="number" min={0} max={2} step={0.1} className={`${FIELD} mt-1`} value={draft.audio.pauseBetweenSentencesSec} onChange={(e) => patchAudio({ pauseBetweenSentencesSec: Number(e.target.value) })} /></label>
           </div>
         </Card>
+        </section>
 
         <Card>
           <CardTitle>Defaults for new videos</CardTitle>
@@ -561,10 +586,24 @@ export default function SettingsPage({ controller }: { controller: SettingsContr
           <p className="mt-2 text-xs text-text-muted">Exports never include API keys.</p>
         </Card>
 
-        <ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} />
-        <StoragePanel />
+        <section tabIndex={-1} id="settings-section-accessibility" className="scroll-mt-32">
+          <Card>
+            <CardTitle>Accessibility</CardTitle>
+            <label className="mt-3 flex items-start gap-3 text-body">
+              <input className="mt-1 accent-primary" type="checkbox" checked={reduceMotion} onChange={(event) => {
+                setReduceMotion(event.target.checked);
+                setReducedMotion(event.target.checked);
+              }} />
+              <span>Reduce interface motion
+                <span className="block text-caption text-text-muted">Applies immediately. The app also follows your Windows motion preference.</span>
+              </span>
+            </label>
+          </Card>
+        </section>
+        <section tabIndex={-1} id="settings-section-accounts" className="scroll-mt-32"><ApiKeysPanel safeStorage={state?.capabilities.safeStorage ?? false} /></section>
+        <section tabIndex={-1} id="settings-section-storage" className="scroll-mt-32"><StoragePanel /></section>
         <CostLedgerPanel />
-        <LegalPages />
+        <section tabIndex={-1} id="settings-section-privacy" className="scroll-mt-32"><LegalPages /></section>
         <LicensesPanel />
       </div>
     </div>

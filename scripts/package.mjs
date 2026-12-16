@@ -51,6 +51,8 @@ if (!allowUnsigned) {
       .map((name) => path.join(installerDir, name)),
   ];
   for (const exe of candidates) {
+    const signatureEnv = { ...process.env, LOWEND_SIGNED_EXE: path.resolve(exe) };
+    delete signatureEnv.PSModulePath;
     const verify = spawnSync(
       powershell,
       [
@@ -62,7 +64,7 @@ if (!allowUnsigned) {
       {
         stdio: 'inherit',
         shell: false,
-        env: { ...process.env, LOWEND_SIGNED_EXE: path.resolve(exe) },
+        env: signatureEnv,
       },
     );
     if (verify.status !== 0) {

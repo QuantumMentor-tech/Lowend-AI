@@ -28,6 +28,7 @@ export interface CameraOptions {
   width: number;
   height: number;
   fps?: number;
+  durationSec?: number;
 }
 
 /** Human label for the UI. */
@@ -57,22 +58,24 @@ export function cameraLabel(move: CameraMove): string {
 export function cameraFilter(move: CameraMove, options: CameraOptions): string {
   const { width, height } = options;
   const fps = options.fps ?? 30;
+  const lastFrame = Math.max(1, Math.round((options.durationSec ?? 8) * fps) - 1);
+  const progress = `min(on/${lastFrame},1)`;
   const size = width + 'x' + height;
   const center = "x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'";
 
   switch (move) {
     case 'zoom-in':
-      return "zoompan=z='min(1+0.0012*on,1.25)':" + center + ':d=1:s=' + size + ':fps=' + fps;
+      return `zoompan=z='1+0.25*${progress}':` + center + ':d=1:s=' + size + ':fps=' + fps;
     case 'zoom-out':
-      return "zoompan=z='max(1.25-0.0012*on,1.0)':" + center + ':d=1:s=' + size + ':fps=' + fps;
+      return `zoompan=z='1.25-0.25*${progress}':` + center + ':d=1:s=' + size + ':fps=' + fps;
     case 'pan-right':
-      return "zoompan=z='1.15':x='min(on*0.0016*iw,iw-iw/zoom)':y='ih/2-(ih/zoom/2)':d=1:s=" + size + ':fps=' + fps;
+      return `zoompan=z='1.15':x='(iw-iw/zoom)*${progress}':y='ih/2-(ih/zoom/2)':d=1:s=` + size + ':fps=' + fps;
     case 'pan-left':
-      return "zoompan=z='1.15':x='max(iw-iw/zoom-on*0.0016*iw,0)':y='ih/2-(ih/zoom/2)':d=1:s=" + size + ':fps=' + fps;
+      return `zoompan=z='1.15':x='(iw-iw/zoom)*(1-${progress})':y='ih/2-(ih/zoom/2)':d=1:s=` + size + ':fps=' + fps;
     case 'drift-up':
-      return "zoompan=z='1.12':x='iw/2-(iw/zoom/2)':y='max(ih-ih/zoom-on*0.0012*ih,0)':d=1:s=" + size + ':fps=' + fps;
+      return `zoompan=z='1.12':x='iw/2-(iw/zoom/2)':y='(ih-ih/zoom)*(1-${progress})':d=1:s=` + size + ':fps=' + fps;
     case 'drift-down':
-      return "zoompan=z='1.12':x='iw/2-(iw/zoom/2)':y='min(on*0.0012*ih,ih-ih/zoom)':d=1:s=" + size + ':fps=' + fps;
+      return `zoompan=z='1.12':x='iw/2-(iw/zoom/2)':y='(ih-ih/zoom)*${progress}':d=1:s=` + size + ':fps=' + fps;
     default:
       return 'scale=' + width + ':' + height + ':force_original_aspect_ratio=increase,crop=' + width + ':' + height;
   }

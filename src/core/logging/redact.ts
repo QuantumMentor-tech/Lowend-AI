@@ -9,6 +9,7 @@ const KEY_PATTERNS: RegExp[] = [
   /\bxai-[A-Za-z0-9]{8,}\b/g, // xAI
   /\bgsk_[A-Za-z0-9]{8,}\b/g, // Groq
   /\bAIza[0-9A-Za-z_-]{20,}\b/g, // Google
+  /\bAQ\.[0-9A-Za-z._=-]{8,}/g, // Google authorization key
   /\bBearer\s+[A-Za-z0-9._-]{8,}\b/gi,
 ];
 

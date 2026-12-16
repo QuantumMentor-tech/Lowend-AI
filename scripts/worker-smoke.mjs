@@ -13,6 +13,11 @@ const child = spawn(process.execPath, ['dist-electron/worker.cjs'], {
   env: { ...process.env, LOWEND_DB_PATH: dbPath, ELECTRON_RUN_AS_NODE: '1' },
   stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
 });
+child.on('message', (message) => {
+  if (message.type !== 'ready') return;
+  child.send({ type: 'config', outDir: dir });
+  child.send({ type: 'keys', keys: {} });
+});
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let db;

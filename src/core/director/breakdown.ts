@@ -1,19 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { SceneBreakdown, SceneBreakdownItem } from '../../shared/director';
-import type { CameraPreset } from '../../shared/libraries';
+import type { CameraPreset, ConsistencyEntity } from '../../shared/libraries';
 import { extractJsonObject } from '../ai/json';
 import type { CameraPresetStore } from '../camera';
 import type { ConsistencyStore } from '../consistency';
+import { extractTagsFromPrompt } from '../consistency/linter';
 import type { ImageReference } from '../providers/types';
 import type { StudioService } from '../studio/service';
 import type { DirectorLlmDeps } from './bible';
-
-const FALLBACK_PNG = Buffer.from(
-  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
-  'hex',
-);
+import { available, inspectImage, readMedia, type ImageDecoder } from './media';
 
 const SceneDialogueLineSchema = z.object({
   character: z.string().trim().min(1),
@@ -24,7 +22,6 @@ const SceneDialogueLineSchema = z.object({
 const KeyframePromptSchema = z.object({
   slot: z.enum(['start', 'middle', 'end']),
   prompt: z.string().trim().min(4),
-  imagePath: z.string().nullable().optional(),
 });
 
 export const SceneBreakdownItemSchema = z.object({
@@ -66,6 +63,22 @@ function buildKeyframePromptsForScene(
   ];
 }
 
+const AMBIGUOUS_LOCATION = 'Multiple locations mentioned — confirm scene location';
+
+function resolveScenePlace(source: string, places: ConsistencyEntity[]): string | null {
+  const handles = new Set(extractTagsFromPrompt(source).map((tag) => tag.normalized));
+  const tagged = places.filter((place) => [place.tag, ...place.aliases].some((tag) => handles.has(tag)));
+  if (tagged.length === 1) return tagged[0]!.tag;
+  if (tagged.length > 1) return AMBIGUOUS_LOCATION;
+
+  // Match whole place names when a scene uses plain prose instead of tags.
+  const searchable = (text: string) => ' ' + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+  const words = searchable(source);
+  const named = places.filter((place) => place.name.trim() && words.includes(searchable(place.name)));
+  if (named.length === 1) return named[0]!.tag;
+  return named.length > 1 ? AMBIGUOUS_LOCATION : null;
+}
+
 export async function buildSceneBreakdown(
   input: {
     projectId: string;
@@ -77,11 +90,13 @@ export async function buildSceneBreakdown(
   },
   deps: DirectorLlmDeps & { cameraStore: CameraPresetStore; consistencyStore?: ConsistencyStore },
 ): Promise<SceneBreakdown> {
-  const defaultPlace =
-    input.defaultPlaceTag ||
-    deps.consistencyStore
-      ?.list({ scope: 'project', projectId: input.projectId, type: 'place' })[0]?.tag ||
-    '@lantern_courtyard';
+  const places = deps.consistencyStore
+    ?.list({ scope: 'project', projectId: input.projectId, type: 'place' }) ?? [];
+  const blocks = input.screenplayText.split(/(?=^##[ \t]*Scene[ \t]+\d+\b)/im).map((block) => block.trim()).filter(Boolean);
+  const numberedBlocks = new Map(blocks.flatMap((block) => {
+    const heading = /^##\s*Scene\s+(\d+)\b/i.exec(block);
+    return heading ? [[Number(heading[1]), block] as const] : [];
+  }));
   const presets: CameraPreset[] = deps.cameraStore.list();
   const defaultPreset = presets[0] ?? {
     id: 'cam-default',
@@ -98,23 +113,28 @@ export async function buildSceneBreakdown(
       const prompt = [
         `Break this screenplay into scenes. Return ONLY JSON matching {"scenes": [...]} with ${input.sceneFrameMode} keyframePrompts per scene.`,
         `Available Camera Presets: ${presets.slice(0, 8).map((p) => `${p.id} (${p.name})`).join(', ')}`,
+        `Preserve each scene's location independently. Declared project places: ${places.map((place) => place.tag).join(', ') || 'none'}.`,
         `Screenplay:\n${input.screenplayText.slice(0, 6000)}`,
       ].join('\n\n');
       const res = await deps.runLlm(prompt);
       const extracted = extractJsonObject(res.text);
       const parsed = SceneBreakdownSchema.parse(extracted ?? JSON.parse(res.text));
-      const normalized = parsed.scenes.map((sc) => ({
-        ...sc,
-        keyframePrompts:
-          sc.keyframePrompts.length === input.sceneFrameMode
-            ? sc.keyframePrompts
+      const normalized = parsed.scenes.map((scene) => {
+        const source = numberedBlocks.get(scene.sceneIndex);
+        const place = (source && resolveScenePlace(source, places)) || scene.place;
+        return {
+          ...scene,
+          place,
+          keyframePrompts: place === scene.place && scene.keyframePrompts.length === input.sceneFrameMode
+            ? scene.keyframePrompts
             : buildKeyframePromptsForScene(
-                sc.characterBehavior,
-                sc.place,
-                sc.lightingAndShadows,
+                place === scene.place ? scene.characterBehavior : (source ?? '').replace(/^.+\r?\n/, '').trim(),
+                place,
+                scene.lightingAndShadows,
                 input.sceneFrameMode,
               ),
-      }));
+        };
+      });
       return {
         projectId: input.projectId,
         sceneFrameMode: input.sceneFrameMode,
@@ -128,16 +148,14 @@ export async function buildSceneBreakdown(
     }
   }
 
-  const blocks = input.screenplayText
-    .split(/(?=##\s*Scene\s+\d+)/i)
-    .map((b) => b.trim())
-    .filter(Boolean);
-  const sourceBlocks = blocks.length > 0 ? blocks : [input.screenplayText.trim() || 'Opening scene.'];
+  const sourceBlocks = numberedBlocks.size ? blocks.filter((block) => /^##\s*Scene\s+\d+\b/i.test(block)) : blocks;
 
-  const scenes: SceneBreakdownItem[] = sourceBlocks.map((block, idx) => {
+  const scenes: SceneBreakdownItem[] = (sourceBlocks.length ? sourceBlocks : ['Opening scene.']).map((block, idx) => {
     const preset = presets[idx % Math.max(1, presets.length)] ?? defaultPreset;
     const firstLine = block.split(/\r?\n/)[0]?.replace(/^#+\s*/, '').trim() || `Scene ${idx + 1}`;
     const snippet = block.replace(/^#+\s*[^\n]*\n?/, '').trim() || 'Character enters the scene.';
+
+    const place = resolveScenePlace(block, places) || input.defaultPlaceTag || 'Location to be confirmed';
 
     return SceneBreakdownItemSchema.parse({
       sceneIndex: idx + 1,
@@ -152,14 +170,14 @@ export async function buildSceneBreakdown(
       cameraPresetId: preset.id,
       cameraAngle: `${preset.name} (${preset.shotSize}, ${preset.lensAngle})`,
       cameraMovement: `${preset.movementPath} (${preset.pacing})`,
-      characterBehavior: 'Characters hold eye contact and move deliberately across the frame.',
-      place: defaultPlace,
+      characterBehavior: snippet,
+      place,
       lightingAndShadows: 'Warm key light with soft architectural shadows',
       weather: 'Clear evening mist',
-      backgroundActivity: 'Distant silhouettes and drifting lantern glow',
+      backgroundActivity: 'Background action to be confirmed',
       keyframePrompts: buildKeyframePromptsForScene(
         snippet,
-        defaultPlace,
+        place,
         'Warm key light',
         input.sceneFrameMode,
       ),
@@ -181,11 +199,13 @@ export async function renderSceneKeyframes(
     projectId: string;
     breakdown: SceneBreakdown;
     part4Approved: boolean;
+    inspectOnly?: boolean;
     imageModel?: string;
   },
   deps: {
     studioService: StudioService;
     consistencyStore: ConsistencyStore;
+    decodeImage?: ImageDecoder;
     generateImage?: (
       prompt: string,
       references: ImageReference[],
@@ -193,7 +213,8 @@ export async function renderSceneKeyframes(
     ) => Promise<{ bytes: Uint8Array }>;
   },
 ): Promise<{ breakdown: SceneBreakdown; renderedCount: number }> {
-  if (!input.part4Approved) {
+  if (input.breakdown.projectId !== input.projectId) throw new Error('Scene breakdown belongs to another project.');
+  if (!input.part4Approved && !input.inspectOnly) {
     throw new Error('Part 4 consistency assets must be approved before rendering keyframes.');
   }
 
@@ -201,17 +222,19 @@ export async function renderSceneKeyframes(
   const scenesDir = state?.folder
     ? path.join(state.folder.folderPath, 'Images_and_Consistency', 'Scenes')
     : path.join(process.cwd(), 'Images_and_Consistency', 'Scenes');
-  fs.mkdirSync(scenesDir, { recursive: true });
+  if (!input.inspectOnly) fs.mkdirSync(scenesDir, { recursive: true });
 
   // Collect approved consistency sheet images as references
   const entities = deps.consistencyStore.list({ scope: 'project', projectId: input.projectId });
   const references: ImageReference[] = [];
   for (const entity of entities) {
     const refPath = entity.sheetPath || entity.images[0];
-    if (refPath && fs.existsSync(refPath)) {
+    const bytes = readMedia(refPath);
+    const info = inspectImage(bytes, deps.decodeImage);
+    if (bytes && info?.usable) {
       references.push({
-        bytes: new Uint8Array(fs.readFileSync(refPath)),
-        mime: 'image/png',
+        bytes,
+        mime: info.mime,
       });
     }
   }
@@ -222,23 +245,44 @@ export async function renderSceneKeyframes(
   for (const scene of input.breakdown.scenes) {
     const updatedFrames: SceneBreakdownItem['keyframePrompts'] = [];
     for (const kf of scene.keyframePrompts) {
-      const outPath = path.join(
+      const basePath = path.join(
         scenesDir,
-        `scene_${String(scene.sceneIndex).padStart(2, '0')}_${kf.slot}.png`,
+        `scene_${String(scene.sceneIndex).padStart(2, '0')}_${kf.slot}`,
       );
-      let bytes: Uint8Array = FALLBACK_PNG;
-      if (deps.generateImage) {
+      const legacyPaths = ['png', 'jpg', 'webp'].map((ext) => basePath + '.' + ext);
+      const paths = [kf.imagePath, ...legacyPaths];
+      const existing = kf.imagePath && inspectImage(readMedia(kf.imagePath), deps.decodeImage)?.usable
+        ? kf.imagePath : null;
+      if (existing) {
+        updatedFrames.push({ ...kf, imagePath: existing, imageStatus: kf.imagePath === existing && available(kf.imageStatus)
+          ? kf.imageStatus : { status: 'usable', provenance: 'existing' } });
+        renderedCount++;
+        continue;
+      }
+      const placeholder = paths.find((file) => {
+        const size = inspectImage(readMedia(file), deps.decodeImage);
+        return size && !size.usable;
+      });
+      let detail = input.inspectOnly ? kf.imageStatus?.detail ?? 'No usable file' : 'No image provider is available.';
+      if (!input.inspectOnly && deps.generateImage) {
         try {
           const fullPrompt = `${kf.prompt} | Camera: ${scene.cameraAngle}, ${scene.cameraMovement} | Lighting: ${scene.lightingAndShadows} | Weather: ${scene.weather}`;
-          const res = await deps.generateImage(fullPrompt, references, outPath);
-          bytes = res.bytes;
-        } catch {
-          bytes = FALLBACK_PNG;
+          const res = await deps.generateImage(fullPrompt, references, basePath + '.png');
+          const info = inspectImage(res.bytes, deps.decodeImage);
+          if (!info?.usable) throw new Error('Image provider returned empty or invalid media.');
+          let outPath = basePath + '.' + info.extension;
+          if (fs.existsSync(outPath)) outPath = basePath + '-' + randomUUID() + '.' + info.extension;
+          fs.writeFileSync(outPath, res.bytes, { flag: 'wx' });
+          updatedFrames.push({ ...kf, imagePath: outPath, imageStatus: { status: 'usable', provenance: 'generated' } });
+          renderedCount++;
+          continue;
+        } catch (error) {
+          detail = error instanceof Error ? error.message : 'Image generation failed.';
         }
       }
-      fs.writeFileSync(outPath, bytes);
-      renderedCount++;
-      updatedFrames.push({ ...kf, imagePath: outPath });
+      updatedFrames.push({ ...kf, imagePath: placeholder ?? null, imageStatus: {
+        status: placeholder ? 'placeholder' : 'failed', provenance: placeholder ? 'existing' : 'none', detail,
+      } });
     }
     updatedScenes.push({ ...scene, keyframePrompts: updatedFrames });
   }
@@ -246,6 +290,7 @@ export async function renderSceneKeyframes(
   return {
     breakdown: {
       ...input.breakdown,
+      approved: input.part4Approved && input.breakdown.approved && updatedScenes.every((scene) => scene.keyframePrompts.every((frame) => available(frame.imageStatus))),
       scenes: updatedScenes,
     },
     renderedCount,

@@ -137,16 +137,16 @@ describe('Prompt Compiler & Model Capability Adapter', () => {
       frameMode: 2,
       expectedSyntax: 'bracket_image',
       expectedFrameMode: 'start_end_frames',
-      expectedAudio: 'native_with_reference',
+      expectedAudio: 'native_without_reference',
       expectedMaxAttached: 4,
-      expectedMinDropped: 1, // 5 refs in scene, maxTotalRefs = 4 -> 1 dropped
+      expectedMinDropped: 1, // Two keyframes occupy two of the six image slots.
     },
     {
       modelId: 'gemini-omni-1.2-flash',
       frameMode: 3,
       expectedSyntax: 'bracket_image',
-      expectedFrameMode: 'multi_keyframe',
-      expectedAudio: 'native_with_reference',
+      expectedFrameMode: 'split_subclips_and_stitch',
+      expectedAudio: 'native_without_reference',
       expectedMaxAttached: 4,
       expectedMinDropped: 1,
     },

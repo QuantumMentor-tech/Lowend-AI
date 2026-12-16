@@ -8,7 +8,18 @@
       "baseUrl": "https://openrouter.ai/api/v1",
       "api": "openrouter-responses",
       "auth": "bearer",
+      "modelsPath": "/models/user?output_modalities=all",
       "docs": "https://openrouter.ai/docs/api_reference/responses/overview",
+      "timeoutMs": 120000,
+      "enabled": true
+    },
+    "huggingface": {
+      "label": "Hugging Face",
+      "baseUrl": "https://router.huggingface.co/v1",
+      "api": "openai-chat",
+      "auth": "bearer",
+      "modelsPath": "/models",
+      "docs": "https://huggingface.co/docs/inference-providers",
       "timeoutMs": 120000,
       "enabled": true
     },
@@ -17,6 +28,7 @@
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
       "api": "gemini-generate-content",
       "auth": "x-goog-api-key",
+      "modelsPath": "/models?pageSize=1000",
       "docs": "https://ai.google.dev/api/generate-content",
       "timeoutMs": 120000,
       "enabled": true,
@@ -296,6 +308,7 @@
     },
     "elevenlabs": {
       "label": "ElevenLabs",
+      "voices": [{ "id": "gOupLcAkjEnguROwi4oS", "label": "Darian", "gender": "male", "tags": ["narration"] }],
       "baseUrl": "https://api.elevenlabs.io/v1",
       "api": "elevenlabs-tts",
       "auth": "xi-api-key",
@@ -422,6 +435,66 @@
   },
   "offerings": [
     {
+      "id": "gemini/nano-banana-2",
+      "kind": "image", "provider": "gemini", "api": "gemini-image",
+      "model": "gemini-3.1-flash-image", "label": "Nano Banana 2",
+      "pricing": { "unit": "image", "perUnit": 0.067 }, "capabilities": { "reference": true }
+    },
+    {
+      "id": "gemini/flash-tts-3.8",
+      "kind": "tts", "provider": "gemini", "api": "gemini-interactions-tts",
+      "model": "gemini-3.8-flash-tts", "label": "Gemini 3.8 Flash TTS",
+      "pricing": { "unit": "tts_1k_chars", "perUnit": 0.023 }, "capabilities": { "formats": ["wav"] },
+      "source": "https://aistudio.google.com/docs/speech-generation"
+    },
+    {
+      "id": "gemini/flash-lite-tts-3.8",
+      "kind": "tts", "provider": "gemini", "api": "gemini-interactions-tts",
+      "model": "gemini-3.8-flash-lite-tts", "label": "Gemini 3.8 Flash-Lite TTS",
+      "pricing": { "unit": "tts_1k_chars", "perUnit": 0.015 }, "capabilities": { "formats": ["wav"] },
+      "source": "https://aistudio.google.com/docs/speech-generation"
+    },
+    {
+      "id": "gemini/flash-tts-3.1",
+      "kind": "tts", "provider": "gemini", "api": "gemini-tts",
+      "model": "gemini-3.1-flash-tts-preview", "label": "Gemini 3.1 Flash TTS",
+      "pricing": { "unit": "tts_1k_chars", "perUnit": 0.023 }, "capabilities": { "formats": ["wav"] }
+    },
+    {
+      "id": "gemini/omni-1.2-flash",
+      "kind": "video", "provider": "gemini", "api": "gemini-omni-video",
+      "model": "gemini-omni-1.2-flash", "label": "Gemini Omni 1.2 Flash",
+      "timeoutMs": 480000,
+      "pricing": { "unit": "video_second", "perUnit": 0.07, "minimum": 0.21 },
+      "capabilities": { "maxSeconds": 15, "reference": true, "videoReferenceImages": 6, "videoFrameInterpolation": true },
+      "source": "https://aistudio.google.com/docs/omni"
+    },
+    {
+      "id": "gemini/lyria-3-clip",
+      "kind": "music", "provider": "gemini", "api": "gemini-music",
+      "model": "lyria-3-clip-preview", "label": "Lyria 3 Clip",
+      "pricing": { "unit": "request", "perUnit": 0.04 }, "capabilities": { "maxSeconds": 30 }
+    },
+    {
+      "id": "gemini/lyria-3.5",
+      "kind": "music", "provider": "gemini", "api": "gemini-music",
+      "model": "lyria-3.5", "label": "Lyria 3.5",
+      "pricing": { "unit": "request", "perUnit": 0.08 }, "capabilities": {}
+    },
+    {
+      "id": "gemini/lyria-4",
+      "kind": "music", "provider": "gemini", "api": "gemini-music",
+      "model": "lyria-4", "label": "Lyria 4", "timeoutMs": 300000,
+      "pricing": { "unit": "request", "perUnit": 0.10 }, "capabilities": { "maxSeconds": 300 },
+      "source": "https://aistudio.google.com/docs/music-generation"
+    },
+    {
+      "id": "elevenlabs/sound-effects-v3",
+      "kind": "sfx", "provider": "elevenlabs", "api": "elevenlabs-sfx",
+      "model": "eleven_text_to_sound_v3", "label": "ElevenLabs Sound Effects v3",
+      "pricing": { "unit": "request", "perUnit": 0.04 }, "capabilities": {}
+    },
+    {
       "id": "openrouter/openai-gpt-6.1-terra",
       "kind": "llm",
       "provider": "openrouter",
@@ -446,6 +519,7 @@
       "kind": "llm",
       "provider": "gemini",
       "model": "gemini-4-hydrogen",
+      "api": "gemini-interactions",
       "label": "Gemini 4 Hydrogen (direct)",
       "enabled": true,
       "pricing": {
@@ -486,6 +560,7 @@
       "kind": "llm",
       "provider": "gemini",
       "model": "gemini-3.8-flash",
+      "api": "gemini-interactions",
       "label": "Gemini 3.8 Flash (direct)",
       "enabled": true,
       "pricing": {
@@ -500,6 +575,18 @@
         "streaming": true
       },
       "source": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
+    {
+      "id": "gemini/gemini-3.1-flash-lite",
+      "kind": "llm",
+      "provider": "gemini",
+      "api": "gemini-interactions",
+      "model": "gemini-3.1-flash-lite",
+      "label": "Gemini 3.1 Flash-Lite (direct)",
+      "enabled": true,
+      "pricing": { "unit": "llm_tokens", "inputPer1k": 0.00025, "outputPer1k": 0.0015 },
+      "capabilities": { "kind": "llm", "contextTokens": 1048576, "json": true },
+      "source": "https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite"
     },
     {
       "id": "openrouter/meta-muse-ember",

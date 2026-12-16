@@ -59,6 +59,19 @@ export default function NewVideoPage({
   const scenes = workspace.project.scenes;
   const [locked, setLocked] = useState<FlowStage | null>(null);
   const [picturesReady, setPicturesReady] = useState(0);
+  const [musicConfigured, setMusicConfigured] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setMusicConfigured(false);
+    void getApi().music.state(workspace.projectId).then((saved) => {
+      if (!current || !saved) return;
+      const ids = new Set(saved.library.tracks.filter((track) => track.available).map((track) => track.id));
+      setMusicConfigured((saved.plan.settings.musicEnabled && saved.plan.chapters.some((item) => item.trackId && ids.has(item.trackId))) ||
+        (saved.plan.settings.sfxEnabled && saved.plan.sfx.some((item) => item.enabled !== false && item.trackId && ids.has(item.trackId))));
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [workspace.projectId]);
 
   const statuses = useMemo(
     () =>
@@ -70,11 +83,11 @@ export default function NewVideoPage({
         voice: null,
         voiceEngineAvailable: true,
         lookConfigured: Boolean(workspace.myStyleId),
-        musicConfigured: false,
+        musicConfigured,
         picturesReady,
         picturesTotal: Math.max(1, scenes.length),
       }),
-    [workspace.form.script, scenes.length, workspace.project.cast.length, workspace.project.places.length, workspace.myStyleId, picturesReady],
+    [workspace.form.script, scenes.length, workspace.project.cast.length, workspace.project.places.length, workspace.myStyleId, picturesReady, musicConfigured],
   );
 
   const current = VIEW_STAGE[workspace.view];
@@ -161,12 +174,11 @@ export default function NewVideoPage({
       )}
 
       {workspace.view === 'music' && (
-        <MusicPanel projectId={workspace.projectId} scenes={scenes} locked={lock.locked} />
+        <MusicPanel projectId={workspace.projectId} scenes={scenes} locked={lock.locked} onSavedChange={setMusicConfigured} />
       )}
 
       {workspace.view === 'build' && (
         <div className="grid gap-4">
-          <SceneEditor projectId={workspace.projectId} scenes={scenes} onChange={workspace.setScenes} jobs={jobs} />
           <RenderPanel
             workspace={workspace}
             settings={controller.state?.settings ?? null}
@@ -181,6 +193,7 @@ export default function NewVideoPage({
               else onNavigate?.(target === 'models' ? 'models' : 'settings');
             }}
           />
+          <SceneEditor projectId={workspace.projectId} scenes={scenes} onChange={workspace.setScenes} jobs={jobs} />
           <FormatTools
             projectId={workspace.projectId}
             title={workspace.project.title}

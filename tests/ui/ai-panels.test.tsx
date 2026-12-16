@@ -65,11 +65,54 @@ describe('cost badges', () => {
 });
 
 describe('Script Writer', () => {
+  it('asks for missing details before sending a request and carries the answers into the draft', async () => {
+    await newVideo();
+    const write = vi.mocked(window.lowend!.ai.writeScript);
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'A clock needs fixing.' } });
+    fireEvent.click(screen.getByTestId('writer-generate'));
+    const review = within(await screen.findByTestId('writer-clarification'));
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.change(review.getByLabelText(/How long should/), { target: { value: '3' } });
+    fireEvent.change(review.getByLabelText(/What tone/), { target: { value: 'suspenseful' } });
+    fireEvent.change(review.getByLabelText(/What must happen/), { target: { value: 'Dev must hear the clock strike on the Platform.' } });
+    fireEvent.click(review.getByTestId('writer-clarify-write'));
+    await screen.findByTestId('writer-result');
+    expect(write).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      topic: 'A clock needs fixing.',
+      minutes: 3,
+      tone: 'suspenseful',
+      storyConstraint: 'Dev must hear the clock strike on the Platform.',
+    }));
+  });
+
+  it('respects the duration and tone in a complete brief without asking for them again', async () => {
+    await newVideo();
+    const write = vi.mocked(window.lowend!.ai.writeScript);
+    const input = 'A one-minute warm fictional story. Scene one is in the Greenhouse. Scene two ends with Dev hearing the clock strike on the Platform.';
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: input } });
+    fireEvent.click(screen.getByTestId('writer-generate'));
+    await screen.findByTestId('writer-result');
+    expect(screen.queryByTestId('writer-clarification')).not.toBeInTheDocument();
+    expect(write).toHaveBeenCalledOnce();
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ topic: input, minutes: 1, tone: 'warm' }));
+  });
+
+  it('shows only the unanswered question when a brief already gives duration and tone', async () => {
+    await newVideo();
+    fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'A two-minute calm story about a clock.' } });
+    fireEvent.click(screen.getByTestId('writer-generate'));
+    const review = within(await screen.findByTestId('writer-clarification'));
+    expect(review.getByLabelText(/What must happen/)).toBeVisible();
+    expect(review.queryByLabelText(/How long should/)).not.toBeInTheDocument();
+    expect(review.queryByLabelText(/What tone/)).not.toBeInTheDocument();
+  });
   it('writes a script into the editor and reports the cost', async () => {
     await newVideo();
 
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'a lighthouse' } });
     fireEvent.click(screen.getByTestId('writer-generate'));
+    fireEvent.click(await screen.findByTestId('writer-clarify-skip'));
 
     await waitFor(() =>
       expect((screen.getByLabelText('Script') as HTMLTextAreaElement).value).toContain('[TITLE: Generated]'),
@@ -91,6 +134,7 @@ describe('Script Writer', () => {
 
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'x' } });
     fireEvent.click(screen.getByTestId('writer-generate'));
+    fireEvent.click(await screen.findByTestId('writer-clarify-skip'));
 
     expect(await screen.findByTestId('writer-error')).toHaveTextContent('OpenRouter rejected the key');
   });

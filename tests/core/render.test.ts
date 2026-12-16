@@ -422,6 +422,16 @@ describe('compiler', () => {
     expect(compiled.filterGraph).toContain('format=yuv420p');
   });
 
+  it('keeps a short motion clip producing frames for its full narrated slot', () => {
+    const timeline = buildTimeline(timelineInput());
+    const clip = timeline.tracks.pictures[0];
+    clip.media = 'video';
+    clip.path = 'C:/motion/shot.mp4';
+    const compiled = compileTimeline(timeline, X264);
+    expect(compiled.args.slice(3, 9)).toEqual(['-stream_loop', '-1', '-t', '4.000', '-i', clip.path]);
+    expect(compiled.filterGraph.split(';')[0]).not.toContain('zoompan');
+  });
+
   it('uses a smaller frame for a vertical preview', () => {
     const timeline = buildTimeline(
       timelineInput({ width: 540, height: 960, aspect: '9:16', outputDir: 'C:/out/p1/preview' }),
@@ -531,7 +541,8 @@ describe('compiler', () => {
     expect(preview.args.some((arg) => arg.endsWith('music-preview.mp3'))).toBe(true);
     expect(preview.filterGraph).toContain('sidechaincompress');
     expect(preview.filterGraph).toContain('loudnorm=I=-14.0');
-    expect(preview.filterGraph).toContain('afade=t=in:st=0:d=1.000');
+    expect(preview.filterGraph).toContain('afade=t=in:st=0:d=1.000,afade=t=out');
+    expect(preview.filterGraph).toMatch(/:d=1\.000,adelay=/);
     expect(preview.args).not.toContain('-c:v');
     expect(preview.cwd).toBe(path.dirname('C:/out/p1/music-preview.mp3'));
   });

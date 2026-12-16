@@ -16,6 +16,8 @@ export interface VideoExecutionRequest {
   aspect: string;
   resolution: string;
   previousLastFramePath: string | null;
+  framePaths: string[];
+  referenceImages: { token: string; path: string }[];
   compiledRequest: Record<string, unknown>;
 }
 
@@ -93,6 +95,9 @@ export async function submitCompiledVideoJob(
             aspect: preflight.aspect,
             resolution: preflight.resolution,
             previousLastFramePath: supportsChain ? currentLastFramePath : null,
+            framePaths: sub.framePaths,
+            referenceImages: preflight.attachedAssets.flatMap((asset) => asset.imagePath
+              ? [{ token: asset.modelToken, path: asset.imagePath }] : []),
             compiledRequest: preflight.exactRequestPayload,
           });
           if (res.clipBytes.byteLength === 0) throw new Error('The video provider returned an empty clip.');

@@ -123,6 +123,12 @@ export interface NovelEditChatResult {
 
 // ─── Part 4: Asset-First Rule (Consistency Sheets + Voices/) ─────────────────
 
+export interface DirectorMediaStatus {
+  status: 'usable' | 'placeholder' | 'failed' | 'user-supplied';
+  provenance: 'generated' | 'imported' | 'existing' | 'none';
+  detail?: string;
+}
+
 export interface ConsistencyAssetItem {
   entityId: string;
   type: 'character' | 'place' | 'building' | 'object' | 'tool';
@@ -133,6 +139,8 @@ export interface ConsistencyAssetItem {
   voiceAudioPath?: string | null;
   voiceAudioDataUrl?: string | null;
   voicePrompt?: string;
+  imageStatus?: DirectorMediaStatus;
+  voiceStatus?: DirectorMediaStatus;
 }
 
 export interface Part4AssetsState {
@@ -172,6 +180,7 @@ export interface KeyframePrompt {
   slot: 'start' | 'middle' | 'end';
   prompt: string;
   imagePath?: string | null;
+  imageStatus?: DirectorMediaStatus;
 }
 
 export interface SceneBreakdownItem {
@@ -219,6 +228,7 @@ export interface DirectorApi {
     chapter?: import('./libraries').NovelChapter;
     novelFilePath?: string;
     chunksGenerated?: number;
+    draftMode?: 'provider' | 'source' | 'template';
     error?: string;
   }>;
   ttsChunked(input: {
@@ -233,10 +243,11 @@ export interface DirectorApi {
   }>;
   generateAssets(input: {
     projectId: string;
+    inspectOnly?: boolean;
     imageModel?: string;
     ttsProvider?: string;
     ttsVoice?: string;
-  }): Promise<{ ok: boolean; state?: Part4AssetsState; error?: string }>;
+  }): Promise<{ ok: boolean; state?: Part4AssetsState; breakdown?: SceneBreakdown; error?: string }>;
   approveAssets(input: {
     projectId: string;
     state: Part4AssetsState;

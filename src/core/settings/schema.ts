@@ -19,6 +19,7 @@ import type {
 import { LANGUAGES, THEMES } from '../../shared/types';
 import { CONFIG_SCHEMA_VERSION } from '../../shared/paths';
 import type { NarrationSettings, VoiceRef } from '../../shared/providers';
+import { ROUTED_TASKS } from '../../shared/providers';
 import type { LookSettings } from '../../shared/look';
 import { DEFAULT_LOOK } from '../../shared/look';
 import { normalizeLook } from '../look/schema';
@@ -474,6 +475,10 @@ export function normalizeSettings(input: unknown, outputDir: string): AppSetting
     outputDir: dir,
     lastPage,
     installMode,
+    modelRouting: Object.fromEntries(ROUTED_TASKS.flatMap((kind) => {
+      const value = (raw.modelRouting as Record<string, unknown> | undefined)?.[kind];
+      return typeof value === 'string' && value.length <= 512 ? [[kind, value]] : [];
+    })),
     narration: normalizeNarration(raw.narration),
     whisper: normalizeWhisper(raw.whisper),
     render: normalizeRender(raw.render),

@@ -133,6 +133,7 @@ const api: LowendApi = {
         error?: 'encryption-unavailable' | 'invalid-key';
       }>,
     clear: (provider: string) => ipcRenderer.invoke(CH.keysClear, provider) as Promise<{ ok: boolean }>,
+    connect: (provider: string, key: string) => ipcRenderer.invoke(CH.keysConnect, { provider, key }) as Promise<KeyTestResult>,
     test: (provider: string) => ipcRenderer.invoke(CH.keysTest, provider) as Promise<KeyTestResult>,
     detect: (provider: string) => ipcRenderer.invoke(CH.keysDetect, provider) as Promise<ModelDetection>,
     models: (provider: string) => ipcRenderer.invoke(CH.keysModels, provider) as Promise<ModelDetection | null>,
@@ -262,6 +263,11 @@ const api: LowendApi = {
     improveScript: (input: ImproveScriptInput) =>
       ipcRenderer.invoke(CH.aiImproveScript, input) as Promise<AiResult<ImproveScriptResult>>,
     catalog: () => ipcRenderer.invoke(CH.aiCatalog) as Promise<CatalogView>,
+    onCatalogUpdated: (listener: (view: CatalogView) => void) => {
+      const handler = (_event: unknown, view: CatalogView) => listener(view);
+      ipcRenderer.on(CH.aiCatalogUpdated, handler);
+      return () => ipcRenderer.removeListener(CH.aiCatalogUpdated, handler);
+    },
   },
   costs: {
     ledger: (limit?: number) => ipcRenderer.invoke(CH.costsLedger, limit) as Promise<LedgerSnapshot>,
@@ -294,8 +300,10 @@ const api: LowendApi = {
       ipcRenderer.invoke(CH.visualsSwap, input) as Promise<AiResult<VisualAssetInfo>>,
     upload: (input: VisualControls & { groupIndex: number }) =>
       ipcRenderer.invoke(CH.visualsUpload, input) as Promise<AiResult<VisualAssetInfo>>,
-    importClip: (input: VisualControls & { groupIndex: number }) =>
+    importClip: (input: VisualControls & { groupIndex: number; sceneIdx?: number }) =>
       ipcRenderer.invoke(CH.visualsImportClip, input) as Promise<AiResult<VisualAssetInfo>>,
+    generateClip: (input: import('../src/shared/visuals').SceneClipInput) =>
+      ipcRenderer.invoke(CH.visualsGenerateClip, input) as Promise<AiResult<VisualAssetInfo>>,
     openAsset: (assetPath: string) => ipcRenderer.invoke(CH.visualsOpenAsset, assetPath) as Promise<{ ok: boolean }>,
   },
   narration: {
@@ -452,7 +460,7 @@ const api: LowendApi = {
     library: () => ipcRenderer.invoke(CH.musicLibrary) as Promise<MusicLibraryView>,
     importFile: (input: { projectId: string; kind?: 'music' | 'sfx'; licenceNote?: string }) =>
       ipcRenderer.invoke(CH.musicImport, input) as Promise<MusicImportResult>,
-    previewMix: (input: { projectId: string; seconds?: number }) =>
+    previewMix: (input: Parameters<import('../src/shared/music').MusicApi['previewMix']>[0]) =>
       ipcRenderer.invoke(CH.musicPreviewMix, input) as Promise<MusicMixPreview>,
   } satisfies MusicApi,
 

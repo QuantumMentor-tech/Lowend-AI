@@ -79,7 +79,7 @@ function run(
   });
 }
 
-/** Extract downloaded archives. ZIP uses PowerShell on Windows; 7z needs an absolute 7z.exe. */
+/** Extract downloaded archives. ZIP uses the Windows system tar or PowerShell; 7z needs an absolute executable. */
 export async function extractArchive(
   archive: string,
   destination: string,
@@ -92,10 +92,17 @@ export async function extractArchive(
   if (/\.zip$/i.test(archive)) {
     try {
       if (process.platform === 'win32') {
+        const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+        if (fs.existsSync(tar)) {
+          const result = await run(options.supervisor, id, tar, ['-xf', archive, '-C', destination], {}, options.logDir);
+          return result.code === 0
+            ? { ok: true }
+            : { ok: false, error: result.stderr.trim() || `tar exited with code ${result.code}.` };
+        }
         const powershell = windowsPowerShell();
         if (!powershell) return { ok: false, error: 'PowerShell was not found, so the ZIP cannot be unpacked.' };
         const script =
-          'Expand-Archive -LiteralPath $env:LOWEND_ARCHIVE -DestinationPath $env:LOWEND_DEST -Force';
+          'Expand-Archive -LiteralPath $env:LOWEND_ARCHIVE -DestinationPath $env:LOWEND_DEST -Force -ErrorAction Stop';
         const result = await run(
           options.supervisor,
           id,

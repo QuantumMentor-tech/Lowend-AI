@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type { PictureGroup, VisualAssetInfo, VisualEstimate, VisualPlan, VisualSettings } from '../../shared/visuals';
+import { sceneClipSlot } from '../../shared/visuals';
 import type { ProviderRouter } from '../providers/router';
 import { ProviderAggregateError } from '../providers/errors';
 import { buildImagePrompt } from './prompt';
@@ -32,6 +33,7 @@ export interface VisualDeps {
   outDir(projectId: string): string;
   saveFile(file: string, bytes: Uint8Array): Promise<void>;
   mkdirp(dir: string): Promise<void>;
+  exists?(file: string): boolean;
   /** Which sources have a usable provider + key right now. */
   available: { stock: boolean; ai: boolean };
   /** Reads sheet images so they can be sent as references. */
@@ -91,6 +93,12 @@ function assetFromCache(
 
 /** Fill exactly one picture group. Idempotent unless `force` is set. */
 export async function fillGroup(deps: VisualDeps, input: FillGroupInput): Promise<VisualAssetInfo> {
+  if (!input.force) {
+    const clips = input.group.scenes.map(({ idx }) => deps.store.get(input.projectId, sceneClipSlot(idx)));
+    if (clips[0] && clips.every((clip) => clip && (!deps.exists || deps.exists(clip.path)))) return clips[0];
+    const upload = uploadedPictureForGroup(deps.store, input.projectId, input.group);
+    if (upload && (!deps.exists || deps.exists(upload.path))) return upload;
+  }
   const now = deps.now ?? Date.now;
   const base = input.group.prompt.trim() || 'a quiet cinematic establishing shot';
   // Shot language goes into the subject text, not the tail: image models weight
@@ -235,6 +243,11 @@ export async function fillGroup(deps: VisualDeps, input: FillGroupInput): Promis
   return asset;
 }
 
+export function uploadedPictureForGroup(store: VisualStore, projectId: string, group: PictureGroup): VisualAssetInfo | null {
+  const saved = store.get(projectId, group.index);
+  return saved?.source === 'upload' && saved.sceneIdx === group.scenes[0]?.idx ? saved : null;
+}
+
 /** Fill every picture in a plan, then prove no scene was left behind. */
 export async function fillPlan(
   deps: VisualDeps,
@@ -275,13 +288,18 @@ export async function saveUploadedAsset(
     bytes: Uint8Array;
     mime: string;
     fileName: string;
+    generated?: { provider: string; model: string };
   },
 ): Promise<VisualAssetInfo> {
   const now = deps.now ?? Date.now;
   const hash = visualHash([input.projectId, input.group.index, input.fileName, input.bytes.length, now()]);
   const dir = deps.outDir(input.projectId);
   await deps.mkdirp(dir);
-  const file = path.join(dir, 'upload-' + hash.slice(0, 12) + '.' + extensionForMime(input.mime));
+  const clipExtension = /\.(mp4|mov|webm|mkv|m4v)$/i.exec(input.fileName)?.[1];
+  const extension = input.mime.startsWith('video/') && clipExtension
+    ? clipExtension.toLowerCase()
+    : extensionForMime(input.mime);
+  const file = path.join(dir, 'upload-' + hash.slice(0, 12) + '.' + extension);
   await deps.saveFile(file, input.bytes);
   const first = input.group.scenes[0];
   const asset: VisualAssetInfo = {
@@ -289,10 +307,10 @@ export async function saveUploadedAsset(
     groupIndex: input.group.index,
     sceneIdx: first?.idx ?? 0,
     path: file,
-    source: 'upload',
-    provider: 'upload',
-    model: input.fileName,
-    license: 'User-supplied — you are responsible for its rights',
+    source: input.generated ? 'ai' : 'upload',
+    provider: input.generated?.provider ?? 'upload',
+    model: input.generated?.model ?? input.fileName,
+    license: input.generated ? 'AI generated — provider terms' : 'User-supplied — you are responsible for its rights',
     sourceUrl: null,
     prompt: input.group.prompt,
     promptHash: hash,

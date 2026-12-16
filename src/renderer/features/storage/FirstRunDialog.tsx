@@ -97,20 +97,22 @@ export default function FirstRunDialog() {
       data-testid="first-run"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-white p-6 shadow-xl dark:border-border dark:bg-surface">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wide text-primary">
-          <span>Step {step} of 3</span>
-          <span>
-            {step === 1 ? 'Check my PC' : step === 2 ? 'Choose how to make videos' : 'Try the 1-minute sample'}
-          </span>
-        </div>
+      <div className="max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-overlay">
+        <ol className="mb-5 grid grid-cols-3 gap-2" aria-label="Welcome steps">
+          {['Check my PC', 'Choose a mode', 'Try a sample'].map((label, index) => (
+            <li key={label} aria-current={step === index + 1 ? 'step' : undefined}
+              className={`border-b-2 px-1 pb-2 text-caption ${step === index + 1 ? 'border-primary font-semibold text-primary' : 'border-border text-text-muted'}`}>
+              {index + 1}. {label}
+            </li>
+          ))}
+        </ol>
 
         <div className="mt-2 flex items-start gap-3">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-contrast">
             <Icon name="folder" className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h2 id="first-run-title" className="text-base font-semibold">
+            <h2 id="first-run-title" className="text-title font-semibold tracking-tight">
               {t('firstRun.title')}
             </h2>
             <p className="mt-1 text-sm leading-6 text-text-muted">{t('firstRun.body')}</p>
@@ -162,6 +164,7 @@ export default function FirstRunDialog() {
                 key={opt.id}
                 type="button"
                 data-testid={`welcome-mode-${opt.id}`}
+                aria-pressed={mode === opt.id}
                 onClick={() => setMode(opt.id)}
                 className={`rounded-lg border p-3 text-left ${
                   mode === opt.id ? 'border-primary bg-primary/10' : 'border-border'

@@ -5,6 +5,7 @@ coverage/
 playwright-report/
 test-results/
 /release/
+/website/downloads/*.exe
 sbom.json
 licenses.txt
 *.log

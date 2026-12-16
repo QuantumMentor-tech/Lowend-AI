@@ -3,27 +3,41 @@
   "updatedAt": "2026-12-11",
   "models": [
     {
+      "id": "veo-3.1-fast-generate-preview",
+      "provider": "gemini",
+      "label": "Veo 3.1 Fast",
+      "verifiedOn": "2026-12-15",
+      "sources": ["https://aistudio.google.com/docs/veo"],
+      "status": "deprecated",
+      "limits": {
+        "minSeconds": 4, "maxSeconds": 8, "aspects": ["16:9", "9:16"],
+        "resolutions": ["720p"], "maxResolution": "720p", "audio": true,
+        "imageToVideo": false, "maxTotalRefs": 0, "supportedFrameModes": [2], "tagSyntax": "inline_name"
+      },
+      "notes": "The direct Gemini API Veo Preview endpoint has been retired."
+    },
+    {
       "id": "gemini-omni-1.2-flash",
       "provider": "gemini",
       "label": "Gemini Omni Flash",
-      "verifiedOn": "2026-12-11",
-      "sources": ["https://ai.google.dev/gemini-api/docs/video"],
+      "verifiedOn": "2026-12-15",
+      "sources": ["https://aistudio.google.com/docs/omni"],
       "status": "verified",
       "limits": {
         "minSeconds": 3,
         "maxSeconds": 15,
-        "aspects": ["16:9"],
-        "maxResolution": "1080p",
-        "resolutions": ["720p", "1080p"],
+        "aspects": ["16:9", "9:16"],
+        "maxResolution": "720p",
+        "resolutions": ["720p"],
         "audio": true,
         "imageToVideo": true,
-        "maxTotalRefs": 4,
-        "maxRefsByType": { "character": 2, "place": 1, "object": 1, "building": 1, "tool": 1, "style": 1 },
-        "supportedFrameModes": [2, 3],
-        "supportsMultiKeyframe": true,
+        "maxTotalRefs": 6,
+        "maxRefsByType": { "character": 3, "place": 1, "object": 3, "building": 1, "tool": 2, "style": 1 },
+        "supportedFrameModes": [2],
+        "supportsMultiKeyframe": false,
         "supportsReferenceWithStartEndFrame": true,
-        "supportsVoiceRef": true,
-        "supportsLastFrameChaining": true,
+        "supportsVoiceRef": false,
+        "supportsLastFrameChaining": false,
         "tagSyntax": "bracket_image"
       },
       "notes": "Gemini API video generation model per the official video guide; uses the Interactions API."

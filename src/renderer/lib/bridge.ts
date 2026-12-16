@@ -117,6 +117,7 @@ const fallbackApi: LowendApi = {
     list: async () => [],
     set: async () => ({ ok: false, error: 'encryption-unavailable' }),
     clear: async () => ({ ok: false }),
+    connect: async () => ({ ok: false, code: 'encryption-unavailable', message: 'Open the desktop app to connect a provider.', latencyMs: 0 }),
     test: async () => ({
       ok: false,
       code: 'encryption-unavailable',
@@ -458,6 +459,7 @@ const fallbackApi: LowendApi = {
     swap: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
     upload: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
     importClip: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
+    generateClip: async () => ({ ok: false, error: { code: 'config', message: 'Running outside Electron.' } }),
     openAsset: async () => ({ ok: false }),
   },
   narration: {

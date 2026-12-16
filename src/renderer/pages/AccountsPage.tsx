@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { CatalogView, Offering, ProviderKind } from '../../shared/providers';
+import { useEffect, useState } from 'react';
+import type { CatalogView, ModelRouting, Offering } from '../../shared/providers';
 import type { SecretMeta } from '../../shared/types';
 import { ACCOUNT_PROVIDERS, PROVIDERS } from '../../core/settings/providers';
 import { formatUsd } from '../../core/providers/pricing';
@@ -12,13 +12,14 @@ const FIELD =
 
 const NOTES: Record<string, string> = {
   openrouter: 'One account for many text models and some image models. Best when you want a single key for AI writing.',
-  gemini: 'Gemini text, image generation and TTS. Useful for script drafts, storyboards and narration.',
-  higgsfield: 'Image and video generation credits. Use it for scene clips and picture-to-video work.',
+  gemini: 'One Gemini API key for scripts, narration, Nano Banana images, Omni video, and Lyria music when available to your API project.',
+  huggingface: 'Chat models served through Hugging Face Inference Providers.',
+  higgsfield: 'Direct generation is unavailable here. You can import clips made on Higgsfield into the Storyboard.',
   fal: 'Hosted image, video and audio endpoints. Often the best price for stills and short clips.',
   elevenlabs: 'Premium voices, narration and sound effects. Use it when voice quality matters most.',
 };
 
-const TASKS: Array<{ id: ProviderKind; label: string }> = [
+const TASKS: Array<{ id: keyof ModelRouting; label: string }> = [
   { id: 'llm', label: 'Script / AI text' },
   { id: 'image', label: 'Images' },
   { id: 'video', label: 'Video scenes' },
@@ -26,8 +27,6 @@ const TASKS: Array<{ id: ProviderKind; label: string }> = [
   { id: 'music', label: 'Music' },
   { id: 'sfx', label: 'SFX' },
 ];
-
-const OVERRIDE_KEY = 'lowend.model.overrides.v1';
 
 function priceLabel(offering: Offering): string {
   const p = offering.pricing;
@@ -37,22 +36,15 @@ function priceLabel(offering: Offering): string {
   return `${formatUsd(p.perUnit ?? 0)}/${p.unit.replace('_', ' ')}`;
 }
 
-function readOverrides(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(OVERRIDE_KEY) ?? '{}') as Record<string, string>;
-  } catch {
-    return {};
-  }
-}
-
 export default function AccountsPage() {
   const api = getApi();
   const [metas, setMetas] = useState<SecretMeta[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [feedback, setFeedback] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [catalog, setCatalog] = useState<CatalogView | null>(null);
-  const [overrides, setOverrides] = useState<Record<string, string>>(readOverrides);
+  const [routingBusy, setRoutingBusy] = useState(false);
 
   const load = async () => {
     try {
@@ -66,59 +58,76 @@ export default function AccountsPage() {
 
   useEffect(() => {
     void load();
+    return api.ai.onCatalogUpdated?.(setCatalog);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const configured = useMemo(
-    () => new Set((catalog?.configuredProviders ?? metas.filter((m) => m.configured).map((m) => m.provider))),
-    [catalog, metas],
-  );
-
   const connect = async (provider: string) => {
+    const show = (ok: boolean, text: string) => {
+      setFeedback((prev) => ({ ...prev, [provider]: { ok, text } }));
+    };
     const key = (drafts[provider] ?? '').trim();
     if (!key) {
-      setMessage('Paste a key first.');
+      show(false, 'Paste an API key first.');
       return;
     }
     setBusy(provider);
-    setMessage('');
+    show(true, 'Checking the key with the provider…');
     try {
-      const saved = await api.keys.set(provider, key);
-      if (!saved.ok) {
-        setMessage(saved.error ?? 'Could not save the key.');
-        return;
+      const result = await api.keys.connect(provider, key);
+      show(result.ok, result.message);
+      if (result.ok) {
+        setDrafts((prev) => ({ ...prev, [provider]: '' }));
+        await load();
       }
-      const test = await api.keys.test(provider);
-      if (!test.ok) {
-        await api.keys.clear(provider);
-        setMessage(test.message);
-        return;
-      }
-      setDrafts((prev) => ({ ...prev, [provider]: '' }));
-      setMessage(test.message);
-      await load();
+    } catch {
+      show(false, 'The app could not complete the connection check. Restart the app and try again.');
     } finally {
       setBusy(null);
     }
   };
 
   const disconnect = async (provider: string) => {
-    await api.keys.clear(provider);
-    await load();
-    setMessage('Disconnected.');
-  };
-
-  const setOverride = (task: string, offeringId: string) => {
-    const next = { ...overrides, [task]: offeringId };
-    setOverrides(next);
+    setBusy(provider);
     try {
-      localStorage.setItem(OVERRIDE_KEY, JSON.stringify(next));
+      const result = await api.keys.clear(provider);
+      if (!result.ok) throw new Error('Could not clear key');
+      setFeedback((prev) => ({ ...prev, [provider]: { ok: true, text: 'Disconnected.' } }));
+      await load();
     } catch {
-      /* optional draft persistence */
+      setFeedback((prev) => ({ ...prev, [provider]: { ok: false, text: 'Could not disconnect. Try again.' } }));
+    } finally {
+      setBusy(null);
     }
   };
 
-  const offeringsFor = (kind: ProviderKind): Offering[] =>
-    catalog?.catalog.offerings.filter((offering) => offering.kind === kind) ?? [];
+  const refreshGoogleModels = async () => {
+    setBusy('gemini');
+    try {
+      const result = await api.keys.detect('gemini');
+      setFeedback((prev) => ({ ...prev, gemini: { ok: result.ok, text: result.message } }));
+      if (result.ok) await load();
+    } catch {
+      setFeedback((prev) => ({ ...prev, gemini: { ok: false, text: 'Could not refresh Google models. Try again.' } }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const setOverride = async (task: keyof ModelRouting, offeringId: string) => {
+    setRoutingBusy(true);
+    try {
+      const { settings } = await api.settings.get();
+      const next = { ...settings.modelRouting };
+      if (offeringId) next[task] = offeringId;
+      else delete next[task];
+      await api.settings.update({ modelRouting: next });
+      await load();
+    } catch {
+      setMessage('Could not save the model selection. Try again.');
+    } finally {
+      setRoutingBusy(false);
+    }
+  };
 
   return (
     <div>
@@ -132,12 +141,14 @@ export default function AccountsPage() {
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="studio-split">
+      <div className="grid gap-3">
         {ACCOUNT_PROVIDERS.map((id) => {
           const provider = PROVIDERS.find((entry) => entry.id === id);
           if (!provider) return null;
           const meta = metas.find((entry) => entry.provider === id);
           const connected = Boolean(meta?.configured);
+          const status = feedback[id];
           return (
             <Card key={id}>
               <div className="flex items-start justify-between gap-3">
@@ -163,6 +174,10 @@ export default function AccountsPage() {
                   data-testid={`account-key-${id}`}
                   className={`${FIELD} mt-1`}
                   placeholder={provider.keyPlaceholder}
+                  disabled={busy === id}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-describedby={status ? `account-message-${id}` : undefined}
                   value={drafts[id] ?? ''}
                   onChange={(event) => setDrafts((prev) => ({ ...prev, [id]: event.target.value }))}
                 />
@@ -174,13 +189,18 @@ export default function AccountsPage() {
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
                   data-testid={`account-connect-${id}`}
-                  disabled={busy === id}
+                  disabled={busy !== null}
                   onClick={() => void connect(id)}
                 >
                   {busy === id ? 'Checking…' : 'Connect'}
                 </Button>
+                {connected && id === 'gemini' && (
+                  <Button disabled={busy !== null} onClick={() => void refreshGoogleModels()}>
+                    Refresh Google models
+                  </Button>
+                )}
                 {connected && (
-                  <Button variant="ghost" onClick={() => void disconnect(id)}>
+                  <Button variant="ghost" disabled={busy !== null} onClick={() => void disconnect(id)}>
                     Disconnect
                   </Button>
                 )}
@@ -195,61 +215,75 @@ export default function AccountsPage() {
                   </a>
                 )}
               </div>
+              {status && (
+                <p id={`account-message-${id}`} data-testid={`account-message-${id}`} role={status.ok ? 'status' : 'alert'}
+                  className={`mt-3 text-xs ${status.ok ? 'text-text-muted' : 'text-danger'}`}>
+                  {status.text}
+                </p>
+              )}
             </Card>
           );
         })}
       </div>
 
-      <Card className="mt-6">
-        <CardTitle>Pick the best model automatically</CardTitle>
+      <Card className="studio-pin">
+        <div className="studio-section-header"><CardTitle>Model routing</CardTitle></div>
         <p className="mt-1 text-xs text-text-muted">
-          The first connected provider that supports the task is used automatically; the rest are
-          failover. Per-scene image and voice overrides are available in Scene Edit.
+          Connect an account to select a model for each supported task. You can change a choice here or use a per-scene override.
         </p>
         <div className="mt-3 space-y-3">
           {TASKS.map((task) => {
-            const offerings = offeringsFor(task.id);
-            const connectedOffering = offerings.find((offering) => configured.has(offering.provider));
-            const chosen =
-              offerings.find((offering) => offering.id === overrides[task.id]) ?? connectedOffering ?? offerings[0];
+            const route = catalog?.modelRouting?.[task.id];
+            const offerings = route?.options ?? [];
+            const chosen = offerings.find((offering) => offering.id === route?.selected);
+            const googleVideo = task.id === 'video' && metas.some((meta) => meta.provider === 'gemini' && meta.configured);
             return (
-              <div key={task.id} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[160px_1fr]" data-testid={`model-picker-${task.id}`}>
+              <div key={task.id} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[minmax(86px,.75fr)_minmax(0,1.5fr)]" data-testid={`model-picker-${task.id}`}>
                 <div>
                   <p className="text-sm font-medium">{task.label}</p>
-                  <p className="text-[11px] text-text-muted">{connectedOffering ? 'Automatic' : 'No connected model'}</p>
+                  <p className="text-[11px] text-text-muted">{chosen ? (route?.selected === route?.automatic ? 'Automatic' : 'Manual') : 'No connected model'}</p>
                 </div>
                 <div>
                   <select
                     className={FIELD}
-                    value={chosen?.id ?? ''}
-                    onChange={(event) => setOverride(task.id, event.target.value)}
-                    disabled={offerings.length === 0}
+                    aria-label={`${task.label} model`}
+                    value={route?.selected === route?.automatic ? '' : chosen?.id ?? ''}
+                    onChange={(event) => void setOverride(task.id, event.target.value)}
+                    disabled={routingBusy || offerings.length === 0}
                   >
+                    <option value="">{chosen ? (route?.selected === route?.automatic ? chosen.label : 'Return to automatic') : 'No connected model'}</option>
                     {offerings.map((offering) => (
                       <option key={offering.id} value={offering.id}>
                         {offering.label} — {priceLabel(offering)}
-                        {configured.has(offering.provider) ? '' : ' (no key)'}
                       </option>
                     ))}
                   </select>
                   <p className="mt-1 text-[11px] text-text-muted">
                     {chosen
                       ? `${chosen.provider} · ${chosen.model} · ${priceLabel(chosen)}`
-                      : 'No model in the catalog for this task.'}
+                      : googleVideo
+                        ? 'Refresh Google models to check whether Gemini Omni is available for this key.'
+                        : 'Connect an account that supports this task.'}
                   </p>
-                  <p className="text-[11px] text-text-muted">
+                  {googleVideo && (!chosen || chosen.model === 'gemini-omni-1.2-flash') && (
+                    <a className="text-[11px] text-primary underline" href="https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash" target="_blank" rel="noreferrer">
+                      Gemini Omni generation requires paid API access
+                    </a>
+                  )}
+                  {offerings.length > 1 && <p className="text-[11px] text-text-muted">
                     Failover:{' '}
                     {offerings
-                      .filter((offering) => configured.has(offering.provider) && offering.id !== chosen?.id)
+                      .filter((offering) => offering.id !== chosen?.id)
                       .map((offering) => offering.label)
                       .join(' → ') || 'none connected'}
-                  </p>
+                  </p>}
                 </div>
               </div>
             );
           })}
         </div>
       </Card>
+      </div>
     </div>
   );
 }

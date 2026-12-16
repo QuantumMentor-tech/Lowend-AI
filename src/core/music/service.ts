@@ -1,4 +1,4 @@
-﻿// Planning (chapter moods, needle drops, SFX) and the conversion of a plan into
+// Planning (chapter moods, needle drops, SFX) and the conversion of a plan into
 // absolute-time cues. Everything here is pure apart from the injected library
 // lookup, so the panel preview and the render job cannot disagree.
 import type {
@@ -100,24 +100,30 @@ export function planMusic(input: MusicPlanInput, deps: PlanMusicDeps): MusicPlan
     let title = 'No music';
     let why = reason;
 
-    if (settings.musicEnabled && settings.source === 'library') {
+    if (settings.musicEnabled && (settings.source === 'library' || settings.source === 'my_files')) {
       const override = input.overrides?.[index];
+      const tracks = deps.library.tracks.filter((track) => track.kind === 'music' && track.available &&
+        (settings.source !== 'my_files' || track.id.startsWith('local/')));
       const chosen =
-        override === undefined || override === null
-          ? pickForMood(deps.library.tracks, mood, index)
-          : (deps.library.tracks.find((track) => track.id === override) ?? null);
+        override === undefined
+          ? (settings.source === 'library' ? pickForMood(tracks, mood, index) : null)
+          : (tracks.find((track) => track.id === override) ?? null);
       if (chosen) {
         trackId = chosen.id;
         title = chosen.title;
         if (override) why = reason + ' Picked by you: ' + chosen.title + '.';
         else why = reason + ' Matched "' + chosen.title + '".';
       } else {
-        why = reason + ' The library has no usable music in this mood.';
-        warnings.push(
-          'No royalty-free music matched mood "' + mood + '" for ' + (group.chapter || 'the opening') + '.',
-        );
+        if (settings.source === 'my_files') why = 'Choose an imported track for this chapter.';
+        else if (override !== null) {
+          why = reason + ' The library has no usable music in this mood.';
+          warnings.push('No royalty-free music matched mood "' + mood + '" for ' + (group.chapter || 'the opening') + '.');
+        }
       }
-    } else if (settings.musicEnabled && (settings.source === 'cloud' || settings.source === 'local_ai')) {
+    } else if (settings.musicEnabled && settings.source === 'local_ai') {
+      why = 'Local AI music generation is unavailable.';
+      if (!warnings.includes(why)) warnings.push(why);
+    } else if (settings.musicEnabled && settings.source === 'cloud') {
       trackId = 'cloud/music/' + mood;
       title = 'Generated ' + mood + ' theme';
       why = reason + ' A cloud model generates the theme for this chapter.';
@@ -131,6 +137,7 @@ export function planMusic(input: MusicPlanInput, deps: PlanMusicDeps): MusicPlan
       trackId,
       title,
       reason: why,
+      source: settings.source,
     });
   });
 
@@ -364,7 +371,7 @@ export interface EstimateInput {
 export function estimateMusic(input: EstimateInput): MusicEstimate {
   const { plan } = input;
   const usingMusic =
-    plan.settings.musicEnabled && (plan.settings.source === 'cloud' || plan.settings.source === 'local_ai');
+    plan.settings.musicEnabled && plan.settings.source === 'cloud';
   const usingSfx = plan.settings.sfxEnabled && plan.settings.sfxSource === 'cloud';
   const sfxCount = usingSfx ? plan.sfx.length : 0;
   const musicSeconds = usingMusic ? Math.max(1, Math.round(input.videoSec)) : 0;
@@ -377,8 +384,8 @@ export function estimateMusic(input: EstimateInput): MusicEstimate {
       currency: 'USD',
       provider: null,
       model: null,
-      available: true,
-      note: 'Royalty-free library only — no cost.',
+      available: plan.settings.source !== 'local_ai',
+      note: plan.settings.source === 'local_ai' ? 'Local AI music generation is unavailable.' : 'Local audio files have no cost to use.',
     };
   }
 

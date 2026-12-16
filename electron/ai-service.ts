@@ -11,6 +11,7 @@ import { buildAdapters } from '../src/core/providers/registry';
 import { ProviderRouter } from '../src/core/providers/router';
 import { audioDurationSec } from '../src/core/audio';
 import { createEdgeSynth, createKokoroSynth } from './tts-synth';
+import { ROUTED_TASKS } from '../src/shared/providers';
 import type {
   AiAction,
   AiEstimate,
@@ -22,6 +23,9 @@ import type {
   ImproveScriptInput,
   ImproveScriptResult,
   LedgerSnapshot,
+  ModelDetection,
+  ModelRouting,
+  Offering,
   ScriptWriterInput,
   WriteScriptResult,
 } from '../src/shared/providers';
@@ -33,6 +37,7 @@ export interface AiServiceOptions {
   hasKey(provider: string): boolean;
   apiKeyFor(provider: string): string | null;
   providerEnabled?(provider: string): boolean;
+  modelRouting?(): ModelRouting;
   /** Called after every completed provider attempt, successful or not. */
   onCostRecorded?(actualUsd: number): void;
   log(message: string): void;
@@ -94,15 +99,20 @@ export class AiService {
   private readonly hasKey: (provider: string) => boolean;
   private readonly apiKeyFor: (provider: string) => string | null;
   private readonly providerEnabled: (provider: string) => boolean;
+  private readonly baseOfferings: Offering[];
+  private readonly detection = new Map<string, ModelDetection>();
+  private readonly modelRouting: () => ModelRouting;
 
   constructor(options: AiServiceOptions) {
     const loaded = loadCatalog(options.bundledCatalogPath, options.userCatalogPath, options.log);
     this.catalog = loaded.catalog;
+    this.baseOfferings = loaded.catalog.offerings;
     this.catalogIssues = loaded.issues;
     this.catalogSource = loaded.source;
     this.hasKey = options.hasKey;
     this.apiKeyFor = options.apiKeyFor;
     this.providerEnabled = options.providerEnabled ?? (() => true);
+    this.modelRouting = options.modelRouting ?? (() => ({}));
 
     this.ledger = new CostLedger(options.db);
     this.routerInstance = new ProviderRouter({
@@ -114,6 +124,7 @@ export class AiService {
       hasKey: (provider) => options.hasKey(provider),
       apiKeyFor: (provider) => options.apiKeyFor(provider),
       providerEnabled: (provider) => this.providerEnabled(provider),
+      modelRouting: this.modelRouting,
       fetch: (url, init) => fetch(url, init),
       onAttempt: (record) => {
         this.ledger.record({
@@ -224,7 +235,27 @@ export class AiService {
       catalog: this.catalog,
       configuredProviders: providerIds.filter((id) => (this.hasKey(id) || this.catalog.providers[id]?.requiresKey === false) && this.providerEnabled(id)),
       enabledProviders: providerIds.filter((id) => this.catalog.providers[id]?.enabled),
+      modelRouting: Object.fromEntries(ROUTED_TASKS.map((kind) => {
+        const options = this.routerInstance.cloudOfferings(kind);
+        const automatic = options[0]?.id ?? null;
+        const requested = this.modelRouting()[kind];
+        return [kind, { options, automatic, selected: options.find((entry) => entry.id === requested)?.id ?? automatic }];
+      })),
     };
+  }
+
+  setModelDetection(provider: string, result: ModelDetection | null): void {
+    if (result?.ok) this.detection.set(provider, result);
+    else this.detection.delete(provider);
+    const retained = this.baseOfferings.filter((offering) => {
+      const listed = this.detection.get(offering.provider);
+      return !listed || listed.models.includes(offering.model);
+    });
+    const known = new Set(this.baseOfferings.map(({ provider: id, kind, model }) => `${id}:${kind}:${model}`));
+    const extra = [...this.detection.values()].flatMap((entry) => entry.offerings ?? [])
+      .filter(({ provider: id, kind, model }) => !known.has(`${id}:${kind}:${model}`))
+      .sort((a, b) => (b.capabilities.contextTokens ?? 0) - (a.capabilities.contextTokens ?? 0) || a.id.localeCompare(b.id));
+    this.catalog.offerings = [...retained, ...extra];
   }
 
   ledgerSnapshot(limit = 50): LedgerSnapshot {

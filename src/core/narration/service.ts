@@ -21,6 +21,7 @@ export interface NarrationDeps {
   outDir(projectId: string): string;
   writeFile(file: string, data: Uint8Array): Promise<void>;
   mkdirp(dir: string): Promise<void>;
+  joinSegments?(files: string[], outputFile: string, signal?: AbortSignal): Promise<void>;
   now?: () => number;
   log?(message: string): void;
 }
@@ -77,10 +78,10 @@ export class NarrationService {
     text: string,
     voice: VoiceRef,
     signal?: AbortSignal,
-  ): Promise<{ bytes: Uint8Array; mime: string; provider: string }> {
+  ): Promise<Omit<Synthesized, 'fallbackUsed'>> {
     const result = await this.deps.router.run(
       { kind: 'tts', text, voice: voice.voice, speed: voice.speed },
-      { projectId, action: 'narration', signal, preferProvider: voice.provider },
+      { projectId, action: 'narration', signal, preferProvider: voice.provider === 'edge' && voice.voice === 'en-US-AriaNeural' ? undefined : voice.provider },
     );
     if (!result.audio) {
       throw new ProviderError({
@@ -90,7 +91,7 @@ export class NarrationService {
         retryable: false,
       });
     }
-    return { bytes: result.audio.bytes, mime: result.audio.mime, provider: result.provider };
+    return { bytes: result.audio.bytes, mime: result.audio.mime, provider: result.provider, voice: result.voice ?? voice.voice };
   }
 
   /** Synthesize one segment, falling back to the configured voice once. */
@@ -103,7 +104,7 @@ export class NarrationService {
   ): Promise<Synthesized> {
     try {
       const out = await this.synthesize(projectId, text, voice, signal);
-      return { ...out, voice: voice.voice, fallbackUsed: false };
+      return { ...out, fallbackUsed: false };
     } catch (err) {
       const fallback = settings.fallback;
       const canFallback =
@@ -111,7 +112,7 @@ export class NarrationService {
       if (!canFallback) throw err;
       this.deps.log?.('voice ' + voice.voice + ' failed, using fallback ' + fallback.voice);
       const out = await this.synthesize(projectId, text, fallback, signal);
-      return { ...out, voice: fallback.voice, fallbackUsed: true };
+      return { ...out, fallbackUsed: true };
     }
   }
 
@@ -163,6 +164,11 @@ export class NarrationService {
         await this.deps.writeFile(file, joined);
         scenePath = file;
       }
+    }
+    if (!scenePath && segments.length > 1 && this.deps.joinSegments) {
+      const file = path.join(dir, sceneAudioFileName(scene.idx));
+      await this.deps.joinSegments(segments.map((segment) => segment.path), file, input.signal);
+      scenePath = file;
     }
 
     const info: SceneAudioInfo = {

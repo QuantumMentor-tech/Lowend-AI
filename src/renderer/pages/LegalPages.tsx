@@ -14,7 +14,7 @@ export default function LegalPages() {
   return (
     <div data-testid="legal-pages-card">
       <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="studio-section-header flex flex-wrap items-center justify-between gap-2">
         <CardTitle>Terms &amp; Privacy</CardTitle>
         <div className="flex items-center gap-1.5">
           <Button

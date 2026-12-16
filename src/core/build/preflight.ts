@@ -76,7 +76,9 @@ export function buildPreflight(input: BuildPreflightInput): BuildPreflight {
   }
 
   // Sources: the chosen picture path must be runnable right now.
-  if (input.pictureSource === 'stock') {
+  if (input.sceneCount > 0 && missingPictures === 0) {
+    checks.push(check('sources', 'Models & keys', 'Storyboard pictures ready', 'pass'));
+  } else if (input.pictureSource === 'stock') {
     checks.push(
       input.stockReady
         ? check('sources', 'Models & keys', 'Stock pictures ready', 'pass')

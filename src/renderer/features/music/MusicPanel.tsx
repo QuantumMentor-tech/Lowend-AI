@@ -1,4 +1,4 @@
-﻿// Music tab: one bed per chapter, effects where the script names a sound, and a
+// Music tab: one bed per chapter, effects where the script names a sound, and a
 // plan that the build places exactly. The panel never invents a file: what it
 // shows is what the library resolved, warnings included.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,11 +17,12 @@ import { DEFAULT_MUSIC_SETTINGS } from '../../../core/music/service';
 import { formatDuration, t } from '../../i18n';
 import { getApi } from '../../lib/bridge';
 import Button from '../../components/Button';
-import { Card, CardTitle } from '../../components/Page';
+import { Card, CardTitle, DetailsSection } from '../../components/Page';
 
 const FIELD =
   'rounded-lg border border-border bg-white px-2 py-1 text-xs dark:border-border dark:bg-surface dark:text-text';
 const LABEL = 'flex items-center gap-2 text-[11px] uppercase tracking-wide text-text-muted';
+const STACKED_LABEL = 'grid gap-2 text-[11px] uppercase tracking-wide text-text-muted';
 const SECTION = 'mt-4 border-t border-border pt-4 dark:border-border';
 
 export interface MusicPanelProps {
@@ -29,6 +30,7 @@ export interface MusicPanelProps {
   scenes: Scene[];
   /** True while a build holds the project: the plan saves but applies next build. */
   locked: boolean;
+  onSavedChange?(configured: boolean): void;
 }
 
 function toInput(scenes: Scene[]) {
@@ -42,7 +44,7 @@ function toInput(scenes: Scene[]) {
   }));
 }
 
-export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProps) {
+export default function MusicPanel({ projectId, scenes, locked, onSavedChange }: MusicPanelProps) {
   const api = getApi();
   const [settings, setSettings] = useState<MusicSettings>(DEFAULT_MUSIC_SETTINGS);
   const [view, setView] = useState<MusicPlanView | null>(null);
@@ -54,7 +56,6 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
   const [previewing, setPreviewing] = useState(false);
   const [licenceNote, setLicenceNote] = useState('');
   const previewRef = useRef<HTMLAudioElement | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const sceneInput = useMemo(() => toInput(scenes), [scenes]);
   const totalSec = useMemo(() => scenes.reduce((sum, scene) => sum + scene.estDurationSec, 0), [scenes]);
@@ -65,21 +66,27 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     api.music
       .state(projectId)
       .then((saved) => {
-        if (!mounted || !saved) return;
+        if (!mounted) return;
+        setOverrides({});
+        setChapterEdits({});
+        setSfxEdits({});
+        if (!saved) { setView(null); return; }
         setSettings(saved.plan.settings);
+        setOverrides(Object.fromEntries(saved.plan.chapters.map((chapter, index) => [index, chapter.trackId])));
         setView(saved);
       })
       .catch(() => undefined);
     return () => {
       mounted = false;
+      previewRef.current?.pause();
     };
   }, [api, projectId]);
 
-  const plan = useCallback(async () => {
+  const plan = useCallback(async (generateAudio = false, nextSettings = settings, choices = overrides) => {
     setBusy('plan');
     setMessage(null);
     try {
-      const next = await api.music.plan({ projectId, settings, scenes: sceneInput, overrides });
+      const next = await api.music.plan({ projectId, settings: nextSettings, scenes: sceneInput, overrides: choices, generateAudio });
       setView(next);
     } catch (err) {
       setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('music.failed') });
@@ -88,19 +95,38 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     }
   }, [api, projectId, settings, sceneInput, overrides]);
 
-  const save = async () => {
-    if (!view) return;
-    setBusy('save');
-    setMessage(null);
-    const merged = {
+  function chapterSelection(chapter: MusicChapterPlan, index: number) {
+    const source = chapterEdits[index]?.source ?? chapter.source ?? settings.source;
+    const picked = overrides[index] === undefined ? chapter.trackId : overrides[index];
+    const trackId = source === 'local_ai' || (source === 'my_files' && !picked?.startsWith('local/')) ? null : picked;
+    return { source, trackId };
+  }
+
+  const draft = (): MusicPlan | null => view ? {
       ...view.plan,
       settings: { ...view.plan.settings, ...settings },
-      chapters: view.plan.chapters.map((chapter, index) => ({ ...chapter, ...chapterEdits[index] })),
+      chapters: view.plan.chapters.map((chapter, index) => {
+        const { source, trackId } = chapterSelection(chapter, index);
+        const track = view.library.tracks.find((entry) => entry.id === trackId);
+        return { ...chapter, ...chapterEdits[index], source, trackId,
+          title: track?.title ?? (trackId ? chapter.title : t('music.noTrack')) };
+      }),
       sfx: view.plan.sfx.map((placement, index) => ({ ...placement, ...sfxEdits[index] })),
-    };
+    } : null;
+
+  const save = async () => {
+    const merged = draft();
+    if (!merged) return;
+    setBusy('save');
+    setMessage(null);
     const result = await api.music.save(merged);
     setBusy(null);
-    if (result.ok) setView((prev) => (prev ? { ...prev, plan: merged } : prev));
+    if (result.ok) {
+      setView((prev) => (prev ? { ...prev, plan: merged } : prev));
+      const available = new Set(view?.library.tracks.filter((track) => track.available).map((track) => track.id));
+      onSavedChange?.((merged.settings.musicEnabled && merged.chapters.some((chapter) => chapter.trackId && available.has(chapter.trackId))) ||
+        (merged.settings.sfxEnabled && merged.sfx.some((effect) => effect.enabled !== false && effect.trackId && available.has(effect.trackId))));
+    }
     setMessage(
       result.ok ? { tone: 'ok', text: t('music.saved') } : { tone: 'error', text: result.error ?? t('music.failed') },
     );
@@ -113,25 +139,37 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     setBusy(null);
     if (result.ok) {
       setView(null);
+      setOverrides({});
+      setChapterEdits({});
+      setSfxEdits({});
+      onSavedChange?.(false);
       setMessage({ tone: 'ok', text: t('music.cleared') });
     }
   };
 
-  const patch = (next: Partial<MusicSettings>) => setSettings((prev) => ({ ...prev, ...next }));
+  const patch = (next: Partial<MusicSettings>) => {
+    const updated = { ...settings, ...next };
+    setSettings(updated);
+    if (next.source !== undefined && next.source !== settings.source) {
+      setOverrides({});
+      setChapterEdits((previous) => Object.fromEntries(Object.entries(previous).map(([index, edits]) =>
+        [index, { ...edits, source: undefined }])));
+      void plan(false, updated, {});
+    }
+  };
 
   const autoPick = async () => {
     setOverrides({});
     setChapterEdits({});
-    setBusy('auto');
-    const next = await api.music.plan({ projectId, settings: { ...settings, mood: 'auto' }, scenes: sceneInput, overrides: {} });
-    setView(next);
-    setBusy(null);
+    const automatic = { ...settings, mood: 'auto' } as const;
+    setSettings(automatic);
+    await plan(false, automatic, {});
   };
 
   const preview = async (index: number) => {
-    const chapter = view?.plan.chapters[index];
-    const track = musicTracks.find((entry) => entry.id === chapter?.trackId);
-    if (!track?.path) {
+    const current = draft();
+    const chapters = index < 0 ? current?.chapters : current ? [current.chapters[index]] : [];
+    if (!current || !(chapters?.some((chapter) => chapter?.trackId) || current.sfx.some((effect) => effect.trackId))) {
       setMessage({ tone: 'error', text: t('music.previewNoTrack') });
       return;
     }
@@ -140,7 +178,8 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
     setBusy('preview');
     setMessage(null);
     try {
-      const mix = await api.music.previewMix({ projectId, seconds: 30 });
+      const mix = await api.music.previewMix({ projectId, seconds: 30, plan: current, scenes: sceneInput,
+        chapterIndex: index >= 0 ? index : undefined });
       if (!mix.ok || !mix.audioDataUrl) {
         setMessage({ tone: 'error', text: mix.error ?? t('music.previewFailed') });
         return;
@@ -150,17 +189,17 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
       setPreviewing(true);
       audio.addEventListener('ended', () => setPreviewing(false), { once: true });
       audio.addEventListener('error', () => setPreviewing(false), { once: true });
-      void audio.play().catch(() => setPreviewing(false));
+      await audio.play();
       setMessage({ tone: 'ok', text: t('music.previewPlaying', { seconds: Math.round(mix.durationSec) }) });
     } catch (err) {
+      setPreviewing(false);
       setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('music.previewFailed') });
     } finally {
       setBusy(null);
     }
   };
 
-  const importFile = async (file: File | undefined) => {
-    if (!file) return;
+  const importFile = async () => {
     setBusy('import');
     setMessage(null);
     try {
@@ -169,14 +208,17 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         setMessage({ tone: 'error', text: result.error ?? t('music.importFailed') });
         return;
       }
-      const library = await api.music.library();
-      setView((prev) => (prev ? { ...prev, library } : prev));
-      setMessage({ tone: 'ok', text: t('music.imported', { title: result.title ?? file.name }) });
+      if (view) {
+        const library = await api.music.library();
+        setView({ ...view, library });
+      } else {
+        await plan();
+      }
+      setMessage({ tone: 'ok', text: t('music.imported', { title: result.title ?? 'Audio file' }) });
     } catch (err) {
       setMessage({ tone: 'error', text: err instanceof Error ? err.message : t('music.importFailed') });
     } finally {
       setBusy(null);
-      if (fileInput.current) fileInput.current.value = '';
     }
   };
 
@@ -214,7 +256,26 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="studio-mix">
+      <Card className="studio-span">
+        <div className="studio-section-header flex items-center justify-between gap-3">
+          <CardTitle>Mix overview</CardTitle>
+          <span className="text-caption text-text-muted">{scenes.length} {scenes.length === 1 ? 'scene' : 'scenes'}</span>
+        </div>
+        {[
+          { label: 'Narration', count: scenes.length, active: scenes.length > 0, unit: 'scenes' },
+          { label: 'Music', count: view?.plan.chapters.length ?? 0, active: settings.musicEnabled, unit: 'chapters' },
+          { label: 'Sound effects', count: view?.plan.sfx.length ?? 0, active: settings.sfxEnabled, unit: 'cues' },
+        ].map((track) => (
+          <div className="studio-track" key={track.label}>
+            <span className="text-caption font-medium">{track.label}</span>
+            <div className="studio-track-bar" data-muted={!track.active} aria-hidden="true">
+              <span style={{ width: `${Math.min(100, track.count / Math.max(1, scenes.length) * 100)}%` }} />
+            </div>
+            <span className="text-caption text-text-muted">{track.active ? `${track.count} ${track.unit}` : 'Off'}</span>
+          </div>
+        ))}
+      </Card>
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -226,7 +287,8 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
               data-testid="music-estimate"
               className="rounded-full bg-success/10 px-2 py-0.5 font-mono text-[11px] text-success dark:bg-success/10 dark:text-success"
             >
-              {view.estimate.available && view.estimate.amount > 0
+              {!view.estimate.available ? t('music.estimateUnavailable')
+                : view.estimate.amount > 0
                 ? view.estimate.high && view.estimate.high > view.estimate.amount
                   ? `≈ ${(view.estimate.low ?? view.estimate.amount).toFixed(3)}–${view.estimate.high.toFixed(3)}`
                   : t('music.estimate', { amount: view.estimate.amount.toFixed(3) })
@@ -333,20 +395,30 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
             {t('music.sfx')}
           </label>
 
+          {settings.sfxEnabled && (view || settings.source === 'cloud') && (
+            <label className={LABEL}>Effects source
+              <select className={FIELD} value={settings.sfxSource} onChange={(event) => patch({ sfxSource: event.target.value === 'cloud' ? 'cloud' : 'library' })}>
+                <option value="library">Local library</option>
+                <option value="cloud">Cloud</option>
+              </select>
+            </label>
+          )}
+
           <span className="flex-1" />
 
           <Button data-testid="music-plan" disabled={busy !== null} onClick={() => void plan()}>
             {busy === 'plan' ? t('music.planning') : t('music.plan')}
           </Button>
           <Button data-testid="music-auto-pick" disabled={busy !== null} onClick={() => void autoPick()}>{t('music.autoPick')}</Button>
-          <Button data-testid="music-generate" disabled={busy !== null || (settings.source !== 'cloud' && settings.source !== 'local_ai')} onClick={() => void plan()}>{t('music.generate')}</Button>
-          <input ref={fileInput} type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" className="hidden" onChange={(e) => void importFile(e.target.files?.[0])} />
-          <Button variant="ghost" disabled={busy !== null} onClick={() => fileInput.current?.click()}>{t('music.import')}</Button>
+          <Button data-testid="music-generate"
+            disabled={busy !== null || !view?.estimate.available || (settings.source !== 'cloud' && (!settings.sfxEnabled || settings.sfxSource !== 'cloud')) || view.plan.settings.source !== settings.source || view.plan.settings.sfxSource !== settings.sfxSource}
+            onClick={() => void plan(true)}>{settings.source === 'cloud' || settings.sfxSource === 'cloud' ? 'Generate audio (uses credits)' : t('music.generate')}</Button>
+          <Button variant="ghost" disabled={busy !== null} onClick={() => void importFile()}>{t('music.import')}</Button>
           <Button
             variant="ghost"
             data-testid="music-preview30"
             disabled={!view || busy !== null}
-            onClick={() => void preview(0)}
+            onClick={() => void preview(-1)}
           >
             {busy === 'preview' ? t('music.previewRendering') : previewing ? t('music.previewPlayingShort') : t('music.preview30')}
           </Button>
@@ -393,15 +465,17 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
 
       <Card>
         <CardTitle>{t('music.globalVolume')}</CardTitle>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-          <label className={LABEL}>{t('music.globalVolume')}
-            <input type="range" min={0} max={100} value={Math.max(0, Math.min(100, 100 + settings.gainDb))} onChange={(e) => patch({ gainDb: Number(e.target.value) - 100 })} />
+        <div className="mt-3 grid gap-3">
+          <label className={STACKED_LABEL}>{t('music.globalVolume')}
+            <input className="w-full accent-primary" type="range" min={0} max={100} value={Math.max(0, Math.min(100, 100 + settings.gainDb))} onChange={(e) => patch({ gainDb: Number(e.target.value) - 100 })} />
           </label>
-          <label className={LABEL}>{t('music.loudness')}
-            <input type="number" min={-30} max={-5} step={0.5} className={FIELD + ' w-20'} value={settings.loudnessTargetLufs ?? -14} onChange={(e) => patch({ loudnessTargetLufs: Number(e.target.value) })} />
-          </label>
-          <label className={LABEL}>{t('music.licenceNote')}
-            <input className={FIELD} value={licenceNote} onChange={(e) => setLicenceNote(e.target.value)} placeholder="Optional attribution note" />
+          <DetailsSection label={t('music.mixDetails')} testId="music-mix-settings">
+            <label className={LABEL}>{t('music.loudness')}
+              <input type="number" min={-30} max={-5} step={0.5} className={FIELD + ' w-20'} value={settings.loudnessTargetLufs ?? -14} onChange={(e) => patch({ loudnessTargetLufs: Number(e.target.value) })} />
+            </label>
+          </DetailsSection>
+          <label className={STACKED_LABEL}>{t('music.licenceNote')}
+            <input className={`${FIELD} min-w-0 w-full`} value={licenceNote} onChange={(e) => setLicenceNote(e.target.value)} placeholder="Optional attribution note" />
           </label>
         </div>
         {previewing && (
@@ -413,7 +487,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
         )}
       </Card>
 
-      <Card>
+      <Card className="studio-span">
         <CardTitle>{t('music.chapters')}</CardTitle>
         {!view ? (
           <p className="mt-2 text-sm text-text-muted">{t('music.noPlan')}</p>
@@ -433,29 +507,35 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
                   <select
                     data-testid={`music-track-${index}`}
                     className={FIELD}
-                    value={chapter.trackId ?? ''}
+                    aria-label={`Music track for ${chapter.chapter}`}
+                    value={chapterSelection(chapter, index).trackId ?? ''}
+                    disabled={chapterSelection(chapter, index).source === 'local_ai'}
                     onChange={(e) => setOverrides((prev) => ({ ...prev, [index]: e.target.value || null }))}
                   >
                     <option value="">{t('music.noTrack')}</option>
-                    {musicTracks.map((track) => (
+                    {musicTracks.filter((track) => track.available &&
+                      (chapterSelection(chapter, index).source !== 'my_files' || track.id.startsWith('local/'))).map((track) => (
                       <option key={track.id} value={track.id}>
                         {track.title}
                       </option>
                     ))}
                   </select>
                 </div>
-                <p className="mt-1 text-[11px] text-text-muted">{chapter.reason}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <p className="mt-1 text-[11px] text-text-muted">
+                  {chapterSelection(chapter, index).source === 'local_ai' ? 'Local AI music generation is unavailable.' : chapter.reason}
+                </p>
+                <Button variant="ghost" className="mt-1 px-2 py-1 text-[11px]" data-testid={`music-preview-${index}`} disabled={busy !== null} onClick={() => void preview(index)}>{t('music.preview30')}</Button>
+                <DetailsSection label={t('music.chapterDetails')} className="mt-2" testId={`music-chapter-settings-${index}`}>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] uppercase text-text-muted">{t('music.mood')}</span>
                   {MUSIC_MOODS.map((mood) => (
                     <button key={mood} type="button" data-testid={`music-mood-chip-${index}-${mood}`} aria-pressed={(chapterEdits[index]?.mood ?? chapter.mood) === mood} onClick={() => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], mood } }))} className={`rounded-full border px-1.5 py-0.5 text-[10px] ${(chapterEdits[index]?.mood ?? chapter.mood) === mood ? 'border-primary bg-primary/10 text-primary dark:bg-primary/10 dark:text-primary' : 'border-border text-text-muted dark:border-border'}`}>{t(`music.mood.${mood}`)}</button>
                   ))}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                  <select className={FIELD} value={chapterEdits[index]?.source ?? chapter.source ?? (settings.source === 'my_files' ? 'my_files' : settings.source)} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], source: e.target.value as MusicChapterPlan['source'] } }))}>
+                  <select className={FIELD} aria-label={`Music source for ${chapter.chapter}`} value={chapterSelection(chapter, index).source} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], source: e.target.value as MusicChapterPlan['source'] } }))}>
                     {(['my_files', 'library', 'local_ai', 'cloud'] as const).map((source) => <option key={source} value={source}>{t(`music.source.${source}`)}</option>)}
                   </select>
-                  <Button variant="ghost" className="px-2 py-1 text-[11px]" data-testid={`music-preview-${index}`} disabled={busy !== null} onClick={() => void preview(index)}>{t('music.preview30')}</Button>
                   <label className={LABEL}>{t('music.gain')}<input type="number" min={-40} max={0} className={FIELD + ' w-16'} value={chapterEdits[index]?.volumeDb ?? chapter.volumeDb ?? settings.gainDb} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], volumeDb: Number(e.target.value) } }))} /></label>
                   <label className={LABEL}>{t('music.fadeIn')}<input type="number" min={0} max={5} step={0.1} className={FIELD + ' w-14'} value={chapterEdits[index]?.fadeInSec ?? chapter.fadeInSec ?? settings.fadeSec} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], fadeInSec: Number(e.target.value) } }))} /></label>
                   <label className={LABEL}>{t('music.fadeOut')}<input type="number" min={0} max={5} step={0.1} className={FIELD + ' w-14'} value={chapterEdits[index]?.fadeOutSec ?? chapter.fadeOutSec ?? settings.fadeOutSec ?? settings.fadeSec} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], fadeOutSec: Number(e.target.value) } }))} /></label>
@@ -463,6 +543,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
                   <label className={LABEL}><input type="checkbox" checked={chapterEdits[index]?.duckUnderVoice ?? chapter.duckUnderVoice ?? settings.duckUnderVoice ?? true} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], duckUnderVoice: e.target.checked } }))} />{t('music.duck')}</label>
                   <input type="range" min={0} max={100} value={chapterEdits[index]?.duckStrength ?? chapter.duckStrength ?? settings.duckStrength ?? 50} onChange={(e) => setChapterEdits((prev) => ({ ...prev, [index]: { ...prev[index], duckStrength: Number(e.target.value) } }))} aria-label={t('music.duckStrength')} />
                 </div>
+                </DetailsSection>
               </li>
             ))}
           </ol>
@@ -540,7 +621,8 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
             <CardTitle>{t('music.licences')}</CardTitle>
             <Button data-testid="music-export-attribution" onClick={exportAttribution}>{t('music.exportAttribution')}</Button>
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-text-muted">
+          <DetailsSection label={t('music.sourceDetails')} className="mt-2" testId="music-source-licences">
+          <ul className="space-y-1 text-xs text-text-muted">
             {tracks
               .filter((track) => view.plan.chapters.some((chapter) => chapter.trackId === track.id) || view.plan.sfx.some((placement) => placement.trackId === track.id))
               .map((track) => (
@@ -551,6 +633,7 @@ export default function MusicPanel({ projectId, scenes, locked }: MusicPanelProp
               ))}
             {tracks.length === 0 && <li>No library files found.</li>}
           </ul>
+          </DetailsSection>
         </Card>
       )}
     </div>

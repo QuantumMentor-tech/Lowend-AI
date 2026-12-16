@@ -266,7 +266,7 @@ export class JobEngine {
         const cacheKey = cacheContent == null ? null : stepCacheKey(job.kind, step.key, cacheContent);
         if (cacheKey) {
           const hit = this.store.getCache(cacheKey);
-          if (hit) {
+          if (hit && !cachedIncompleteResult(hit.resultJson)) {
             const now = this.now();
             this.store.finishStep(jobId, i, { now, resultJson: hit.resultJson, durationMs: 0, cached: true });
             this.log(`cache hit ${job.kind}/${step.key}`);
@@ -323,20 +323,22 @@ export class JobEngine {
 
       if (outcome.type === 'ok') {
         const now = this.now();
+        const resultJson = serializeResult(outcome.result);
         this.store.finishStep(job.id, index, {
           now,
-          resultJson: serializeResult(outcome.result),
+          resultJson,
           durationMs: outcome.durationMs,
           cached: false,
         });
-        if (cacheKey) {
+        // A render may continue with a placeholder, but that scene still needs repair on the next build.
+        if (cacheKey && !incompleteResult(outcome.result)) {
           this.store.putCache(
             cacheKey,
             {
               jobKind: job.kind,
               stepKey: step.key,
               contentHash: cacheKey,
-              resultJson: serializeResult(outcome.result),
+              resultJson,
             },
             now,
           );
@@ -507,6 +509,19 @@ export class JobEngine {
     } catch (err) {
       this.log(`emit failed: ${errorMessage(err)}`);
     }
+  }
+}
+
+function incompleteResult(result: unknown): boolean {
+  return typeof result === 'object' && result !== null && 'failed' in result && result.failed === true;
+}
+
+function cachedIncompleteResult(json: string | null): boolean {
+  if (!json) return false;
+  try {
+    return incompleteResult(JSON.parse(json));
+  } catch {
+    return true;
   }
 }
 

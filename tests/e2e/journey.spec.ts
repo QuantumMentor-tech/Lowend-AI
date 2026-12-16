@@ -20,10 +20,13 @@ const STAGES = [
   { id: 'script', marker: 'stats', shot: 'journey-1-create' },
   { id: 'storyboard', marker: 'storyboard-workbench', shot: 'journey-2-storyboard' },
   { id: 'voice', marker: 'storyteller-voice', shot: 'journey-3-voice' },
-  { id: 'look', marker: 'look-grade-reason', shot: 'journey-4-look' },
+  { id: 'look', marker: 'look-preview', shot: 'journey-4-look' },
   { id: 'music', marker: 'music-mood', shot: 'journey-5-music' },
   { id: 'build', marker: 'build-preflight', shot: 'journey-6-build' },
 ] as const;
+
+// The host's FFmpeg installation and GPU determine this text independently of the test preflight.
+const snapshotStyle = '[data-testid="build-encoding-details"], [data-testid="render-ffmpeg-missing"] { display: none !important; }';
 
 async function loadSample(page: Page): Promise<void> {
   await page.getByTestId('load-sample').click();
@@ -58,6 +61,7 @@ test('journey: every stage renders in dark and light, and the build is reachable
   });
   try {
     await loadSample(page);
+    await page.addStyleTag({ content: snapshotStyle });
 
     for (const stage of STAGES) {
       await openStage(page, stage);
@@ -83,6 +87,45 @@ test('journey: every stage renders in dark and light, and the build is reachable
         maxDiffPixelRatio: 0.002,
       });
     }
+  } finally {
+    await app.close();
+  }
+});
+
+test('the main workflow keeps advanced controls available behind their labels', async ({}, testInfo) => {
+  const { app, page } = await launchApp(testInfo.outputPath('userData'), {
+    LOWEND_TEST_PREFLIGHT: READY_PREFLIGHT,
+  });
+  try {
+    await loadSample(page);
+    const inspector = page.getByTestId('scene-inspector');
+    if (!(await inspector.isVisible())) await page.getByRole('button', { name: 'Show scene details' }).click();
+    await expect(inspector.getByRole('button', { name: 'Import media', exact: true })).toBeVisible();
+    const camera = inspector.getByTestId('storyboard-camera-settings');
+    await expect(camera).not.toHaveAttribute('open', '');
+    await camera.locator('summary').press('Enter');
+    await expect(camera).toHaveAttribute('open', '');
+
+    await page.getByTestId('stage-voice').click();
+    await expect(page.getByTestId('storyteller-voice')).toBeVisible();
+    const captionSetup = page.getByTestId('voice-caption-setup');
+    await expect(page.getByTestId('whisper-bin')).toBeHidden();
+    await captionSetup.locator('summary').click();
+    await expect(page.getByTestId('whisper-bin')).toBeVisible();
+
+    await page.getByTestId('stage-look').click();
+    await expect(page.getByTestId('look-caption-style')).toBeVisible();
+    await expect(page.getByTestId('look-grade-mode')).toBeHidden();
+    await page.getByTestId('look-color-settings').locator('summary').click();
+    await expect(page.getByTestId('look-grade-mode')).toBeVisible();
+    await page.getByTestId('look-color-settings').locator('summary').click();
+    await expect(page.getByTestId('look-grade-mode')).toBeHidden();
+
+    await page.getByTestId('stage-music').click();
+    await expect(page.getByTestId('music-preview30')).toBeVisible();
+    await expect(page.getByTestId('music-mix-settings')).not.toHaveAttribute('open', '');
+    await page.getByTestId('music-mix-settings').locator('summary').click();
+    await expect(page.getByTestId('music-mix-settings')).toHaveAttribute('open', '');
   } finally {
     await app.close();
   }

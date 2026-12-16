@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { extractOpenRouterText, openRouterAdapter } from '../../src/core/providers/llm/openrouter';
-import { extractGeminiText, geminiAdapter } from '../../src/core/providers/llm/gemini';
+import { extractGeminiText, geminiAdapter, geminiInteractionsAdapter } from '../../src/core/providers/llm/gemini';
+import { geminiMusicAdapter } from '../../src/core/providers/tts/generated-audio';
+import { geminiOmniVideoAdapter, geminiVideoAdapter } from '../../src/core/providers/video/gemini';
 import type { ProviderCallContext, FetchLike, LLMRequest } from '../../src/core/providers/types';
 import type { Catalog } from '../../src/shared/providers';
 
@@ -140,6 +142,111 @@ describe('OpenRouter adapter (Responses API)', () => {
       }),
     ).toBe('one\ntwo');
     expect(extractOpenRouterText({ output: [] })).toBe('');
+  });
+});
+
+describe('Gemini adapter (Interactions)', () => {
+  it('sends the selected model and extracts final text and billable usage', async () => {
+    const { fn, calls } = fakeFetch(200, JSON.stringify({
+      steps: [
+        { type: 'thought', content: [{ type: 'text', text: 'Internal reasoning' }] },
+        { type: 'model_output', content: [{ type: 'text', text: '{"title":"The Harbor"}' }] },
+      ],
+      usage: { total_input_tokens: 10, total_output_tokens: 15, total_thought_tokens: 5 },
+    }));
+    const ctx = context('gemini', fn);
+    ctx.offering = { ...ctx.offering, model: 'gemini-4-hydrogen' };
+
+    const result = await geminiInteractionsAdapter.run({ ...REQUEST, json: true }, ctx);
+
+    expect(calls[0].url).toBe('https://gemini.test/v1beta/interactions');
+    expect(calls[0].init.headers).toMatchObject({
+      'x-goog-api-key': 'secret-key',
+      'Api-Revision': '2026-05-20',
+    });
+    expect(JSON.parse(calls[0].init.body ?? '{}')).toMatchObject({
+      model: 'gemini-4-hydrogen',
+      input: 'Say hi',
+      store: false,
+      system_instruction: 'You are a bot.',
+      generation_config: { max_output_tokens: 256, thinking_level: 'low' },
+      response_format: { type: 'text', mime_type: 'application/json' },
+    });
+    expect(result.text).toBe('{"title":"The Harbor"}');
+    expect(result.usage).toMatchObject({ inputTokens: 10, outputTokens: 20 });
+  });
+});
+
+describe('Google media adapters', () => {
+  it('sends multiple reference images and ordered keyframes to Omni, then reads the actual video', async () => {
+    const { fn, calls } = fakeFetch(200, JSON.stringify({
+      steps: [{ type: 'model_output', content: [{ type: 'video', data: 'AQID' }] }],
+    }));
+    const ctx = context('gemini', fn);
+    ctx.offering = { ...ctx.offering, model: 'gemini-omni-1.2-flash' };
+    const image = (value: number) => ({ bytes: new Uint8Array([value]), mime: 'image/jpeg' });
+
+    const result = await geminiOmniVideoAdapter.run({
+      kind: 'video', prompt: 'The light turns as the boat moves.', seconds: 15, aspect: '9:16',
+      firstFrame: image(1), lastFrame: image(2), references: [image(3), image(4)],
+    }, ctx);
+
+    const body = JSON.parse(calls[0].init.body ?? '{}');
+    expect(calls[0].url).toBe('https://gemini.test/v1beta/interactions');
+    expect(body.input.slice(0, 4).map((item: { data: string }) => item.data)).toEqual([
+      'AQ==', 'Ag==', 'Aw==', 'BA==',
+    ]);
+    expect(body.input[4].text).toContain('end at Image 2');
+    expect(body.response_format).toMatchObject({ type: 'video', duration: '10s', aspect_ratio: '9:16' });
+    expect(Array.from(result.binary?.bytes ?? [])).toEqual([1, 2, 3]);
+  });
+
+  it('reads generated music audio from the Lyria output step', async () => {
+    const { fn, calls } = fakeFetch(200, JSON.stringify({
+      steps: [{ type: 'model_output', content: [{ type: 'audio', data: 'AQID' }] }],
+    }));
+    const ctx = context('gemini', fn);
+    ctx.offering = { ...ctx.offering, model: 'lyria-3-clip-preview' };
+
+    const result = await geminiMusicAdapter.run({ kind: 'music', prompt: 'Quiet piano', seconds: 30 }, ctx);
+
+    expect(calls[0].url).toBe('https://gemini.test/v1beta/interactions');
+    expect(JSON.parse(calls[0].init.body ?? '{}')).toMatchObject({
+      model: 'lyria-3-clip-preview', input: 'Quiet piano',
+    });
+    expect(result.audio?.mime).toBe('audio/mpeg');
+    expect(Array.from(result.audio?.bytes ?? [])).toEqual([1, 2, 3]);
+  });
+
+  it('downloads the generated video without forwarding the API key to a media origin', async () => {
+    const calls: Parameters<FetchLike>[] = [];
+    const ctx = context('gemini', async (url, init) => {
+      calls.push([url, init]);
+      if (init.method === 'POST') {
+        return new Response(JSON.stringify({
+          done: true,
+          response: { generateVideoResponse: { generatedSamples: [{
+            video: { uri: 'https://generativelanguage.googleapis.com/v1beta/files/video:download' },
+          }] } },
+        }));
+      }
+      if (url.includes('googleapis.com')) {
+        return Response.redirect('https://video.googleusercontent.com/sample.mp4');
+      }
+      return new Response(new Uint8Array([1, 2, 3]));
+    });
+    ctx.provider = { ...ctx.provider, baseUrl: 'https://generativelanguage.googleapis.com/v1beta' };
+    ctx.offering = { ...ctx.offering, model: 'veo-3.1-fast-generate-preview' };
+
+    const result = await geminiVideoAdapter.run({
+      kind: 'video', prompt: 'A boat on a quiet sea', aspect: '16:9', seconds: 4,
+    }, ctx);
+
+    expect(calls[0][0]).toContain('veo-3.1-fast-generate-preview:predictLongRunning');
+    expect(calls[1][1].headers['x-goog-api-key']).toBe('secret-key');
+    expect(calls[2][1].headers['x-goog-api-key']).toBeUndefined();
+    expect(result.binary?.mime).toBe('video/mp4');
+    expect(Array.from(result.binary?.bytes ?? [])).toEqual([1, 2, 3]);
   });
 });
 

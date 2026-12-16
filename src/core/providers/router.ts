@@ -1,7 +1,7 @@
 // Runs a provider request with retry + failover, and reports every attempt so
 // the caller can write the cost ledger. Adapters stay dumb: the router owns
 // policy (attempts, backoff, timeout, next provider).
-import type { AssetInfo, CallCost, Catalog, Offering, ProviderKind } from '../../shared/providers';
+import type { AssetInfo, CallCost, Catalog, ModelRouting, Offering, ProviderKind } from '../../shared/providers';
 import { availableOfferings } from './catalog';
 import {
   DEFAULT_RETRY_POLICY,
@@ -37,6 +37,8 @@ export interface RouterOptions {
   adapters: Record<string, ProviderAdapter>;
   hasKey(provider: string): boolean;
   providerEnabled(provider: string): boolean;
+  /** Enables connected cloud defaults while preserving explicit feature overrides and local fallback. */
+  modelRouting?(): ModelRouting;
   /** Return the decrypted key, or null. The router never persists it. */
   apiKeyFor(provider: string): string | null;
   fetch: FetchLike;
@@ -50,6 +52,8 @@ export interface RouterOptions {
 }
 
 export interface RunOptions {
+  onlyOfferingId?: string;
+  maxAttempts?: number;
   signal?: AbortSignal;
   projectId?: string;
   action?: string;
@@ -77,6 +81,7 @@ export interface ProviderRunResult {
   offeringId: string;
   provider: string;
   model: string;
+  voice?: string;
   attempts: number;
   durationMs: number;
   attemptLog: AttemptRecord[];
@@ -107,6 +112,39 @@ export class ProviderRouter {
     });
   }
 
+  cloudOfferings(kind: ProviderKind): Offering[] {
+    return this.usableOfferings(kind).filter((offering) =>
+      this.opts.catalog.providers[offering.provider]?.requiresKey !== false &&
+      this.opts.hasKey(offering.provider) &&
+      this.opts.adapters[offering.api ?? this.opts.catalog.providers[offering.provider].api]?.kind === kind,
+    );
+  }
+
+  private defaults(request: ProviderRequest, options: RunOptions): Offering[] {
+    const kind = request.kind;
+    const acceptsInput = (offering: Offering) => {
+      if (options.onlyOfferingId && options.onlyOfferingId !== offering.id) return false;
+      if (request.kind !== 'video') return true;
+      const frames = Number(Boolean(request.firstFrame)) + Number(Boolean(request.lastFrame));
+      const images = frames + (request.references?.length ?? 0);
+      return (!frames || offering.capabilities.videoFrameInterpolation) &&
+        images <= (offering.capabilities.videoReferenceImages ?? 0);
+    };
+    const offerings = this.usableOfferings(kind).filter(acceptsInput);
+    if (!this.opts.modelRouting || kind === 'stock') return this.orderOfferings(offerings, options);
+    const cloud = this.cloudOfferings(kind).filter(acceptsInput);
+    const cloudIds = new Set(cloud.map((offering) => offering.id));
+    const selected = this.opts.modelRouting()[kind];
+    const ordered = this.orderOfferings([...cloud, ...offerings.filter((offering) => !cloudIds.has(offering.id))], options);
+    const explicit = ordered.some((offering) =>
+      Boolean(options.preferModel && offering.model === options.preferModel) ||
+      Boolean(options.preferProvider && offering.provider === options.preferProvider),
+    );
+    if (explicit || !selected) return ordered;
+    const preferred = cloud.find((offering) => offering.id === selected);
+    return preferred ? [preferred, ...ordered.filter((offering) => offering !== preferred)] : ordered;
+  }
+
   /**
    * Estimate before spending. Returns the provider that would be used first and
    * the estimate for it (failover providers are alternatives, not additive).
@@ -127,7 +165,7 @@ export class ProviderRouter {
     reason?: string;
   } {
     const kind = request.kind;
-    const offerings = this.orderOfferings(this.usableOfferings(kind), meta);
+    const offerings = this.defaults(request, meta);
     if (!offerings.length) {
       return {
         offering: null,
@@ -170,7 +208,7 @@ export class ProviderRouter {
   /** Execute with per-provider retries and failover down the catalog order. */
   async run(request: ProviderRequest, options: RunOptions = {}): Promise<ProviderRunResult> {
     const kind = request.kind;
-    const offerings = this.orderOfferings(this.usableOfferings(kind), options);
+    const offerings = this.defaults(request, options);
     const action = options.action ?? kind;
     const projectId = options.projectId ?? null;
 
@@ -213,19 +251,23 @@ export class ProviderRouter {
       const estimate = estimateCost(offering, request);
       const currency = currencyOf(offering.pricing);
 
-      for (let attempt = 1; attempt <= this.retry.maxAttempts; attempt++) {
+      const maxAttempts = options.maxAttempts ?? this.retry.maxAttempts;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         const controller = new AbortController();
         let timedOut = false;
         const onAbort = () => controller.abort();
         options.signal?.addEventListener('abort', onAbort, { once: true });
-        const timeoutMs = provider.timeoutMs ?? this.opts.defaultTimeoutMs ?? 120_000;
+        const timeoutMs = offering.timeoutMs ?? provider.timeoutMs ?? this.opts.defaultTimeoutMs ?? 120_000;
         const timer = setTimeout(() => {
           timedOut = true;
           controller.abort();
         }, timeoutMs);
 
         try {
-          const result = await adapter.run(request, {
+          const voice = request.kind === 'tts' && this.opts.modelRouting && options.preferProvider !== offering.provider
+            ? provider.voices?.[0]?.id
+            : undefined;
+          const result = await adapter.run(request.kind === 'tts' && voice ? { ...request, voice } : request, {
             offering,
             provider,
             apiKey,
@@ -265,6 +307,7 @@ export class ProviderRouter {
             offeringId: offering.id,
             provider: offering.provider,
             model: offering.model,
+            voice: request.kind === 'tts' ? voice ?? request.voice : undefined,
             attempts: attempt,
             durationMs: this.now() - startedAt,
             attemptLog,
@@ -273,18 +316,20 @@ export class ProviderRouter {
           clearTimeout(timer);
           options.signal?.removeEventListener('abort', onAbort);
 
-          const normalized = normalizeError(err, offering.provider, controller.signal);
-          const effective: ProviderError =
-            normalized.code === 'timeout' && timedOut
-              ? normalized
-              : options.signal?.aborted
-                ? new ProviderError({
-                    code: 'canceled',
-                    provider: offering.provider,
-                    message: 'Call cancelled',
-                    retryable: false,
-                  })
-                : normalized;
+          const effective = options.signal?.aborted
+            ? new ProviderError({
+                code: 'canceled',
+                provider: offering.provider,
+                message: 'Call cancelled',
+                retryable: false,
+              })
+            : timedOut
+              ? new ProviderError({
+                  code: 'timeout',
+                  provider: offering.provider,
+                  message: 'Call timed out',
+                })
+              : normalizeError(err, offering.provider, controller.signal);
 
           lastError = effective;
           failures.push({
@@ -317,7 +362,12 @@ export class ProviderRouter {
           if (effective.code === 'canceled') {
             throw effective;
           }
-          if (!isRetryable(effective, this.retry) || attempt >= this.retry.maxAttempts) {
+          // A model at capacity can take a long time to return 503 on every attempt.
+          if (offering.provider === 'gemini' && effective.status === 503 &&
+              /high demand/i.test(effective.detail ?? '') && offerings.at(-1) !== offering) {
+            break;
+          }
+          if (!isRetryable(effective, this.retry) || attempt >= maxAttempts) {
             break; // move to the next enabled provider
           }
           await this.sleep(retryDelay(attempt, this.retry));
@@ -328,8 +378,9 @@ export class ProviderRouter {
       }
     }
 
-    const message = lastError
-      ? `All ${kind} providers failed. Last error: ${lastError.message}`
+    const explanation = failures.find((failure) => failure.code === 'quota')?.message ?? lastError?.message;
+    const message = explanation
+      ? `All ${kind} providers failed. ${explanation}`
       : `No ${kind} provider could run the request`;
     throw new ProviderAggregateError(message, failures, lastError);
   }

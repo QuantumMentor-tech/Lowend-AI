@@ -135,9 +135,14 @@ describe('MusicPanel', () => {
     render(<MusicPanel projectId="p1" scenes={scenes} locked={false} />);
 
     expect(await screen.findByTestId('music-chapter-0')).toBeTruthy();
-    expect(screen.getByTestId('music-mood-chip-0-horror')).toBeTruthy();
+    expect(screen.getByTestId('music-track-0')).toBeVisible();
+    expect(screen.getByTestId('music-mood-chip-0-horror')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Chapter mix settings', { selector: 'summary' }));
+    expect(screen.getByTestId('music-mood-chip-0-horror')).toBeVisible();
     expect(screen.getByTestId('music-sfx-enabled-0')).toBeTruthy();
-    expect(screen.getByTestId('music-licence-m1')).toBeTruthy();
+    expect(screen.getByTestId('music-licence-m1')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Track sources and licences', { selector: 'summary' }));
+    expect(screen.getByTestId('music-licence-m1')).toBeVisible();
     expect(screen.getByTestId('music-export-attribution')).toBeTruthy();
   });
 
@@ -185,13 +190,43 @@ describe('MusicPanel', () => {
     });
     render(<MusicPanel projectId="p1" scenes={scenes} locked={false} />);
     await screen.findByTestId('music-chapter-0');
+    fireEvent.click(screen.getByText('Chapter mix settings', { selector: 'summary' }));
     fireEvent.click(screen.getByTestId('music-mood-chip-0-horror'));
     fireEvent.click(screen.getByTestId('music-source-cloud'));
+    await waitFor(() => expect(screen.getByTestId('music-save')).not.toBeDisabled());
     fireEvent.click(screen.getByTestId('music-save'));
     await waitFor(() => expect(saved).toHaveBeenCalled());
     const arg = (saved.mock.calls[0] as unknown[])[0] as MusicPlanView['plan'];
     expect(arg.chapters[0].mood).toBe('horror');
     expect(arg.settings.source).toBe('cloud');
+  });
+
+  it('plans Local library on selection and keeps unavailable Local AI out of the saved track', async () => {
+    const library = planView();
+    const imported = { ...library.library.tracks[0]!, id: 'local/clock', title: 'Clock tone' };
+    const saved = vi.fn(async () => ({ ok: true }));
+    const state = async () => ({ ...library, plan: { ...library.plan,
+      settings: { ...library.plan.settings, source: 'my_files' as const },
+      chapters: [{ ...library.plan.chapters[0]!, trackId: imported.id, source: 'my_files' as const }],
+    }, library: { ...library.library, tracks: [...library.library.tracks, imported] } });
+    const plan = vi.fn(async () => library);
+    install({ state, plan, save: saved });
+    render(<MusicPanel projectId="p1" scenes={scenes} locked={false} />);
+
+    const track = await screen.findByTestId('music-track-0');
+    expect(track).toHaveValue(imported.id);
+    fireEvent.click(screen.getByTestId('music-source-library'));
+    await waitFor(() => expect(track).toHaveValue('m1'));
+    expect(plan).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('Chapter mix settings', { selector: 'summary' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Music source for Opening' }), { target: { value: 'local_ai' } });
+    expect(track).toHaveValue('');
+    expect(track).toBeDisabled();
+    expect(screen.getByText('Local AI music generation is unavailable.')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('music-save'));
+    await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({
+      chapters: [expect.objectContaining({ source: 'local_ai', trackId: null })],
+    })));
   });
 
   it('shows the locked notice while a build holds the project', async () => {

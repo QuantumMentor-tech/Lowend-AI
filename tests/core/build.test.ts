@@ -154,10 +154,17 @@ describe('buildPreflight', () => {
     expect(result.warnings.join(' ')).toContain('generated during the build');
   });
 
+  it('allows rendering supplied pictures without an image provider', () => {
+    const result = buildPreflight(input({ stockReady: false, aiImagesReady: false }));
+    expect(result.ready).toBe(true);
+    expect(result.checks.find((entry) => entry.id === 'sources')?.status).toBe('pass');
+  });
+
   it('blocks when the source cannot run and the disk is full', () => {
     const result = buildPreflight(
       input({
         pictureSource: 'ai',
+        picturesReady: 0,
         aiImagesReady: false,
         freeDiskBytes: 100 * 1024 ** 2,
         requiredDiskBytes: 2 * 1024 ** 3,

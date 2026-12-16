@@ -35,6 +35,9 @@ export interface VideoRequest {
   prompt: string;
   seconds: number;
   aspect?: string;
+  references?: ImageReference[];
+  firstFrame?: ImageReference;
+  lastFrame?: ImageReference;
 }
 
 export interface TTSRequest {
@@ -83,11 +86,13 @@ export type FetchLike = (
     headers: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    redirect?: RequestRedirect;
   },
 ) => Promise<{
   ok: boolean;
   status: number;
   text(): Promise<string>;
+  headers?: { get(name: string): string | null };
   /** Required only by binary endpoints (TTS). */
   arrayBuffer?(): Promise<ArrayBuffer>;
 }>;

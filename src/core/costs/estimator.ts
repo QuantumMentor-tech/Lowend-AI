@@ -65,6 +65,7 @@ export function requestForAction(action: AiAction, input: unknown): ProviderRequ
         minutes: typeof raw.minutes === 'number' ? raw.minutes : 5,
         tone: asString(raw.tone, 'warm'),
         facts: raw.facts === 'fiction' ? 'fiction' : 'facts',
+        storyConstraint: asString(raw.storyConstraint).trim().slice(0, 1000) || undefined,
         presetId: asString(raw.presetId) || undefined,
         mode: asString(raw.mode) || undefined,
       } satisfies ScriptWriterInput);

@@ -311,8 +311,9 @@ export default function ConsistencyLibraryPage({ projectId }: ConsistencyLibrary
         </select>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-2 lg:col-span-5">
+      <div className="studio-split">
+        <div className="space-y-2">
+          <div className="studio-section-header"><CardTitle>Reference library ({entities.length})</CardTitle></div>
           {entities.length === 0 ? (
             <Card>
               <p className="text-sm text-text-muted">No consistency entities match your search.</p>
@@ -363,7 +364,7 @@ export default function ConsistencyLibraryPage({ projectId }: ConsistencyLibrary
           )}
         </div>
 
-        <div className="space-y-4 lg:col-span-7">
+        <div className="studio-pin space-y-4">
           <Card>
             <CardTitle>{selectedId ? 'Edit Consistency Entity' : 'New Consistency Entity'}</CardTitle>
             {error && <p className="mt-2 text-xs text-danger">{error}</p>}

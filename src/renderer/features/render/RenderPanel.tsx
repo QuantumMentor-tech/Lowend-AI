@@ -12,7 +12,7 @@ import { getApi } from '../../lib/bridge';
 import { useJobs } from '../../hooks/useJobs';
 import Button from '../../components/Button';
 import ExportDisclosureCard from '../../components/ExportDisclosureCard';
-import { Card, CardTitle, ProgressBar, StatusPill } from '../../components/Page';
+import { Card, CardTitle, DetailsSection, ProgressBar, StatusPill } from '../../components/Page';
 import { Icon } from '../../components/Icon';
 import type { ScriptWorkspace } from '../script/useScriptWorkspace';
 import TimelineEditor from './TimelineEditor';
@@ -89,7 +89,6 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
   const [history, setHistory] = useState<RenderSummary[]>([]);
   const [preflight, setPreflight] = useState<BuildPreflight | null>(null);
   const [checking, setChecking] = useState(true);
-  const [picturesReady, setPicturesReady] = useState(0);
   const [buildMode, setBuildMode] = useState<BuildMode>('preview');
   const [cap, setCap] = useState('');
   const [output, setOutput] = useState<BuildOutputOverride>({});
@@ -146,12 +145,6 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
     } catch {
       setLast(null);
     }
-    try {
-      const assets = await api.visuals.assets(workspace.projectId);
-      setPicturesReady(new Set(assets.map((asset) => asset.sceneIdx)).size);
-    } catch {
-      setPicturesReady(0);
-    }
   }, [api, workspace.projectId]);
 
   useEffect(() => {
@@ -176,7 +169,7 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
       const next = await api.render.preflight({
         projectId: workspace.projectId,
         scenes: scenes.length,
-        picturesReady,
+        sceneInputs: scenes,
         pictureSource: 'auto',
         previewScenes: cover,
         videoDurationSec: expectedDuration,
@@ -188,7 +181,7 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
     } finally {
       setChecking(false);
     }
-  }, [api, workspace.projectId, scenes.length, picturesReady, buildMode, expectedDuration, workspace.form.script]);
+  }, [api, workspace.projectId, scenes, buildMode, expectedDuration, workspace.form.script]);
 
   useEffect(() => {
     void runPreflight();
@@ -297,7 +290,6 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
 
   return (
     <div className="space-y-4">
-      <TimelineEditor workspace={workspace} />
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -310,22 +302,30 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
         {probe && !probe.available && (
           <div
             data-testid="render-ffmpeg-missing"
-            className="mt-3 whitespace-pre-line rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning dark:bg-warning/10 dark:text-warning"
+            className="mt-3 rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning"
           >
-            {probe.error ?? t('render.needFfmpeg')}
+            <p>{t('render.needFfmpeg')}</p>
+            {probe.error && (
+              <details className="mt-2">
+                <summary className="w-fit cursor-pointer underline underline-offset-2">FFmpeg details</summary>
+                <p className="mt-2 whitespace-pre-line break-all">{probe.error}</p>
+              </details>
+            )}
           </div>
         )}
 
         {probe?.available && (
-          <p className="mt-2 text-[11px] text-text-muted" data-testid="render-encoder">
-            {t('render.encoder', { encoder: probe.encoder ?? 'libx264' })}
-            {probe.hardware ? ' · ' + t('render.hardware') : ' · ' + t('render.cpu')}
-            {probe.version ? ' · FFmpeg ' + probe.version : ''}
-          </p>
+          <DetailsSection label={t('build.encodingDetails')} className="mt-2" testId="build-encoding-details">
+            <p className="text-[11px] text-text-muted" data-testid="render-encoder">
+              {t('render.encoder', { encoder: probe.encoder ?? 'libx264' })}
+              {probe.hardware ? ' · ' + t('render.hardware') : ' · ' + t('render.cpu')}
+              {probe.version ? ' · FFmpeg ' + probe.version : ''}
+            </p>
+          </DetailsSection>
         )}
 
         {/* pre-flight */}
-        <section className="mt-4" data-testid="build-preflight">
+        <section className="mt-4 rounded-lg border border-border bg-background p-4" data-testid="build-preflight">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
             {t('build.preflight')}
           </h3>
@@ -690,6 +690,7 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
                 {t('build.rebuild')}
               </Button>
             </div>
+            <div className="studio-preview">
             <video
               data-testid="build-player"
               controls
@@ -697,6 +698,7 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
               className="max-h-80 w-full rounded-lg bg-black"
               src={mediaUrlFor(last.mp4Path)}
             />
+            </div>
             <ExportDisclosureCard />
           </section>
         )}
@@ -753,6 +755,7 @@ export default function RenderPanel({ workspace, settings = null, onOpenScene, o
           </p>
         )}
       </Card>
+      <TimelineEditor workspace={workspace} />
       <ShortsPanel projectTitle={workspace.project.title} />
     </div>
   );

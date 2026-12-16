@@ -262,7 +262,7 @@ export interface ConsistencyApi {
   }): Promise<{ ok: boolean; entity?: ConsistencyEntity; error?: string }>;
   versions(entityId: string): Promise<ConsistencyVersion[]>;
   restore(input: { entityId: string; version: number }): Promise<{ ok: boolean; entity?: ConsistencyEntity; error?: string }>;
-  lint(input: { prompt: string; projectId?: string | null }): Promise<TagLintReport>;
+  lint(input: { prompt: string; projectId?: string | null; declarations?: { name: string; type: 'character' | 'place' }[] }): Promise<TagLintReport>;
   rewriteTag(input: { prompt: string; fromTag: string; toTag: string }): Promise<string>;
   exportBundle(filter?: { scope?: ConsistencyScope | 'all'; projectId?: string | null }): Promise<ConsistencyExportBundle>;
   importBundle(input: {

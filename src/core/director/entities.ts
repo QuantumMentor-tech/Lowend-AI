@@ -10,6 +10,7 @@ import { extractJsonObject } from '../ai/json';
 import { normalizeTagHandle, type ConsistencyStore } from '../consistency';
 import type { StudioService } from '../studio/service';
 import type { DirectorLlmDeps } from './bible';
+import { parseScript } from '../script';
 
 const GeneratedCharacterSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -51,6 +52,7 @@ export async function generateCastAndWorld(
       'Each character must have: name, tag (@handle), role, bio, relationships (array), face, body, attire, voicePrompt, voiceStyle, suggestedVoice.',
       'Each place/building/object/tool must have: type ("place"|"building"|"object"|"tool"), name, tag (@handle), description, visualPrompt.',
       `Story Bible:\n${input.bible.rawText.slice(0, 4000)}`,
+      `Source story and declarations:\n${input.setup.storyInputText.slice(0, 6000)}`,
       `Style: ${input.setup.visualStyle} | Cultural Version: ${input.setup.culturalVersion}`,
     ].join('\n\n');
 
@@ -64,6 +66,20 @@ export async function generateCastAndWorld(
     }
   }
 
+  const source = parseScript(input.setup.storyInputText);
+  if (source.cast.length || source.places.length) {
+    return {
+      characters: source.cast.map(({ name, description }) => ({
+        name, tag: normalizeTagHandle(name), role: 'Declared character', bio: description,
+        relationships: [], face: 'Unspecified', body: 'Unspecified', attire: 'Unspecified',
+        voicePrompt: 'Unspecified', voiceStyle: 'Unspecified', suggestedVoice: '',
+      })),
+      places: source.places.map(({ name, description }) => ({
+        type: 'place', name, tag: normalizeTagHandle(name), description, visualPrompt: description,
+      })),
+      buildings: [], objects: [], tools: [], provider: 'local-director', model: 'source-declarations',
+    };
+  }
   const slug = normalizeTagHandle(input.bible.title).slice(1, 16) || 'story';
   const base = GeneratedCastAndWorldSchema.parse({
     characters: [
@@ -134,8 +150,8 @@ export async function generateCastAndWorld(
 
   return {
     ...base,
-    provider: input.setup.directorProvider || 'local-director',
-    model: input.setup.directorModel || 'deterministic-schema-v1',
+    provider: 'local-director',
+    model: 'cast-and-world-template',
   };
 }
 

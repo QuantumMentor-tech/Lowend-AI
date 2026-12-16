@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { CatalogView } from '../../../shared/providers';
 import {
   STORY_INPUT_KINDS,
   type ChunkedTtsProgress,
+  type DirectorMediaStatus,
   type GeneratedCastAndWorld,
   type NovelEditChatResult,
   type Part4AssetsState,
@@ -16,18 +18,10 @@ import type { CompiledRenderResult, ScenePreflight } from '../../../shared/compi
 import { PROJECT_TYPE_LABEL, STUDIO_PROJECT_TYPES, type StudioProjectType } from '../../../shared/studio';
 import { getApi } from '../../lib/bridge';
 import Button from '../../components/Button';
-import { Card, CardTitle } from '../../components/Page';
+import { Card, CardTitle, DetailsSection, readableProviderError } from '../../components/Page';
 
 const FIELD =
   'w-full rounded-lg border border-border bg-white px-3 py-1.5 text-sm dark:border-border dark:bg-surface dark:text-text';
-
-const DIRECTOR_MODELS: Record<string, string[]> = {
-  openai: ['gpt-6.1-terra', 'gpt-4o'],
-  anthropic: ['claude-sonnet-4-6', 'claude-opus-4-6'],
-  gemini: ['gemini-4-hydrogen', 'gemini-2.5-pro'],
-  openrouter: ['deepseek/deepseek-chat', 'anthropic/claude-sonnet-4-6'],
-  'ollama-local': ['llama3.1:8b', 'qwen2.5:14b'],
-};
 
 const STORY_KIND_LABEL: Record<StoryInputKind, string> = {
   description: 'Description',
@@ -35,6 +29,20 @@ const STORY_KIND_LABEL: Record<StoryInputKind, string> = {
   partial_script: 'Partial Script',
   transcript: 'Pasted / Uploaded Transcript',
 };
+
+function usable(media?: DirectorMediaStatus): boolean {
+  return media?.status === 'usable' || media?.status === 'user-supplied';
+}
+
+function mediaLabel(media?: DirectorMediaStatus): string {
+  if (!media) return 'Not checked';
+  switch (media.status) {
+    case 'usable': return 'Ready';
+    case 'user-supplied': return 'Imported';
+    case 'placeholder': return 'Preview only';
+    case 'failed': return 'Unavailable';
+  }
+}
 
 export interface DirectorWorkflowPanelProps {
   onProjectCreated?(projectId: string): void;
@@ -45,11 +53,23 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ summary: string; detail?: string } | null>(null);
+  const setStatus = (summary: string | null, detail?: string) => setNotice(summary ? { summary, detail } : null);
 
   // Part 1: Setup state
-  const [directorProvider, setDirectorProvider] = useState('openai');
-  const [directorModel, setDirectorModel] = useState(DIRECTOR_MODELS.openai![0]!);
+  const [catalog, setCatalog] = useState<CatalogView | null>(null);
+  const [preferredWriter, setPreferredWriter] = useState('');
+  const writers = catalog?.modelRouting?.llm;
+  const writerOverride = writers?.options.find((offering) => offering.id === preferredWriter);
+  const writer = writerOverride ?? writers?.options.find((offering) => offering.id === writers.selected);
+  const directorProvider = writer?.provider ?? '';
+  const directorModel = writer?.model ?? '';
+  useEffect(() => {
+    let active = true;
+    void api.ai.catalog().then((view) => { if (active) setCatalog(view); }).catch(() => undefined);
+    const stop = api.ai.onCatalogUpdated?.(setCatalog);
+    return () => { active = false; stop?.(); };
+  }, [api]);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<StudioProjectType>('series');
   const [seasons, setSeasons] = useState(1);
@@ -74,6 +94,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
   const [episodeNumber, setEpisodeNumber] = useState(1);
   const [episodeTitle, setEpisodeTitle] = useState('Episode 1');
   const [chapter, setChapter] = useState<NovelChapter | null>(null);
+  const [draftMode, setDraftMode] = useState<'provider' | 'source' | 'template' | undefined>();
   const [ttsProgress, setTtsProgress] = useState<ChunkedTtsProgress | null>(null);
   const [chatInstruction, setChatInstruction] = useState('');
   const [editProposal, setEditProposal] = useState<NovelEditChatResult | null>(null);
@@ -114,7 +135,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
       }
       setProjectId(res.projectId);
       setBible(res.bible);
-      setStatus(`Story Bible draft generated (${res.bible.provider} · ${res.bible.model}).`);
+      setStatus('Story Bible draft generated.', `${res.bible.provider} · ${res.bible.model}`);
       onProjectCreated?.(res.projectId);
     } finally {
       setBusy(null);
@@ -138,7 +159,9 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
       }
       setGenerated(res.generated);
       setStep(2);
-      setStatus('Generated schema-validated cast and world entities for review.');
+      setStatus(res.generated.model.includes('template')
+        ? 'Offline cast and world template. Replace the example entities with your story details before approval.'
+        : 'Cast and world entities are ready for review.');
     } finally {
       setBusy(null);
     }
@@ -156,7 +179,8 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setStatus(
-        `Approved! Created folder tree, master .docx (${res.result.docxPath}), and registered ${res.result.registeredCount} entities in Consistency Library.`,
+        `Cast and world approved. Saved ${res.result.registeredCount} entries to the Consistency Library.`,
+        res.result.docxPath,
       );
       setStep(3);
     } finally {
@@ -185,9 +209,11 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setChapter(res.chapter);
+      setDraftMode(res.draftMode);
       setEditProposal(null);
       setStatus(
-        `Novelised "${res.chapter.title}" (v${res.chapter.version}) in ${res.chunksGenerated ?? 3} chunks → Novel Library & Novel/.`,
+        `"${res.chapter.title}" was saved to the Novel Library.`,
+        [`Version ${res.chapter.version} · ${res.chunksGenerated ?? 3} sections`, res.novelFilePath].filter(Boolean).join('\n'),
       );
     } finally {
       setBusy(null);
@@ -205,14 +231,15 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         resumeFrom: resume ? ttsProgress : null,
       });
       if (!res.ok || !res.progress) {
-        setError(res.error ?? 'Chunked TTS failed.');
+        setError(res.error ?? 'Could not create narration.');
         return;
       }
       setTtsProgress(res.progress);
       const updated = await api.novels.get(chapter.id);
       if (updated) setChapter(updated);
       setStatus(
-        `Chunked TTS complete (${res.progress.completedChunks}/${res.progress.totalChunks} chunks) → ${res.progress.outputPath ?? 'Audio/'}`,
+        'Narration is ready.',
+        res.progress.outputPath ?? undefined,
       );
     } finally {
       setBusy(null);
@@ -266,6 +293,17 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
   const [imageModel, setImageModel] = useState('flux2-klein');
   const [ttsVoice, setTtsVoice] = useState('en-US-AriaNeural');
   const [assetsState, setAssetsState] = useState<Part4AssetsState | null>(null);
+  const [savedProjects, setSavedProjects] = useState<Array<{ projectId: string; title: string }>>([]);
+  const items = assetsState?.items ?? [];
+  const imagesReady = items.filter((item) => usable(item.imageStatus)).length;
+  const characters = items.filter((item) => item.type === 'character');
+  const voicesReady = characters.filter((item) => usable(item.voiceStatus)).length;
+  const readyToApprove = items.length > 0 && imagesReady === items.length && voicesReady === characters.length;
+
+  useEffect(() => {
+    if (step !== 1) return;
+    void api?.studio?.list().then(setSavedProjects).catch(() => {});
+  }, [api, step]);
 
   // Part 5 state
   const [screenplay, setScreenplay] = useState<ScreenplayDraft | null>(null);
@@ -277,7 +315,10 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
   const [part7Unlocked, setPart7Unlocked] = useState(false);
 
   // Part 7 state (Prompt Compiler & Adapter Preflight)
-  const [videoModel, setVideoModel] = useState('gemini-omni-1.2-flash');
+  const [preferredVideo, setPreferredVideo] = useState('');
+  const videoRoutes = catalog?.modelRouting?.video;
+  const routedVideo = videoRoutes?.options.find((offering) => offering.id === videoRoutes.selected);
+  const videoModel = preferredVideo || routedVideo?.model || '';
   const [preflights, setPreflights] = useState<ScenePreflight[] | null>(null);
   const [dryRunScene, setDryRunScene] = useState<number | null>(null);
   const [renderResult, setRenderResult] = useState<CompiledRenderResult | null>(null);
@@ -297,7 +338,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setPreflights(res.preflights);
-      setStatus(`Compiled ${res.preflights.length} scene preflight(s) for ${videoModel}.`);
+      setStatus(`Checked ${res.preflights.length} scenes before generation.`, videoModel);
     } finally {
       setBusy(null);
     }
@@ -318,7 +359,36 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setRenderResult(res.result);
-      setStatus(`Job ${res.result.jobId} completed → ${res.result.finalStitchedPath}`);
+      setStatus('Video is ready.', `Job ${res.result.jobId}\n${res.result.finalStitchedPath}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reopenAssets = async (id: string) => {
+    const project = savedProjects.find((entry) => entry.projectId === id);
+    if (!project) return;
+    setBusy('reopen');
+    setError(null);
+    setStatus(null);
+    try {
+      const result = await api.director.generateAssets({ projectId: id, inspectOnly: true });
+      if (!result.ok || !result.state) {
+        setError(result.error ?? 'Could not open project media.');
+        return;
+      }
+      setProjectId(id);
+      setTitle(project.title);
+      setBible(null);
+      setGenerated(null);
+      setChapter(null);
+      setScreenplay(null);
+      setBreakdown(result.breakdown ?? null);
+      setPart7Unlocked(Boolean(result.state.approved && result.breakdown?.approved));
+      setAssetsState(result.state);
+      setStep(4);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not open project media.');
     } finally {
       setBusy(null);
     }
@@ -340,7 +410,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setAssetsState(res.state);
-      setStatus(`Generated ${res.state.items.length} consistency sheets & voice samples.`);
+      setStatus('Consistency media checked. Review the usable files and any failures below.');
     } finally {
       setBusy(null);
     }
@@ -357,7 +427,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setAssetsState(res.state);
-      setStatus(`Part 4 approved & synced ${res.syncedCount ?? 0} entities to Consistency Library.`);
+      setStatus(`Assets approved. Saved ${res.syncedCount ?? 0} entries to the Consistency Library.`);
     } finally {
       setBusy(null);
     }
@@ -380,7 +450,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
       }
       setScreenplay(res.screenplay);
       setScreenplayProposal(null);
-      setStatus(`Converted chapter to screenplay → ${res.screenplay.scriptFilePath}`);
+      setStatus('Converted chapter to screenplay.', res.screenplay.scriptFilePath);
     } finally {
       setBusy(null);
     }
@@ -430,7 +500,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
       setChapter(res.chapter);
       setScreenplay(res.screenplay);
       setScreenplayProposal(null);
-      setStatus(`Recreated episode via Part 3 generator (v${res.chapter.version}, previous archived) & updated screenplay.`);
+      setStatus(`Episode and screenplay updated. The previous draft was archived.`, `Version ${res.chapter.version}`);
     } finally {
       setBusy(null);
     }
@@ -453,7 +523,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setBreakdown(res.breakdown);
-      setStatus(`Broken down into ${res.breakdown.scenes.length} schema-validated scenes (${sceneFrameMode}-frame mode).`);
+      setStatus(`Created a breakdown for ${res.breakdown.scenes.length} scenes.`, `${sceneFrameMode} keyframes per scene`);
     } finally {
       setBusy(null);
     }
@@ -475,7 +545,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
         return;
       }
       setBreakdown(res.breakdown);
-      setStatus(`Rendered ${res.renderedCount ?? 0} keyframe images using approved consistency sheets.`);
+      setStatus(`${res.renderedCount ?? 0} usable keyframes out of ${res.breakdown.scenes.flatMap((scene) => scene.keyframePrompts).length}.`);
     } finally {
       setBusy(null);
     }
@@ -493,7 +563,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
       }
       setBreakdown(res.breakdown);
       setPart7Unlocked(Boolean(res.canStartPart7 && assetsState?.approved));
-      setStatus('Part 6 Scene Breakdown approved! Part 7 gate evaluated.');
+      setStatus('Scene Breakdown approved.');
     } finally {
       setBusy(null);
     }
@@ -503,77 +573,80 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <CardTitle>Director Studio Workflow (Parts 1–7 Pipeline)</CardTitle>
+          <CardTitle>Director Studio</CardTitle>
           <p className="mt-0.5 text-xs text-text-muted">
-            Director LLM only writes and plans — never generates images, audio, or video.
+            Plan a production from story bible through scene breakdown and build.
           </p>
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Director stages">
           {([1, 2, 3, 4, 5, 6, 7] as const).map((s) => (
             <button
               key={s}
               type="button"
+              aria-pressed={step === s}
               onClick={() => setStep(s)}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
                 step === s ? 'bg-primary text-primary-contrast' : 'bg-surface-raised text-text-muted'
               }`}
             >
-              Part {s}
+              {['Story Bible', 'Cast & World', 'Novel', 'Assets & Voices', 'Screenplay', 'Scene Breakdown', 'Build'][s - 1]}
             </button>
           ))}
         </div>
       </div>
 
-      {error && <p className="mt-3 text-xs text-danger">{error}</p>}
-      {status && <p className="mt-3 text-xs text-success">{status}</p>}
+      {error && (
+        <div className="mt-3 text-xs text-danger">
+          <p role="alert">{readableProviderError(error)}</p>
+          {readableProviderError(error) !== error && <DetailsSection label="Technical details" className="mt-2">
+            <p className="whitespace-pre-wrap break-words">{error}</p>
+          </DetailsSection>}
+        </div>
+      )}
+      {notice && (
+        <div className="mt-3 text-xs text-text-muted">
+          <p role="status">{notice.summary}</p>
+          {notice.detail && <DetailsSection label="Technical details" className="mt-1" testId="director-notice-details">
+            <p className="whitespace-pre-wrap break-words font-mono">{notice.detail}</p>
+          </DetailsSection>}
+        </div>
+      )}
+      {chapter && (step === 3 || step === 5) && draftMode === 'source' &&
+        <p className="mt-2 text-xs text-text-muted">Offline draft from the supplied story scenes.</p>}
+      {chapter && (step === 3 || step === 5) && draftMode === 'template' &&
+        <p className="mt-2 text-xs text-warning">Story template. Add source scenes to produce a draft of your story.</p>}
 
       {step === 1 && (
         <div className="mt-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+          {savedProjects.length > 0 && (
             <label className="block text-xs font-medium">
-              Director LLM Provider
-              <select
-                aria-label="Director LLM Provider"
-                className={`${FIELD} mt-1`}
-                value={directorProvider}
-                onChange={(e) => {
-                  const p = e.target.value;
-                  setDirectorProvider(p);
-                  setDirectorModel(DIRECTOR_MODELS[p]?.[0] ?? 'default');
-                }}
-              >
-                {Object.keys(DIRECTOR_MODELS).map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
+              Open saved Director media
+              <select className={`${FIELD} mt-1`} value="" disabled={busy !== null}
+                onChange={(event) => void reopenAssets(event.target.value)}>
+                <option value="">Choose a project</option>
+                {savedProjects.map((project) => <option key={project.projectId} value={project.projectId}>{project.title}</option>)}
               </select>
             </label>
+          )}
+          <label className="block text-xs font-medium">
+            Project Title
+            <input className={`${FIELD} mt-1`} value={title} onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. The Jade Lantern" />
+          </label>
+          <DetailsSection label="Writing model settings" testId="director-writing-model">
             <label className="block text-xs font-medium">
-              Director LLM Model
+              Writing model
               <select
                 aria-label="Director LLM Model"
                 className={`${FIELD} mt-1`}
-                value={directorModel}
-                onChange={(e) => setDirectorModel(e.target.value)}
+                value={writerOverride?.id ?? ''}
+                onChange={(e) => setPreferredWriter(e.target.value)}
               >
-                {(DIRECTOR_MODELS[directorProvider] ?? ['default']).map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
+                <option value="">{writer && !writerOverride ? `Automatic — ${writer.label}` : 'Automatic'}</option>
+                {writers?.options.map((offering) => <option key={offering.id} value={offering.id}>{offering.label}</option>)}
               </select>
             </label>
-            <label className="block text-xs font-medium">
-              Project Title
-              <input
-                className={`${FIELD} mt-1`}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. The Jade Lantern"
-              />
-            </label>
-          </div>
+          </DetailsSection>
 
           <div className="grid gap-3 sm:grid-cols-5">
             <label className="block text-xs font-medium">
@@ -710,7 +783,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
             </Button>
             {bible && (
               <Button variant="default" disabled={busy !== null} onClick={() => void handleGenerateEntities()}>
-                {busy === 'entities' ? 'Generating Cast & World…' : 'Next: Generate Cast & World (JSON)'}
+                {busy === 'entities' ? 'Generating Cast & World…' : 'Next: Generate Cast & World'}
               </Button>
             )}
           </div>
@@ -822,7 +895,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
               <Button variant="primary" disabled={busy !== null} onClick={() => void handleApproveEntities()}>
                 {busy === 'approve'
                   ? 'Approving…'
-                  : 'Approve: Create Folders, Master .docx & Register in Consistency Library'}
+                  : 'Approve cast and world'}
               </Button>
             </>
           )}
@@ -868,7 +941,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
               disabled={!projectId || busy !== null}
               onClick={() => void handleNovelise()}
             >
-              {busy === 'novelise' ? 'Novelising (Chunked)…' : 'Novelise Episode (Chunked)'}
+              {busy === 'novelise' ? 'Novelising…' : 'Novelise Episode'}
             </Button>
             {chapter && (
               <>
@@ -877,11 +950,11 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
                   disabled={busy !== null}
                   onClick={() => void handleChunkedTts(false)}
                 >
-                  {busy === 'tts' ? 'Synthesizing Chunks…' : 'Produce Chunked TTS Audio'}
+                  {busy === 'tts' ? 'Creating narration…' : 'Create narration'}
                 </Button>
                 {ttsProgress && ttsProgress.status !== 'done' && (
                   <Button variant="default" onClick={() => void handleChunkedTts(true)}>
-                    Resume TTS ({ttsProgress.completedChunks}/{ttsProgress.totalChunks})
+                    Resume narration ({ttsProgress.completedChunks}/{ttsProgress.totalChunks})
                   </Button>
                 )}
               </>
@@ -890,8 +963,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
 
           {ttsProgress && (
             <div className="text-xs text-text-muted">
-              TTS Progress: {ttsProgress.completedChunks}/{ttsProgress.totalChunks} sentence chunks{' '}
-              {ttsProgress.outputPath ? `→ ${ttsProgress.outputPath}` : ''}
+              Narration progress: {ttsProgress.completedChunks}/{ttsProgress.totalChunks} sections
             </div>
           )}
 
@@ -901,10 +973,10 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
                 <span>
                   {chapter.title} (v{chapter.version})
                 </span>
-                {chapter.audioPath && (
-                  <span className="font-mono text-[11px] text-text-muted">{chapter.audioPath}</span>
-                )}
               </div>
+              {chapter.audioPath && <DetailsSection label="Narration file">
+                <p className="break-all font-mono text-xs text-text-muted">{chapter.audioPath}</p>
+              </DetailsSection>}
               <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap font-sans text-xs">
                 {chapter.text}
               </pre>
@@ -966,9 +1038,10 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
 
       {step === 4 && (
         <div className="mt-4 space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <DetailsSection label="Sheet and voice settings" testId="director-asset-settings">
+            <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-medium">
-              Image Model (Consistency Sheets)
+              Image model for sheets
               <input
                 className={`${FIELD} mt-1`}
                 value={imageModel}
@@ -976,14 +1049,15 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
               />
             </label>
             <label className="block text-xs font-medium">
-              TTS Voice (Voices/ Samples)
+              Voice for samples
               <input
                 className={`${FIELD} mt-1`}
                 value={ttsVoice}
                 onChange={(e) => setTtsVoice(e.target.value)}
               />
             </label>
-          </div>
+            </div>
+          </DetailsSection>
 
           <div className="flex flex-wrap gap-2">
             <Button
@@ -998,10 +1072,10 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
             {assetsState && !assetsState.approved && (
               <Button
                 variant="default"
-                disabled={busy !== null}
+                disabled={busy !== null || !readyToApprove}
                 onClick={() => void handleApproveAssets()}
               >
-                Approve Part 4 Assets & Sync to Consistency Library
+                Approve sheets and voice samples
               </Button>
             )}
           </div>
@@ -1009,8 +1083,8 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
           {assetsState && (
             <div className="space-y-3">
               <div className="text-xs font-semibold">
-                In-App Asset Gallery ({assetsState.items.length} items) ·{' '}
-                {assetsState.approved ? 'Approved (Part 7 Gate 1/2 Passed)' : 'Pending Approval'}
+                Usable sheets {imagesReady}/{items.length} · Voice samples {voicesReady}/{characters.length} ·{' '}
+                {assetsState.approved ? 'Approved' : 'Pending Approval'}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 {assetsState.items.map((item) => (
@@ -1021,16 +1095,21 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
                       </span>
                       <span className="text-text-muted">{item.type}</span>
                     </div>
-                    {item.imageDataUrl && (
+                    <div className="mt-1">Sheet · {mediaLabel(item.imageStatus)}</div>
+                    {item.type === 'character' && <div className="mt-1">Voice · {mediaLabel(item.voiceStatus)}</div>}
+                    {item.imageDataUrl && usable(item.imageStatus) && (
                       <img
                         src={item.imageDataUrl}
                         alt={item.name}
                         className="mt-2 h-24 w-24 rounded border border-border object-cover"
                       />
                     )}
-                    <div className="mt-1 truncate font-mono text-[11px] text-text-muted">
-                      {item.imagePath}
-                    </div>
+                    <DetailsSection label="Asset details" className="mt-2">
+                      {[item.imageStatus, item.voiceStatus].filter(Boolean).map((state, index) => (
+                        <p key={index} className="break-words text-text-muted">{state?.provenance}{state?.detail ? ` · ${state.detail}` : ''}</p>
+                      ))}
+                      {item.imagePath && <p className="break-all font-mono text-text-muted">{item.imagePath}</p>}
+                    </DetailsSection>
                     {item.voiceAudioDataUrl && (
                       <audio controls className="mt-2 w-full" src={item.voiceAudioDataUrl} />
                     )}
@@ -1079,10 +1158,10 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
                   {screenplay.title} — Screenplay{' '}
                   {screenplay.approved ? '(Approved)' : '(Draft)'}
                 </span>
-                <span className="font-mono text-[11px] text-text-muted">
-                  {screenplay.scriptFilePath}
-                </span>
               </div>
+              <DetailsSection label="Screenplay file">
+                <p className="break-all font-mono text-text-muted">{screenplay.scriptFilePath}</p>
+              </DetailsSection>
               <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap font-mono text-[11px]">
                 {screenplay.screenplayText}
               </pre>
@@ -1155,10 +1234,11 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
                 </Button>
                 <Button
                   variant="default"
-                  disabled={busy !== null}
+                  disabled={busy !== null || !assetsState?.approved || !breakdown.scenes.length ||
+                    breakdown.scenes.some((scene) => scene.keyframePrompts.some((frame) => !usable(frame.imageStatus)))}
                   onClick={() => void handleApproveBreakdown()}
                 >
-                  Approve Scene Breakdown (Gate for Part 7)
+                  Approve Scene Breakdown
                 </Button>
               </>
             )}
@@ -1166,14 +1246,13 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
 
           {!assetsState?.approved && (
             <p className="text-xs text-warning">
-              Asset-First Gate: Approve Part 4 consistency assets before rendering keyframes or
-              starting Part 7.
+              Approve the sheets and voice samples before rendering keyframes.
             </p>
           )}
 
           {part7Unlocked && (
             <p className="text-xs font-semibold text-success">
-              Part 4 &amp; Part 6 Approved — Ready for Part 7!
+              Assets and scenes approved. Ready for Build.
             </p>
           )}
 
@@ -1197,11 +1276,11 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
                     {sc.keyframePrompts.map((kf) => (
                       <div key={kf.slot} className="rounded bg-surface-raised/60 px-2 py-1">
                         <strong>[{kf.slot}]</strong> {kf.prompt}
-                        {kf.imagePath && (
-                          <span className="ml-2 font-mono text-[10px] text-success">
-                            ✓ {kf.imagePath}
-                          </span>
-                        )}
+                        <span className="ml-2 text-text-muted">{mediaLabel(kf.imageStatus)}</span>
+                        {(kf.imageStatus?.detail || kf.imagePath) && <DetailsSection label="Keyframe details" className="mt-1">
+                          <p className="break-words">{kf.imageStatus?.detail}</p>
+                          <p className="break-all font-mono">{kf.imagePath}</p>
+                        </DetailsSection>}
                       </div>
                     ))}
                   </div>
@@ -1220,10 +1299,11 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
               <select
                 aria-label="Target Video Model"
                 className={`${FIELD} mt-1`}
-                value={videoModel}
-                onChange={(e) => setVideoModel(e.target.value)}
+                value={preferredVideo}
+                onChange={(e) => setPreferredVideo(e.target.value)}
               >
-                <option value="gemini-omni-1.2-flash">gemini-omni-1.2-flash</option>
+                <option value="">{routedVideo ? `Automatic — ${routedVideo.label}` : 'Automatic — no connected video model'}</option>
+                {videoRoutes?.options.map((offering) => <option key={offering.id} value={offering.model}>{offering.label}</option>)}
                 <option value="comfy:video_wan22_5b_ti2v">comfy:video_wan22_5b_ti2v</option>
                 <option value="comfy:video_wan22_14b_i2v">comfy:video_wan22_14b_i2v</option>
                 <option value="fal-ai/kling-v2-master">fal-ai/kling-v2-master</option>
@@ -1232,14 +1312,14 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
             </label>
             <Button
               variant="primary"
-              disabled={!projectId || !breakdown || busy !== null}
+              disabled={!projectId || !breakdown || !videoModel || busy !== null}
               onClick={() => void handleCompilePreflight()}
             >
               {busy === 'preflight' ? 'Compiling…' : 'Compile Preflight'}
             </Button>
             <Button
               variant="default"
-              disabled={!part7Unlocked || !breakdown || busy !== null}
+              disabled={!part7Unlocked || !breakdown || !videoModel || busy !== null}
               onClick={() => void handleSubmitCompiled()}
             >
               {busy === 'submit' ? 'Submitting…' : 'Submit Video Job'}
@@ -1248,7 +1328,7 @@ export default function DirectorWorkflowPanel({ onProjectCreated }: DirectorWork
 
           {!part7Unlocked && (
             <p className="text-xs text-warning">
-              Approve Part 4 Consistency Assets and Part 6 Scene Breakdown before submitting Part 7.
+              Approve the sheets, voice samples, and scene breakdown before building the video.
             </p>
           )}
 

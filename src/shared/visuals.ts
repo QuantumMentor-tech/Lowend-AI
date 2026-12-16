@@ -95,3 +95,14 @@ export interface VisualControls {
   scenes: VisualSceneInput[];
   settings: VisualSettings;
 }
+
+/** Negative slots are reserved for clip overrides. Still group indices start at zero. */
+export function sceneClipSlot(sceneIdx: number): number {
+  return -1 - sceneIdx;
+}
+
+export interface SceneClipInput extends VisualControls {
+  sceneIdx: number;
+  seconds: number;
+  pickReferences?: boolean;
+}

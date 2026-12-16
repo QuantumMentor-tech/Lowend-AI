@@ -185,14 +185,18 @@ export function compileScenePrompt(options: CompileSceneOptions): ScenePreflight
     });
 
   // 3) Trim by priority against maxRefsByType and maxTotalRefs
-  const maxTotal = limits.maxTotalRefs ?? 4;
+  const keyframeSlots = cap.id === 'gemini-omni-1.2-flash'
+    ? Math.min(2, scene.keyframePrompts.filter((frame) => frame.imagePath).length) : 0;
+  const maxTotal = Math.max(0, (limits.maxTotalRefs ?? 4) - keyframeSlots);
   const maxByType = limits.maxRefsByType ?? {};
   const typeCounts = new Map<string, number>();
 
   const attachedAssets: CompiledAssetRef[] = [];
   const droppedAssets: DroppedAsset[] = [];
+  let attachedImages = 0;
 
   for (const { entity, priorityRole } of candidateEntities) {
+    const imagePath = entity.sheetPath ?? entity.images[0] ?? null;
     const typeLimit = maxByType[entity.type as keyof typeof maxByType];
     const currentTypeCount = typeCounts.get(entity.type) ?? 0;
 
@@ -208,7 +212,9 @@ export function compileScenePrompt(options: CompileSceneOptions): ScenePreflight
       continue;
     }
 
-    if (attachedAssets.length >= maxTotal) {
+    const usesSlot = cap.id !== 'gemini-omni-1.2-flash' || Boolean(imagePath);
+    const usedSlots = cap.id === 'gemini-omni-1.2-flash' ? attachedImages : attachedAssets.length;
+    if (usesSlot && usedSlots >= maxTotal) {
       droppedAssets.push({
         entityId: entity.id,
         name: entity.name,
@@ -221,11 +227,12 @@ export function compileScenePrompt(options: CompileSceneOptions): ScenePreflight
     }
 
     typeCounts.set(entity.type, currentTypeCount + 1);
-    const idx1 = attachedAssets.length + 1;
-    const modelToken = formatModelToken(idx1, tagSyntax, entity.tag);
+    if (imagePath) attachedImages++;
+    const idx1 = cap.id === 'gemini-omni-1.2-flash' ? attachedImages : attachedAssets.length + 1;
+    const modelToken = cap.id === 'gemini-omni-1.2-flash' && !imagePath
+      ? entity.name : formatModelToken(idx1, tagSyntax, entity.tag);
 
     // 4) Dual binding: visual sheet + voice consistency audio (if model supports voice ref)
-    const imagePath = entity.sheetPath ?? entity.images[0] ?? null;
     const voiceAudioPath =
       entity.type === 'character' && limits.supportsVoiceRef
         ? (entity.voiceAudioPath ?? null)
@@ -411,7 +418,12 @@ export function compileScenePrompt(options: CompileSceneOptions): ScenePreflight
     audioStrategy = 'silent_plus_tts_overlay';
   }
 
-  const estimatedCostUsd = Number((0.08 * subClips.length).toFixed(4));
+  const estimatedCostUsd = Number((cap.id === 'gemini-omni-1.2-flash'
+    ? subClips.reduce((total, clip) => {
+        const hasKeyframes = clip.framePaths.filter(Boolean).length > 1;
+        return total + Math.min(hasKeyframes ? 10 : 15, Math.max(3, Math.round(clip.durationSec))) * 0.07;
+      }, 0)
+    : 0.08 * subClips.length).toFixed(4));
 
   const exactRequestPayload: Record<string, unknown> = {
     model: cap.id,

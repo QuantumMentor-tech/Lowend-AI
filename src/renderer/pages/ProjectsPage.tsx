@@ -65,6 +65,7 @@ export default function ProjectsPage({
   const api = getApi();
   const [entries, setEntries] = useState<StudioLibraryEntry[]>([]);
   const [selected, setSelected] = useState<StudioProjectState | null>(null);
+  const [workspaceTab, setWorkspaceTab] = useState<'library' | 'director'>('library');
   const [title, setTitle] = useState('');
   const [type, setType] = useState<StudioProjectType>('series');
   const [format, setFormat] = useState<StudioFormatSettings>(DEFAULT_STUDIO_FORMAT.series);
@@ -325,12 +326,13 @@ export default function ProjectsPage({
   return (
     <div>
       <PageHeader title={t('page.projects.title')} lede={t('studio.lede')} />
-
-      <div className="mb-6">
-        <DirectorWorkflowPanel onProjectCreated={() => void refresh()} />
+      <div className="studio-context" role="group" aria-label="Project workspace">
+        <button type="button" aria-current={workspaceTab === 'library' ? 'page' : undefined} onClick={() => setWorkspaceTab('library')}>Project library</button>
+        <button type="button" aria-current={workspaceTab === 'director' ? 'page' : undefined} onClick={() => setWorkspaceTab('director')}>Director Studio</button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div hidden={workspaceTab !== 'library'}>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(248px,1fr)_minmax(0,2fr)]">
         <Card>
           <CardTitle>{t('studio.newTitle')}</CardTitle>
           <div className="mt-3 grid gap-2">
@@ -397,7 +399,7 @@ export default function ProjectsPage({
                 <li
                   key={entry.projectId}
                   data-testid="studio-library-item"
-                  className={`flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-2 ${
+                  className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-3 transition-colors ${
                     selected?.projectId === entry.projectId ? 'border-primary bg-primary/5' : 'border-border'
                   }`}
                 >
@@ -409,7 +411,7 @@ export default function ProjectsPage({
                   </button>
                   <Button
                     data-testid={`studio-resume-${entry.projectId}`}
-                    variant="primary"
+                    variant={selected?.projectId === entry.projectId ? 'primary' : 'default'}
                     disabled={busy}
                     onClick={async () => {
                       const state = await load(entry.projectId);
@@ -609,6 +611,10 @@ export default function ProjectsPage({
         </div>
       )}
 
+      </div>
+      <div hidden={workspaceTab !== 'director'}>
+        <DirectorWorkflowPanel onProjectCreated={() => void refresh()} />
+      </div>
       {error && (
         <p role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-body text-danger">
           {error}

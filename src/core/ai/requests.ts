@@ -26,6 +26,7 @@ export function scriptWriterRequest(input: ScriptWriterInput): LLMRequest {
       minutes,
       tone: input.tone,
       facts: input.facts,
+      storyConstraint: input.storyConstraint,
       presetId: (input.presetId as ScriptWriterPromptInput['presetId']) ?? undefined,
       mode: (input.mode as ScriptWriterPromptInput['mode']) ?? undefined,
     }),

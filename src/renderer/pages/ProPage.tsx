@@ -53,9 +53,9 @@ export default function ProPage() {
   return (
     <div>
       <PageHeader title="Pro" lede="Activate an offline licence key. Free features never require a key." />
-      <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div className="studio-split">
         <Card>
-          <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="studio-section-header flex flex-wrap items-start justify-between gap-2">
             <CardTitle>Licence</CardTitle>
             <span className={`rounded-full px-2.5 py-1 text-xs ${tone}`} data-testid="license-status">
               {STATE_LABEL[status?.state ?? 'free']}
@@ -82,7 +82,7 @@ export default function ProPage() {
             />
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button data-testid="license-activate" disabled={busy || !key.trim()} onClick={() => void activate()}>
+            <Button variant="primary" data-testid="license-activate" disabled={busy || !key.trim()} onClick={() => void activate()}>
               Activate
             </Button>
             <Button

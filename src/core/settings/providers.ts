@@ -29,10 +29,18 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   {
     id: 'gemini',
     label: 'Google AI (Gemini)',
-    keyPlaceholder: 'AIza…',
+    keyPlaceholder: 'AQ.… or AIza…',
     docsUrl: 'https://aistudio.google.com/api-keys',
     category: 'llm',
     hint: 'Gemini text and image generation through the Google AI API.',
+  },
+  {
+    id: 'huggingface',
+    label: 'Hugging Face',
+    keyPlaceholder: 'hf_…',
+    docsUrl: 'https://huggingface.co/settings/tokens',
+    category: 'llm',
+    hint: 'Use a token with Inference Providers permission to discover chat models.',
   },
   {
     id: 'deepseek',
@@ -132,7 +140,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   },
 ];
 
-export const ACCOUNT_PROVIDERS = ['openrouter', 'gemini', 'higgsfield', 'fal', 'elevenlabs'] as const;
+export const ACCOUNT_PROVIDERS = ['openrouter', 'gemini', 'huggingface', 'higgsfield', 'fal', 'elevenlabs'] as const;
 
 export function getProvider(id: string): ProviderInfo | undefined {
   return PROVIDERS.find((p) => p.id === id);

@@ -136,14 +136,8 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
         )}
       </Card>
 
-      <AiScriptWriter
-        projectId={workspace.projectId}
-        presetId={form.preset}
-        mode={form.mode}
-        onGenerated={(script) => patchForm({ script })}
-      />
-
-      <Card>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(245px,1fr)]">
+        <Card className="min-w-0">
         <div className="mb-2 flex justify-end">
           <Button data-testid="load-sample" variant="ghost" onClick={() => patchForm({ script: SAMPLE_SCRIPT })}>
             {t('create.loadSample')}
@@ -171,13 +165,24 @@ export default function CreateView({ workspace }: { workspace: ScriptWorkspace }
             scenes: parsed.scenes.length,
           })}
         </p>
-      </Card>
+        </Card>
+        <div className="min-w-0 space-y-4">
+          <DoctorPanel diagnostics={diagnostics} onFix={fix} />
+        </div>
+      </div>
+
+      <AiScriptWriter
+        key={workspace.projectId}
+        projectId={workspace.projectId}
+        draftBrief={form.writerBrief}
+        presetId={form.preset}
+        mode={form.mode}
+        onGenerated={(script, writerBrief) => patchForm({ script, writerBrief })}
+      />
 
       {(form.mode === 'short_film' || form.mode === 'micro_drama') && (
         <LongFormPanel workspace={workspace} />
       )}
-
-      <DoctorPanel diagnostics={diagnostics} onFix={fix} />
 
       <AiReview
         projectId={workspace.projectId}

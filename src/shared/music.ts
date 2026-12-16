@@ -183,10 +183,12 @@ export interface MusicSceneInput {
 }
 
 export interface MusicPlanInput {
+  /** Explicitly requested audio generation. Ordinary planning is read-only. */
+  generateAudio?: boolean;
   projectId: string;
   settings: MusicSettings;
   scenes: MusicSceneInput[];
-  /** Per-chapter manual track choice (chapter index → track id, or null for auto). */
+  /** Per-chapter manual track choice. Null is explicit silence, omission is automatic. */
   overrides?: Record<number, string | null>;
 }
 
@@ -231,7 +233,7 @@ export interface MusicApi {
   /** Pick an audio file and copy it into the library folder. */
   importFile(input: { projectId: string; kind?: AudioAssetKind; licenceNote?: string }): Promise<MusicImportResult>;
   /** Render a short audio-only mix (fades, ducking, loudness) of the saved plan. */
-  previewMix(input: { projectId: string; seconds?: number }): Promise<MusicMixPreview>;
+  previewMix(input: { projectId: string; seconds?: number; plan?: MusicPlan; scenes?: MusicSceneInput[]; chapterIndex?: number }): Promise<MusicMixPreview>;
 }
 
 

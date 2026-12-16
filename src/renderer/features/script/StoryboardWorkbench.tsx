@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Pacing, VisualAssetInfo, VisualControls, VisualSettings, VisualSource, VisualsSnapshot } from '../../../shared/visuals';
+import { sceneClipSlot } from '../../../shared/visuals';
 import type { SceneShot, ShotsSnapshot, ShotValues } from '../../../shared/shots';
 import { SHOT_ANGLES, SHOT_LENSES, SHOT_LIGHTS, SHOT_MOTIONS, SHOT_SIZES } from '../../../shared/shots';
 import { SHOT_PRESETS } from '../../../core/shots/presets';
 import PromptTagLinter from '../../components/PromptTagLinter';
+import { DetailsSection, readableProviderError } from '../../components/Page';
 import { copyPromptText } from '../../../core/visuals/prompt';
 import { formatUsd } from '../../../core/providers/pricing';
 import {
@@ -27,14 +29,14 @@ import {
 import { Icon } from '../../components/Icon';
 import type { ScriptWorkspace } from './useScriptWorkspace';
 import type { PageId } from '../../lib/pages';
+import { mediaUrlFor } from '../../../shared/media';
 
 const PACINGS: Pacing[] = ['fast', 'normal', 'calm'];
 const SOURCES: VisualSource[] = ['auto', 'stock', 'ai'];
 const FIELD = 'mt-1 w-full rounded-lg border border-border bg-surface px-2 py-1 text-caption text-text';
 
-function fileUrl(path: string): string {
-  if (/^[a-z]+:\/\//i.test(path)) return path;
-  return `file:///${path.replace(/\\/g, '/')}`;
+function isVideo(path: string): boolean {
+  return /\.(mp4|mov|webm|mkv|m4v)$/i.test(path);
 }
 
 function pictureCountFor(scenes: number, pacing: Pacing): number {
@@ -42,7 +44,8 @@ function pictureCountFor(scenes: number, pacing: Pacing): number {
 }
 
 function formatTime(sec: number): string {
-  return `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+  const rounded = Math.floor(sec);
+  return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, '0')}`;
 }
 
 function sceneInputs(project: ScriptWorkspace['project']) {
@@ -87,38 +90,31 @@ export default function StoryboardWorkbench({
   const [multi, setMulti] = useState<Set<number>>(new Set());
   const [lockedScenes, setLockedScenes] = useState<Set<number>>(new Set());
   const [playing, setPlaying] = useState(false);
-  const [playSec, setPlaySec] = useState(0);
+  const [playSec, setPlaySec] = useState<number | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger' | 'success'; text: string } | null>(null);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const [animateSeconds, setAnimateSeconds] = useState(0);
+  const [clipSeconds, setClipSeconds] = useState(6);
   const [variantSource, setVariantSource] = useState<Record<number, VisualSource>>({});
-  const [width, setWidth] = useState(1280);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(600);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const total = scenes.reduce((sum, scene) => sum + scene.estDurationSec, 0);
   const ctx = useMemo<EntityContext>(() => ({ cast: project.cast, places: project.places }), [project.cast, project.places]);
+  const declarations = useMemo(() => [
+    ...project.cast.map(({ name }) => ({ name, type: 'character' as const })),
+    ...project.places.map(({ name }) => ({ name, type: 'place' as const })),
+  ], [project.cast, project.places]);
   const selected = scenes.find((scene) => scene.idx === selectedIdx) ?? scenes[0] ?? null;
 
   useEffect(() => {
-    const resize = () => {
-      setWidth(scrollRef.current?.clientWidth ?? window.innerWidth);
-      setViewportHeight(scrollRef.current?.clientHeight ?? 600);
-    };
-    resize();
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
-  }, []);
-
-  useEffect(() => {
     if (!playing) return;
-    const timer = setInterval(() => {
-      setPlaySec((value) => (value >= total ? (setPlaying(false), 0) : value + 0.1));
-    }, 100);
+    const timer = setInterval(() => setPlaySec((value) => Math.min(total, (value ?? 0) + 0.1)), 100);
     return () => clearInterval(timer);
   }, [playing, total]);
+
+  useEffect(() => {
+    if (playSec !== null && playSec >= total) setPlaying(false);
+  }, [playSec, total]);
 
   const inputs = useMemo(() => sceneInputs(project), [project]);
   const controls: VisualControls = { projectId: workspace.projectId, scenes: inputs, settings };
@@ -145,12 +141,14 @@ export default function StoryboardWorkbench({
 
   const assetFor = (sceneIdx: number): VisualAssetInfo | undefined => {
     const map = snapshot?.plan.sceneMap[sceneIdx];
-    return map ? assets.find((asset) => asset.groupIndex === map.group) : undefined;
+    return assets.find((asset) => asset.groupIndex === sceneClipSlot(sceneIdx))
+      ?? (map ? assets.find((asset) => asset.groupIndex === map.group) : undefined);
   };
   const shotFor = (sceneIdx: number): SceneShot | undefined => shots?.shots.find((shot) => shot.sceneIdx === sceneIdx);
 
   const run = async (label: string, action: () => Promise<{ ok: boolean; error?: string | { message: string } }>) => {
     setBusy(label);
+    setMessage(null);
     try {
       const result = await action();
       if (!result.ok) {
@@ -170,6 +168,8 @@ export default function StoryboardWorkbench({
   };
 
   const select = (idx: number, additive = false) => {
+    setPlaying(false);
+    setPlaySec(null);
     setSelectedIdx(idx);
     setMulti((current) => {
       if (!additive) return new Set([idx]);
@@ -188,14 +188,19 @@ export default function StoryboardWorkbench({
     const needle = query.toLowerCase();
     return `${scene.chapter} ${scene.narration} ${scene.imgPrompt}`.toLowerCase().includes(needle);
   });
-  const columns = width >= 1280 ? 4 : width >= 960 ? 3 : width >= 640 ? 2 : 1;
-  const rowHeight = 236;
-  const rows = Math.ceil(filtered.length / columns);
-  const startRow = Math.max(0, Math.floor(scrollTop / rowHeight) - 1);
-  const endRow = Math.min(rows, startRow + Math.ceil(viewportHeight / rowHeight) + 2);
-  const visible = filtered.slice(startRow * columns, endRow * columns);
   const estimate = snapshot?.estimate;
-  const noProvider = snapshot ? !snapshot.stockReady && !snapshot.aiReady : false;
+  const messageTitle = message?.tone === 'danger' ? readableProviderError(message.text) : message?.text;
+  const noProvider = snapshot ? !snapshot.stockReady && !snapshot.aiReady && scenes.some((scene) => !assetFor(scene.idx)) : false;
+  const sceneTimes = scenes.reduce<number[]>((starts, scene) => {
+    starts.push((starts.at(-1) ?? 0) + scene.estDurationSec);
+    return starts;
+  }, []);
+  const selectedPosition = selected ? scenes.indexOf(selected) : 0;
+  const selectedTime = sceneTimes[selectedPosition - 1] ?? 0;
+  const cursor = Math.min(playSec ?? selectedTime, total);
+  const activePosition = sceneTimes.findIndex((end) => cursor < end);
+  const preview = playSec === null ? selected : scenes[activePosition < 0 ? scenes.length - 1 : activePosition];
+  const previewAsset = preview ? assetFor(preview.idx) : undefined;
 
   if (scenes.length === 0) {
     return (
@@ -207,8 +212,75 @@ export default function StoryboardWorkbench({
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]" data-testid="storyboard-workbench">
+    <div className={`grid items-start gap-4 ${inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_minmax(240px,30%)]' : ''}`} data-testid="storyboard-workbench">
       <div className="min-w-0 space-y-3">
+        <section aria-label="Storyboard preview" className="overflow-hidden rounded-lg border border-border bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div className="flex items-baseline gap-3">
+              <h2 className="text-section font-semibold">Storyboard</h2>
+              <span className="text-caption text-text-muted">{scenes.length} {scenes.length === 1 ? 'scene' : 'scenes'}</span>
+            </div>
+            <Button variant="ghost" size="sm" aria-expanded={inspectorOpen} aria-controls="storyboard-inspector" onClick={() => setInspectorOpen((open) => !open)}>
+              {inspectorOpen ? 'Hide scene details' : 'Show scene details'}
+            </Button>
+          </div>
+          <div className="grid aspect-video max-h-[38vh] w-full place-items-center overflow-hidden bg-[#141210] text-[#ebe0d5]">
+            {previewAsset && isVideo(previewAsset.path) ? (
+              <video key={previewAsset.path} src={mediaUrlFor(previewAsset.path)} controls playsInline preload="metadata" aria-label="Scene clip" className="h-full min-h-0 w-full object-contain" />
+            ) : previewAsset ? (
+              <img key={previewAsset.path} src={mediaUrlFor(previewAsset.path)} alt={`Scene ${(preview?.idx ?? 0) + 1} visual`} className="h-full min-h-0 w-full object-contain" />
+            ) : (
+              <div className="grid justify-items-center gap-2 p-6 text-center">
+                <Icon name="shots" className="h-7 w-7 text-[#ffc18a]" />
+                <span className="text-body font-semibold">Scene {(preview?.idx ?? 0) + 1}</span>
+                <span className="text-caption">Generate or import media to preview this scene.</span>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-3 border-t border-border px-3 py-2">
+            <Button variant="ghost" size="sm" onClick={() => {
+              if (playing) setPlaying(false);
+              else {
+                setPlaySec(cursor >= total ? 0 : cursor);
+                setPlaying(true);
+              }
+            }} icon={<Icon name={playing ? 'pause' : 'play'} />}>{playing ? 'Pause' : 'Play storyboard'}</Button>
+            <input className="min-w-0 flex-1 accent-primary" type="range" aria-label="Storyboard position" min={0} max={total || 1} step={0.1} value={cursor} onChange={(event) => setPlaySec(Number(event.target.value))} />
+            <span className="shrink-0 text-caption tabular-nums text-text-muted">{formatTime(cursor)} / {formatTime(total)}</span>
+          </div>
+        </section>
+        <div className="scrollbar-thin flex gap-2 overflow-x-auto rounded-lg border border-border bg-surface p-2" aria-label="Scene filmstrip" data-testid="scene-grid" tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+            event.preventDefault();
+            const index = filtered.findIndex((scene) => scene.idx === selectedIdx);
+            const next = filtered[index + (event.key === 'ArrowRight' ? 1 : -1)];
+            if (next) {
+              select(next.idx, event.shiftKey);
+              event.currentTarget.querySelector<HTMLButtonElement>(`[data-testid="scene-tile-${next.idx}"]`)?.focus();
+            }
+          }}
+        >
+              {filtered.map((scene) => {
+                const asset = assetFor(scene.idx);
+                const selectedCard = scene.idx === selectedIdx;
+                const checked = multi.has(scene.idx);
+                return (
+                  <button key={scene.idx} type="button" data-testid={`scene-tile-${scene.idx}`} aria-pressed={selectedCard || checked} onClick={(e) => select(scene.idx, e.metaKey || e.ctrlKey)}
+                    className={`w-40 shrink-0 overflow-hidden rounded-md border bg-surface text-left transition-colors hover:bg-surface-raised ${selectedCard ? 'border-primary ring-1 ring-primary' : checked ? 'border-primary/50' : 'border-border'}`}>
+                    <span className="block aspect-video bg-surface-raised">
+                      {asset && !isVideo(asset.path) ? <img src={mediaUrlFor(asset.path)} loading="lazy" alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-caption text-text-muted">{asset ? 'Video clip' : 'No picture'}</span>}
+                    </span>
+                    <span className="block p-2">
+                      <span className="flex items-center justify-between gap-1 text-caption"><span className="font-semibold">Scene {scene.idx + 1}</span><span>{formatTime(scene.estDurationSec)}</span></span>
+                      <span className="mt-1 block truncate text-caption text-text-muted">{lockedScenes.has(scene.idx) ? 'Locked' : scene.chapter || 'Untitled scene'}</span>
+                    </span>
+                  </button>
+                );
+              })}
+          {filtered.length === 0 && <p className="p-4 text-body text-text-muted">No scenes match.</p>}
+        </div>
+
         <Card className="p-3">
           <div className="flex flex-wrap items-center gap-2">
             <SegmentedControl
@@ -222,13 +294,7 @@ export default function StoryboardWorkbench({
             <span className="text-caption text-text-muted">{formatTime(total)}</span>
             <span className="flex-1" />
             <Button variant="secondary" size="sm" onClick={() => void run('director', async () => api.shots.direct({ projectId: workspace.projectId, scenes: inputs, style: settings.mood }))} icon={<Icon name="shots" />}>Auto Director</Button>
-            <label className="flex items-center gap-1 text-caption text-text-muted">Animate first
-              <input type="number" min={0} className="w-16 rounded border border-border bg-surface px-1 py-0.5" value={animateSeconds} onChange={(e) => setAnimateSeconds(Number(e.target.value))} />
-              s
-            </label>
-            <Button variant="ghost" size="sm" onClick={() => setSettings((prev) => ({ ...prev, source: 'ai' }))}>All to video</Button>
-            <Button variant="ghost" size="sm" onClick={() => setSettings((prev) => ({ ...prev, source: 'stock' }))}>All to image</Button>
-            <Button variant="primary" size="sm" disabled={busy !== null} onClick={() => void run('fill', async () => api.visuals.fill(controls))}>Fill all missing</Button>
+            <Button variant="primary" size="sm" disabled={busy !== null} onClick={() => void run('fill', async () => api.visuals.fill(controls))}>Fill missing pictures</Button>
             <Button variant="ghost" size="sm" onClick={() => workspace.sendToScript()}>Send back to script</Button>
             <Menu
               label="Selected scenes"
@@ -248,70 +314,20 @@ export default function StoryboardWorkbench({
 
         {noProvider && (
           <Banner tone="warning" title="No picture provider is available" action={<div className="flex gap-1"><Button variant="secondary" size="sm" onClick={() => onNavigate?.('models')}>Open Models</Button><Button variant="ghost" size="sm" onClick={() => onNavigate?.('accounts')}>Cloud accounts</Button></div>}>
-            Add a stock key or a cloud/local image engine before filling pictures.
+            Connect a picture source to fill scenes automatically. You can also import your own pictures.
           </Banner>
         )}
-        {message && <Banner tone={message.tone} title={message.text} />}
+        {message && messageTitle && (
+          <Banner tone={message.tone} title={messageTitle}>
+            {messageTitle !== message.text && <DetailsSection label="Technical details" className="mt-2">
+              <p className="whitespace-pre-wrap break-words">{message.text}</p>
+            </DetailsSection>}
+          </Banner>
+        )}
 
-        <div ref={scrollRef} className="max-h-[70vh] overflow-auto rounded-xl border border-border p-2" onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} data-testid="scene-grid" tabIndex={0}
-          onKeyDown={(event) => {
-            if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-            event.preventDefault();
-            const index = filtered.findIndex((scene) => scene.idx === selectedIdx);
-            const next = event.key === 'ArrowRight' ? index + 1 : event.key === 'ArrowLeft' ? index - 1 : event.key === 'ArrowDown' ? index + columns : index - columns;
-            if (filtered[next]) select(filtered[next].idx, event.shiftKey);
-          }}
-        >
-          <div style={{ height: rows * rowHeight }} className="relative">
-            <div className="absolute left-0 right-0 grid gap-3 p-2" style={{ top: startRow * rowHeight, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-              {visible.map((scene) => {
-                const asset = assetFor(scene.idx);
-                const mapping = snapshot?.plan.sceneMap[scene.idx];
-                const cast = scene.characterIds.map((id) => project.cast.find((c) => c.id === id)?.name ?? id);
-                const place = scene.placeId ? (project.places.find((p) => p.id === scene.placeId)?.name ?? scene.placeId) : null;
-                const status = asset ? 'ready' : busy === `regen-${scene.idx}` ? 'generating' : 'empty';
-                const selectedCard = scene.idx === selectedIdx;
-                const checked = multi.has(scene.idx);
-                return (
-                  <button key={scene.idx} type="button" data-testid={`scene-tile-${scene.idx}`} onClick={(e) => select(scene.idx, e.metaKey || e.ctrlKey)}
-                    className={`overflow-hidden rounded-lg border text-left transition ${selectedCard ? 'border-primary ring-2 ring-primary/30' : checked ? 'border-primary/50' : 'border-border'} bg-surface`}>
-                    <span className={`block ${settings.aspect === '9:16' ? 'aspect-[9/16]' : 'aspect-video'} bg-surface-raised`}>
-                      {asset ? <img src={fileUrl(asset.path)} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-caption text-text-muted">No picture</span>}
-                    </span>
-                    <span className="block p-2">
-                      <span className="flex items-center justify-between gap-1 text-caption"><span className="font-semibold">Scene {scene.idx + 1}</span><span>{formatTime(scene.estDurationSec)}</span></span>
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        <Badge tone={status === 'ready' ? 'success' : status === 'generating' ? 'info' : 'neutral'} icon={status === 'ready' ? 'check' : 'dot'}>{status}</Badge>
-                        {asset && <Badge tone="info" icon="info">{asset.source === 'ai' ? (asset.provider === 'comfyui-local' ? 'local AI' : 'cloud AI') : asset.source === 'upload' ? 'imported' : 'stock'}</Badge>}
-                        {lockedScenes.has(scene.idx) && <Badge tone="warning" icon="lock">Locked</Badge>}
-                      </span>
-                      <span className="mt-1 block truncate text-[10px] text-text-muted">{scene.chapter}</span>
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {cast.slice(0, 2).map((name) => <Badge key={name} icon="person">{name}</Badge>)}
-                        {place && <Badge icon="place">{place}</Badge>}
-                        {mapping && <Badge icon="dot">{formatUsd((estimate?.amount ?? 0) / Math.max(1, estimate?.pictureCount ?? 1))}</Badge>}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {filtered.length === 0 && <p className="p-4 text-body text-text-muted">No scenes match.</p>}
-        </div>
-
-        <Card className="p-3">
-          <div className="flex items-center justify-between"><p className="text-caption text-text-muted">Filmstrip · {formatTime(total)}</p><Button variant="ghost" size="sm" onClick={() => setPlaying((v) => !v)} icon={<Icon name={playing ? 'pause' : 'play'} />}>{playing ? 'Pause' : 'Play'}</Button></div>
-          <div className="relative mt-2 flex h-14 overflow-hidden rounded-md">
-            {scenes.map((scene) => (
-              <button key={scene.idx} type="button" onClick={() => select(scene.idx)} className={`relative min-w-6 border-r border-surface ${scene.idx === selectedIdx ? 'bg-primary/30' : 'bg-surface-raised'}`} style={{ width: `${(scene.estDurationSec / Math.max(1, total)) * 100}%` }} title={`Scene ${scene.idx + 1}`} />
-            ))}
-            <span className="pointer-events-none absolute bottom-0 top-0 border-l-2 border-danger" style={{ left: `${(playSec / Math.max(1, total)) * 100}%` }} />
-          </div>
-        </Card>
       </div>
 
-      <aside className="space-y-3" data-testid="scene-inspector">
+      <aside id="storyboard-inspector" aria-label="Scene details" hidden={!inspectorOpen} className="min-w-0 space-y-3" data-testid="scene-inspector">
         {selected && (
           <>
             <Card className="p-3">
@@ -321,6 +337,7 @@ export default function StoryboardWorkbench({
               <PromptTagLinter
                 prompt={`${selected.narration}\n${selected.imgPrompt}`}
                 projectId={workspace.projectId}
+                declarations={declarations}
                 onRewrite={(next) => {
                   const [nar, ...rest] = next.split('\n');
                   updateSelected({
@@ -339,21 +356,44 @@ export default function StoryboardWorkbench({
               </div>
             </Card>
 
-            <Card className="p-3">
-              <h3 className="text-section">Shot Builder</h3>
-              <ShotBuilder shot={shotFor(selected.idx)} busy={busy !== null} onChange={async (values) => { await api.shots.set({ projectId: workspace.projectId, sceneIdx: selected.idx, values }); await load(); }} onPreset={async (id) => { await api.shots.applyPreset({ projectId: workspace.projectId, sceneIdx: selected.idx, presetId: id }); await load(); }} />
-            </Card>
 
             <Card className="p-3">
               <h3 className="text-section">Source</h3>
               <SegmentedControl label="This scene source" value={variantSource[selected.idx] ?? settings.source} onChange={(value) => setVariantSource((current) => ({ ...current, [selected.idx]: value as VisualSource }))} options={SOURCES.map((source) => ({ value: source, label: source }))} />
-              <p className="mt-1 text-caption text-text-muted">{snapshot?.estimate.provider ?? 'No provider'} · {snapshot?.estimate.model ?? '—'} · {formatUsd(snapshot?.estimate.amount ?? 0)}</p>
+
               <div className="mt-2 flex flex-wrap gap-1">
-                {(['Generate image', 'Generate clip', 'Regenerate', 'Copy prompt', 'Split', 'Merge', 'Delete', 'Lock'] as const).map((label) => (
-                  <Button key={label} variant={label === 'Delete' ? 'danger' : 'secondary'} size="sm" onClick={() => void actionFor(label)}>{label}</Button>
+                {(['Generate image', 'Regenerate', 'Copy prompt', 'Split', 'Merge', 'Delete', 'Lock'] as const).map((label) => (
+                  <Button key={label} disabled={busy !== null} variant={label === 'Delete' ? 'danger' : 'secondary'} size="sm" onClick={() => void actionFor(label)}>{label}</Button>
                 ))}
               </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1 text-caption text-text-muted">
+                  Clip length
+                  <input type="number" min={3} max={15} step={1} className="w-14 rounded border border-border bg-surface px-1 py-0.5"
+                    value={clipSeconds} onChange={(e) => setClipSeconds(Number(e.target.value))} />
+                  s
+                </label>
+                <Button variant="primary" size="sm" disabled={busy !== null} onClick={() => void actionFor('Generate clip')}>
+                  {busy === 'clip' ? 'Generating clip…' : 'Generate clip'}
+                </Button>
+                <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => void actionFor('Generate with references')}>
+                  Generate with reference images
+                </Button>
+              </div>
               <Menu label="Import media" items={[{ id: 'image', label: 'Import my image', icon: 'folder', onSelect: () => void actionFor('Import image') }, { id: 'clip', label: 'Import my clip', icon: 'play', onSelect: () => void actionFor('Import clip') }]} />
+              <DetailsSection label="Picture source details" className="mt-3 border-t border-border pt-2" testId="storyboard-source-details">
+                <p className="text-caption text-text-muted">
+                  {snapshot?.estimate.provider ?? 'No provider'} · {snapshot?.estimate.model ?? '—'} · {formatUsd(snapshot?.estimate.amount ?? 0)}
+                </p>
+              </DetailsSection>
+            </Card>
+
+            <Card className="p-3">
+              <DetailsSection label="Camera and shot settings" testId="storyboard-camera-settings">
+                <ShotBuilder shot={shotFor(selected.idx)} busy={busy !== null}
+                  onChange={async (values) => { await api.shots.set({ projectId: workspace.projectId, sceneIdx: selected.idx, values }); await load(); }}
+                  onPreset={async (id) => { await api.shots.applyPreset({ projectId: workspace.projectId, sceneIdx: selected.idx, presetId: id }); await load(); }} />
+              </DetailsSection>
             </Card>
 
             <Card className="p-3">
@@ -361,7 +401,7 @@ export default function StoryboardWorkbench({
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {assets.filter((asset) => asset.groupIndex === snapshot?.plan.sceneMap[selected.idx]?.group).sort((a, b) => b.createdAt - a.createdAt).slice(0, 4).map((asset) => (
                   <button key={asset.path} type="button" className="overflow-hidden rounded border border-border" title={asset.prompt} onClick={() => setMessage({ tone: 'info', text: 'This variant is already the current picture.' })}>
-                    <img src={fileUrl(asset.path)} alt="" className="aspect-video w-full object-cover" />
+                    {isVideo(asset.path) ? <span className="grid aspect-video place-items-center text-caption text-text-muted">Video clip</span> : <img src={mediaUrlFor(asset.path)} alt="" className="aspect-video w-full object-cover" />}
                     <span className="block p-1 text-[10px]">Use this</span>
                   </button>
                 ))}
@@ -379,9 +419,13 @@ export default function StoryboardWorkbench({
     if (label === 'Generate image' || label === 'Regenerate') {
       if (group === undefined) return;
       await run('regen', () => api.visuals.regenerate({ ...controls, groupIndex: group }));
-    } else if (label === 'Generate clip' || label === 'Import clip') {
+    } else if (label === 'Generate clip' || label === 'Generate with references') {
+      await run('clip', () => api.visuals.generateClip({
+        ...controls, sceneIdx: selected.idx, seconds: clipSeconds, pickReferences: label === 'Generate with references',
+      }));
+    } else if (label === 'Import clip') {
       if (group === undefined) return;
-      await run('clip', () => api.visuals.importClip({ ...controls, groupIndex: group }));
+      await run('clip', () => api.visuals.importClip({ ...controls, groupIndex: group, sceneIdx: selected.idx }));
     } else if (label === 'Import image') {
       if (group === undefined) return;
       await run('upload', () => api.visuals.upload({ ...controls, groupIndex: group }));

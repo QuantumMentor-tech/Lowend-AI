@@ -14,7 +14,7 @@ import {
 
 export function PageHeader({ title, lede }: { title: string; lede?: string }) {
   return (
-    <header className="mb-8">
+    <header className="mb-5">
       <h1 className="text-title font-semibold tracking-tight">{title}</h1>
       {lede && <p className="mt-2 max-w-3xl text-body leading-6 text-text-muted">{lede}</p>}
     </header>
@@ -37,8 +37,37 @@ export function Card({
   );
 }
 
+/** Keeps secondary controls available without taking space from the main task. */
+export function DetailsSection({
+  label,
+  children,
+  className = '',
+  testId,
+}: {
+  label: ReactNode;
+  children: ReactNode;
+  className?: string;
+  testId?: string;
+}) {
+  return (
+    <details className={className} data-testid={testId}>
+      <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-text-muted hover:text-text focus-visible:outline-focus">
+        {label}
+      </summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  );
+}
+
+export function readableProviderError(detail: string): string {
+  if (/\b429\b|RESOURCE_EXHAUSTED|quota exceeded|rate limit/i.test(detail)) return t('error.providerLimit');
+  if (/\b401\b|unauthenticated|invalid (?:api )?key|key is (?:invalid|expired)/i.test(detail)) return t('error.providerKey');
+  if (/\b50[0234]\b|ECONNREFUSED|ENETUNREACH|fetch failed/i.test(detail)) return t('error.providerConnection');
+  return detail;
+}
+
 export function CardTitle({ children }: { children: ReactNode }) {
-  return <h2 className="text-section font-semibold tracking-wide text-title">{children}</h2>;
+  return <h2 className="text-section font-semibold tracking-tight">{children}</h2>;
 }
 
 export function EmptyState({ title, body, icon = 'dot' }: { title: string; body: string; icon?: IconName }) {

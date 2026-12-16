@@ -3,6 +3,7 @@ import {
   edgeAdapter,
   elevenLabsTtsAdapter,
   geminiTtsAdapter,
+  geminiInteractionsTtsAdapter,
   openAiTtsAdapter,
 } from '../../src/core/providers/tts/adapters';
 import { pcmToWav } from '../../src/core/audio/wav';
@@ -221,6 +222,23 @@ describe('cloud TTS adapters', () => {
     const body = JSON.parse(calls[0].body);
     expect(body.generationConfig.responseModalities).toEqual(['AUDIO']);
     expect(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('v1');
+  });
+
+  it('uses the Interactions speech endpoint and preserves the WAV returned by Gemini 3.8', async () => {
+    const wave = wav();
+    const fn: FetchLike = async (url, init) => {
+      expect(url).toMatch(/\/interactions$/);
+      expect(JSON.parse(init.body ?? '')).toMatchObject({
+        input: [{ type: 'user_input', content: [{ type: 'text', text: TTS.text }] }],
+        response_format: { type: 'audio' },
+        generation_config: { speech_config: [{ voice: TTS.voice }] },
+      });
+      return Response.json({
+        steps: [{ type: 'model_output', content: [{ type: 'audio', data: Buffer.from(wave).toString('base64') }] }],
+      });
+    };
+    const result = await geminiInteractionsTtsAdapter.run(TTS, context('gemini', fn));
+    expect(result.audio).toEqual({ bytes: new Uint8Array(wave), mime: 'audio/wav' });
   });
 
   it('normalises cloud failures', async () => {

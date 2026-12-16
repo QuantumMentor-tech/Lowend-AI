@@ -119,7 +119,7 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
     if (clip.media === 'still') {
       args.push('-loop', '1', '-framerate', String(fps), '-t', seconds, '-i', clip.path);
     } else {
-      args.push('-t', seconds, '-i', clip.path);
+      args.push('-stream_loop', '-1', '-t', seconds, '-i', clip.path);
     }
     const label = 'v' + pictureLabels.length;
     const fit =
@@ -134,7 +134,8 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
       ',setsar=1,fps=' +
       fps +
       ',format=yuv420p';
-    const camera = clip.media === 'still' ? cameraFilter(clip.camera as CameraMove, { width, height, fps }) : '';
+    const camera = clip.media === 'still'
+      ? cameraFilter(clip.camera as CameraMove, { width, height, fps, durationSec: clip.durationSec }) : '';
     const chain = [fit, camera, 'trim=duration=' + seconds, 'setpts=PTS-STARTPTS'].filter(Boolean).join(',');
     filters.push('[' + inputIndex + ':v]' + chain + '[' + label + ']');
     pictureLabels.push(label);
@@ -214,6 +215,7 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
         fixed(clip.durationSec) +
         ',asetpts=PTS-STARTPTS' +
         fadeFilter(clip) +
+        ',' +
         audioDelay(clip) +
         gainFilter(clip) +
         '[' +
@@ -238,6 +240,7 @@ export function compileTimeline(timeline: Timeline, encoder: EncoderChoice): Com
         fixed(clip.durationSec) +
         ',asetpts=PTS-STARTPTS' +
         fadeFilter(clip) +
+        ',' +
         audioDelay(clip) +
         gainFilter(clip) +
         '[' +
@@ -488,6 +491,7 @@ export function compileAudioPreview(
         fixed(Math.min(clip.durationSec, duration)) +
         ',asetpts=PTS-STARTPTS' +
         fadeFilter(clip) +
+        ',' +
         audioDelay(clip) +
         gainFilter(clip) +
         '[' +
@@ -512,6 +516,7 @@ export function compileAudioPreview(
         fixed(clip.durationSec) +
         ',asetpts=PTS-STARTPTS' +
         fadeFilter(clip) +
+        ',' +
         audioDelay(clip) +
         gainFilter(clip) +
         '[' +

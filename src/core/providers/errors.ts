@@ -84,6 +84,15 @@ export function messageFromBody(body: string): string {
 
 export function httpError(provider: string, status: number, body: string): ProviderError {
   const rawMessage = messageFromBody(body);
+  if (provider === 'gemini' && status === 429 && /quota exceeded/i.test(rawMessage) &&
+      /\blimit:\s*0\s*(?:[,.;]|$)/im.test(rawMessage)) {
+    return new ProviderError({
+      code: 'quota',
+      provider,
+      status,
+      message: 'This Google API project has zero quota for the selected model. Check its limits in Google AI Studio or choose another model.',
+    });
+  }
   const policySignal = /safety|policy|moderation|prohibited|violat|blocked|nsfw|copyright|celebrity|real person/i.test(
     rawMessage,
   );

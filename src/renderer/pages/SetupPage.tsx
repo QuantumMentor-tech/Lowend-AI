@@ -147,7 +147,7 @@ export default function SetupPage({
         </p>
       )}
 
-      <div id="setup-hardware" className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+      <div id="setup-hardware" className="studio-split">
         <Card>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -198,7 +198,7 @@ export default function SetupPage({
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle>Execution Tiers &amp; Vulkan Probe</CardTitle>
+              <CardTitle>Local and cloud processing</CardTitle>
               <p className="mt-1 text-xs text-text-muted">
                 Tier 1 (Vulkan llama.cpp / stable-diffusion.cpp) → Tier 2 (CPU) → Tier 3 (Cloud).
               </p>

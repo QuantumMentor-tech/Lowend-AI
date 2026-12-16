@@ -3,6 +3,7 @@
 import path from 'node:path';
 import type { Timeline, TimelineLook } from '../../shared/timeline';
 import type { VisualSettings } from '../../shared/visuals';
+import { sceneClipSlot } from '../../shared/visuals';
 import type { MusicCuePlan } from '../../shared/music';
 import type { SceneAudioStore } from '../narration/store';
 import { planVisuals } from '../visuals/pacing';
@@ -84,7 +85,13 @@ export function plannedGroups(
   for (const group of plan.groups) {
     const asset = deps.visuals.get(options.projectId, group.index);
     const groupScenes = group.scenes.map((scene) => scene.idx);
-    const normal = groupScenes.filter((idx) => !placeholders.has(idx));
+    const normal = groupScenes.filter((idx) => {
+      if (placeholders.has(idx)) return false;
+      const clip = deps.visuals.get(options.projectId, sceneClipSlot(idx));
+      if (!clip?.path) return true;
+      groups.push({ sceneIdx: idx, scenes: [idx], path: clip.path, media: 'video', camera: 'none' });
+      return false;
+    });
     const held = groupScenes.filter((idx) => placeholders.has(idx));
     const anchorIdx = normal[0] ?? group.scenes[0]?.idx ?? 0;
     // A directed shot decides the camera move; without one the mood does.

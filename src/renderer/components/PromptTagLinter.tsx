@@ -6,6 +6,7 @@ import { getApi } from '../lib/bridge';
 export interface PromptTagLinterProps {
   prompt: string;
   projectId?: string | null;
+  declarations?: { name: string; type: 'character' | 'place' }[];
   onRewrite?: (nextPrompt: string) => void;
 }
 
@@ -14,7 +15,7 @@ export interface PromptTagLinterProps {
  * Checks @tag handles against the Consistency Library and offers one-click
  * rewrites when an alias points to a renamed canonical @tag.
  */
-export default function PromptTagLinter({ prompt, projectId, onRewrite }: PromptTagLinterProps) {
+export default function PromptTagLinter({ prompt, projectId, declarations, onRewrite }: PromptTagLinterProps) {
   const [report, setReport] = useState<TagLintReport | null>(null);
   const contentGuard = useMemo(() => checkPromptContentGuard(prompt), [prompt]);
 
@@ -26,7 +27,7 @@ export default function PromptTagLinter({ prompt, projectId, onRewrite }: Prompt
     let cancelled = false;
     const timer = setTimeout(() => {
       void getApi()
-        .consistency.lint({ prompt, projectId })
+        .consistency.lint({ prompt, projectId, declarations })
         .then((res) => {
           if (!cancelled) setReport(res);
         })
@@ -38,7 +39,7 @@ export default function PromptTagLinter({ prompt, projectId, onRewrite }: Prompt
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [prompt, projectId]);
+  }, [prompt, projectId, declarations]);
 
   if ((!report || report.matches.length === 0) && !contentGuard.flagged) return null;
 

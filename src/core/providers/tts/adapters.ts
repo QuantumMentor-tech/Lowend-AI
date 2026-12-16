@@ -216,3 +216,43 @@ export const geminiTtsAdapter: ProviderAdapter = {
     };
   },
 };
+
+export const geminiInteractionsTtsAdapter: ProviderAdapter = {
+  api: 'gemini-interactions-tts',
+  kind: 'tts',
+  async run(request, ctx) {
+    if (request.kind !== 'tts') {
+      throw new ProviderError({ code: 'unsupported', provider: 'gemini', message: 'TTS only' });
+    }
+    const response = await ctx.fetch(`${ctx.provider.baseUrl}/interactions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Api-Revision': '2026-05-20',
+        'x-goog-api-key': ctx.apiKey,
+      },
+      body: JSON.stringify({
+        model: ctx.offering.model,
+        input: [{ type: 'user_input', content: [{ type: 'text', text: request.text }] }],
+        response_format: { type: 'audio' },
+        generation_config: { speech_config: [{ voice: requireVoice(request) }] },
+      }),
+      signal: ctx.signal,
+    });
+    const body = await response.text();
+    if (!response.ok) throw httpError('gemini', response.status, body);
+    const interaction = JSON.parse(body) as {
+      steps?: { type: string; content?: { type: string; data?: string }[] }[];
+    };
+    const audio = interaction.steps?.filter((step) => step.type === 'model_output')
+      .flatMap((step) => step.content ?? [])
+      .filter((part) => part.type === 'audio' && part.data).at(-1);
+    if (!audio?.data) {
+      throw new ProviderError({ code: 'server', provider: 'gemini', message: 'Gemini returned no speech audio.', retryable: false });
+    }
+    return {
+      audio: { bytes: base64ToBytes(audio.data), mime: 'audio/wav' },
+      usage: { units: request.text.length, unit: 'chars' },
+    };
+  },
+};

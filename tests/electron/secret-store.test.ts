@@ -96,6 +96,27 @@ describe('SecretStore', () => {
     );
   });
 
+  it.each([`AQ.${'a'.repeat(48)}`, `AIza${'b'.repeat(35)}`])('passes a Google AI Studio key through to the Gemini API', async (key) => {
+    const fetch = vi.fn(okFetch);
+    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch });
+    expect((await store.connect('gemini', key)).ok).toBe(true);
+    expect(fetch).toHaveBeenCalledWith('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+      expect.objectContaining({ headers: { 'x-goog-api-key': key } }));
+    expect(store.getKey('gemini')).toBe(key);
+  });
+
+  it.each([[400, 'invalid-key'], [403, 'permission-denied'], [429, 'rate-limited']])('reports Google HTTP %i and preserves the previously saved key', async (status, code) => {
+    const previous = `AIza${'y'.repeat(35)}`;
+    const candidate = `AQ.${'z'.repeat(48)}`;
+    const fetch = vi.fn(async () => new Response(candidate, { status }));
+    const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch });
+    store.save('gemini', previous);
+    const result = await store.connect('gemini', candidate);
+    expect(result).toMatchObject({ ok: false, code });
+    expect(result.message).not.toContain(candidate);
+    expect(store.getKey('gemini')).toBe(previous);
+  });
+
   it('accepts Higgsfield 404 as an authenticated missing request id', async () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 404 }));
     const store = new SecretStore(path.join(dir, 'secrets.json'), cipher(), { fetch });

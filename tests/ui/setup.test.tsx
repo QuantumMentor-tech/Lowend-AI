@@ -45,7 +45,14 @@ describe('Setup Center', () => {
     render(<App />);
     const user = userEvent.setup();
     const pill = await screen.findByTestId('setup-pill-hardware');
+    expect(pill).not.toBeVisible();
+    const setupStatus = screen.getByText('Setup status', { selector: 'summary' });
+    await user.click(setupStatus);
+    expect(pill).toBeVisible();
     expect(pill.getAttribute('title')).toContain('NVIDIA RTX 4060');
+    await user.keyboard('{Escape}');
+    expect(pill).not.toBeVisible();
+    await user.click(setupStatus);
     await user.click(pill);
     expect(await screen.findByText('This PC')).toBeTruthy();
   });

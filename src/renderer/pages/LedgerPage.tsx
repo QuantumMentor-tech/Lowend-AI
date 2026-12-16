@@ -11,6 +11,7 @@ export default function LedgerPage({ controller }: { controller: SettingsControl
   return (
     <div>
       <PageHeader title={t('ledger.title')} lede={t('ledger.lede')} />
+      <div className="studio-split">
       <WhatItCostsPanel />
       <Card className="mb-4">
         <CardTitle>Cost guard</CardTitle>
@@ -31,6 +32,7 @@ export default function LedgerPage({ controller }: { controller: SettingsControl
           Auto-pause at +20% over estimate
         </label>
       </Card>
+      </div>
       <CostLedgerPanel />
     </div>
   );

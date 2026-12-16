@@ -4,47 +4,47 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --ds-bg: #f8fafc;
-  --ds-surface: #ffffff;
-  --ds-surface-raised: #ffffff;
-  --ds-border: #e2e8f0;
-  --ds-text: #0f172a;
-  --ds-text-muted: #64748b;
-  --ds-primary: #4f46e5;
-  --ds-primary-contrast: #ffffff;
-  --ds-success: #047857;
-  --ds-warning: #b45309;
-  --ds-danger: #dc2626;
-  --ds-info: #0369a1;
-  --ds-focus: #6366f1;
+  --ds-bg: #f5f1eb;
+  --ds-surface: #fffcf8;
+  --ds-surface-raised: #eee7de;
+  --ds-border: #d8cec2;
+  --ds-text: #28211d;
+  --ds-text-muted: #665950;
+  --ds-primary: #984328;
+  --ds-primary-contrast: #fffaf4;
+  --ds-success: #24654d;
+  --ds-warning: #8c5318;
+  --ds-danger: #a52a34;
+  --ds-info: #285e7a;
+  --ds-focus: #a04529;
   --ds-radius-sm: 6px;
   --ds-radius-md: 8px;
   --ds-radius-lg: 12px;
   --ds-radius-xl: 16px;
   --ds-radius-pill: 999px;
-  --ds-shadow-raised: 0 10px 30px rgb(15 23 42 / 0.12);
-  --ds-shadow-overlay: 0 24px 80px rgb(15 23 42 / 0.24);
+  --ds-shadow-raised: 0 2px 8px rgb(43 28 14 / 0.08);
+  --ds-shadow-overlay: 0 16px 48px rgb(43 28 14 / 0.20);
   --ds-motion-fast: 120ms;
   --ds-motion-base: 200ms;
   --ds-motion-slow: 320ms;
 }
 
 .dark {
-  --ds-bg: #020617;
-  --ds-surface: #0f172a;
-  --ds-surface-raised: #1e293b;
-  --ds-border: #334155;
-  --ds-text: #f8fafc;
-  --ds-text-muted: #94a3b8;
-  --ds-primary: #6366f1;
-  --ds-primary-contrast: #ffffff;
-  --ds-success: #34d399;
-  --ds-warning: #fbbf24;
-  --ds-danger: #fb7185;
-  --ds-info: #38bdf8;
-  --ds-focus: #818cf8;
-  --ds-shadow-raised: 0 14px 40px rgb(0 0 0 / 0.45);
-  --ds-shadow-overlay: 0 30px 100px rgb(0 0 0 / 0.6);
+  --ds-bg: #171514;
+  --ds-surface: #211e1c;
+  --ds-surface-raised: #2b2623;
+  --ds-border: #423832;
+  --ds-text: #f5ede4;
+  --ds-text-muted: #c1b2a6;
+  --ds-primary: #ffc18a;
+  --ds-primary-contrast: #2d1c12;
+  --ds-success: #85cea6;
+  --ds-warning: #ebbd70;
+  --ds-danger: #f29098;
+  --ds-info: #91c1d7;
+  --ds-focus: #ffd0a5;
+  --ds-shadow-raised: 0 2px 8px rgb(0 0 0 / 0.18);
+  --ds-shadow-overlay: 0 18px 56px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
@@ -110,6 +110,7 @@
 
   body {
     @apply bg-background text-text antialiased;
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   }
 
   ::selection {
@@ -137,6 +138,6 @@
   /* Subtle scrollbars that match both themes. */
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgb(148 163 184 / 0.4) transparent;
+    scrollbar-color: var(--ds-border) transparent;
   }
 }

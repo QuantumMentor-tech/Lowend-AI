@@ -1,0 +1,58 @@
+.studio-split, .studio-voice, .studio-mix, .studio-queue {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+
+.studio-split > *, .studio-voice > *, .studio-mix > *, .studio-queue > * { min-width: 0; }
+.studio-span { grid-column: 1 / -1; }
+.studio-section-header { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--ds-border); }
+.studio-section-header h2 { font-weight: 650; }
+
+.studio-context {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ds-border);
+  scrollbar-width: thin;
+}
+.studio-context button {
+  flex: none;
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--ds-text-muted);
+}
+.studio-context button:hover { color: var(--ds-text); background: var(--ds-surface); }
+.studio-context button[aria-current="page"] { border-color: var(--ds-primary); color: var(--ds-primary); }
+
+.studio-preview {
+  overflow: hidden;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: #151310;
+  color: #f5ede4;
+}
+.studio-preview video { display: block; width: 100%; max-height: 46vh; background: #151310; }
+.studio-list-item { border: 1px solid var(--ds-border); border-radius: 8px; padding: 12px; background: var(--ds-surface); }
+.studio-list-item[aria-pressed="true"] { border-color: var(--ds-primary); }
+.studio-track { display: grid; grid-template-columns: minmax(76px, 1fr) 3fr auto; align-items: center; gap: 12px; padding-block: 10px; }
+.studio-track + .studio-track { border-top: 1px solid var(--ds-border); }
+.studio-track-bar { height: 7px; border-radius: 8px; background: var(--ds-border); overflow: hidden; }
+.studio-track-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--ds-primary); }
+.studio-track-bar[data-muted="true"] > span { opacity: .35; }
+
+:root[data-reduced-motion] *, :root[data-reduced-motion] *::before, :root[data-reduced-motion] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (min-width: 1000px) {
+  .studio-split { grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr); }
+  .studio-voice { grid-template-columns: minmax(210px, .78fr) minmax(0, 1.65fr); }
+  .studio-mix { grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); }
+  .studio-queue { grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr); }
+  .studio-pin { position: sticky; top: 12px; }
+}

@@ -1,0 +1,26 @@
+html { scroll-behavior: smooth; }
+
+.button, .workflow-steps button, .optional-link {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.hero-content {
+  animation: enter 420ms ease-out both;
+}
+
+.workflow-panel[data-active] {
+  animation: enter 180ms ease-out both;
+}
+
+.demo-stage img { transition: transform 650ms ease, filter 550ms ease; }
+.reveal.is-visible { animation: enter 420ms ease-out both; }
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

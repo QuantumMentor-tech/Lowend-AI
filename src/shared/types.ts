@@ -17,7 +17,7 @@ import type {
   SceneAudioInfo,
   WriteScriptResult,
 } from './providers';
-import type { VisualAssetInfo, VisualControls, VisualsSnapshot } from './visuals';
+import type { VisualAssetInfo, VisualControls, VisualSceneInput, VisualsSnapshot } from './visuals';
 import type { RenderBuildInput, RenderProbe, RenderSummary, TimelineLook } from './timeline';
 import type { LookPreviewFrame, LookSettings, MyStyle, MyStyleInput } from './look';
 
@@ -123,6 +123,7 @@ export interface VoiceCloningConsentSettings {
 }
 
 export interface AppSettings {
+  modelRouting?: import('./providers').ModelRouting;
   /** Legacy field kept so old config files still read cleanly. */
   version: 1;
   /** Migration counter for config/config.json. Bumped by the settings schema. */
@@ -229,7 +230,7 @@ export interface ProviderInfo {
   category?: 'llm' | 'image' | 'video' | 'audio' | 'stock' | 'local';
 }
 
-export type KeyTestCode = 'missing-key' | 'encryption-unavailable' | 'invalid-key' | 'unreachable';
+export type KeyTestCode = 'missing-key' | 'encryption-unavailable' | 'invalid-key' | 'unreachable' | 'permission-denied' | 'rate-limited' | 'storage-error';
 
 export interface KeyTestResult {
   ok: boolean;
@@ -346,6 +347,7 @@ export interface AiApi {
   hookDoctor(input: HookDoctorInput): Promise<AiResult<HookDoctorResult>>;
   improveScript(input: ImproveScriptInput): Promise<AiResult<ImproveScriptResult>>;
   catalog(): Promise<CatalogView>;
+  onCatalogUpdated?(listener: (view: CatalogView) => void): () => void;
 }
 
 export interface CostsApi {
@@ -363,7 +365,8 @@ export interface VisualsApi {
   /** Force the other source for one group. */
   swap(input: VisualControls & { groupIndex: number; source: 'stock' | 'ai' }): Promise<AiResult<VisualAssetInfo>>;
   upload(input: VisualControls & { groupIndex: number }): Promise<AiResult<VisualAssetInfo>>;
-  importClip(input: VisualControls & { groupIndex: number }): Promise<AiResult<VisualAssetInfo>>;
+  importClip(input: VisualControls & { groupIndex: number; sceneIdx?: number }): Promise<AiResult<VisualAssetInfo>>;
+  generateClip(input: import('./visuals').SceneClipInput): Promise<AiResult<VisualAssetInfo>>;
   openAsset(path: string): Promise<{ ok: boolean }>;
 }
 
@@ -401,7 +404,7 @@ export interface RenderApi {
 export interface BuildPreflightInputShape {
   projectId: string;
   scenes: number;
-  picturesReady: number;
+  sceneInputs: VisualSceneInput[];
   pictureSource?: 'auto' | 'stock' | 'ai';
   /** Scenes trimmed by a preview build (so the estimate is honest). */
   previewScenes?: number;
@@ -488,6 +491,7 @@ export interface LowendApi {
     providers(): Promise<ProviderInfo[]>;
     list(): Promise<SecretMeta[]>;
     set(provider: string, key: string): Promise<{ ok: boolean; error?: 'encryption-unavailable' | 'invalid-key' }>;
+    connect(provider: string, key: string): Promise<KeyTestResult>;
     clear(provider: string): Promise<{ ok: boolean }>;
     test(provider: string): Promise<KeyTestResult>;
     /** List models from the provider after a key is saved. */

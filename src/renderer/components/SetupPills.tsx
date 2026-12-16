@@ -1,5 +1,7 @@
 import type { EngineStatus } from '../../shared/types';
 import type { SetupSnapshot } from '../../shared/setup';
+import { useRef } from 'react';
+import { Icon } from './Icon';
 
 type Focus = 'hardware' | 'components' | 'engines' | 'doctor';
 
@@ -58,6 +60,7 @@ export default function SetupPills({
   setup: SetupSnapshot | null;
   onOpen: (focus: Focus) => void;
 }) {
+  const panel = useRef<HTMLDetailsElement>(null);
   const hardware = setup?.hardware;
   const engineIssues = engines.filter(
     (engine) => engine.kind !== 'worker' && engine.state !== 'running' && engine.state !== 'stopped',
@@ -66,15 +69,35 @@ export default function SetupPills({
   const components = setup?.components;
   const missing = components ? components.total - components.installed : 0;
 
+  if (!hardware && !components && !worker && !engineIssues.length) return null;
+  const needsAttention = engineIssues.length > 0 || worker?.state === 'failed' || worker?.state === 'unhealthy';
+  const open = (focus: Focus) => {
+    if (panel.current) panel.current.open = false;
+    onOpen(focus);
+  };
+
   return (
-    <div className="flex items-center gap-1.5" data-testid="setup-pills" aria-label="Setup status">
+    <details ref={panel} className="relative" data-testid="setup-pills"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }}>
+      <summary className="flex cursor-pointer list-none items-center gap-1 rounded-md border border-border px-2 py-1 text-caption text-text-muted hover:bg-surface-raised focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+        <Icon name="info" className={needsAttention ? 'h-4 w-4 text-warning' : 'h-4 w-4'} />
+        {needsAttention ? 'Check setup' : 'Setup status'}
+      </summary>
+      <div className="absolute right-0 z-30 mt-2 flex w-max max-w-64 flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-raised" aria-label="Setup shortcuts">
       {hardware && (
         <Pill
           testId="setup-pill-hardware"
           label={CLASS_LABEL[hardware.class] ?? hardware.class}
           tooltip={`${hardware.message}\n${hardware.recommendation}`}
           dot={hardware.limited ? 'bg-warning' : 'bg-success/100'}
-          onClick={() => onOpen('hardware')}
+          onClick={() => open('hardware')}
         />
       )}
       {components && (
@@ -83,7 +106,7 @@ export default function SetupPills({
           label={`Components ${components.installed}/${components.total}`}
           tooltip={`${components.installed} installed, ${missing} not installed. Click to open the Setup Center.`}
           dot={missing > 0 ? 'bg-warning' : 'bg-success/100'}
-          onClick={() => onOpen('components')}
+          onClick={() => open('components')}
         />
       )}
       {worker && (
@@ -92,7 +115,7 @@ export default function SetupPills({
           label={worker.ready ? 'Worker ready' : 'Worker issue'}
           tooltip={`Job worker: ${worker.state}${worker.lastError ? ` — ${worker.lastError}` : ''}`}
           dot={worker.ready ? 'bg-success/100' : TONE[worker.state] ?? 'bg-danger/100'}
-          onClick={() => onOpen('engines')}
+          onClick={() => open('engines')}
         />
       )}
       {engineIssues.map((engine) => (
@@ -102,9 +125,10 @@ export default function SetupPills({
           label={engine.label}
           tooltip={`${engine.label}: ${engine.state}${engine.lastError ? ` — ${engine.lastError}` : ''}`}
           dot={TONE[engine.state] ?? 'bg-danger/100'}
-          onClick={() => onOpen('engines')}
+          onClick={() => open('engines')}
         />
       ))}
-    </div>
+      </div>
+    </details>
   );
 }

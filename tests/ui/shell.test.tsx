@@ -61,8 +61,8 @@ describe('layout shell', () => {
 
   it('shows the worker state in the sidebar footer', async () => {
     render(<App />);
-    expect(await screen.findByText('Worker online')).toBeInTheDocument();
-    expect(screen.getByText('Restarts: 0')).toBeInTheDocument();
+    expect(await screen.findByText('Studio ready')).toBeVisible();
+    expect(screen.getByText('Restarts: 0')).toHaveClass('sr-only');
   });
 });
 

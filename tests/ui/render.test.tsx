@@ -73,7 +73,11 @@ describe('build stage', () => {
   it('shows the encoder, the pre-flight checklist and the three modes', async () => {
     await buildStoryboard();
 
-    expect(await screen.findByTestId('render-encoder')).toHaveTextContent('libx264');
+    const encoder = await screen.findByTestId('render-encoder');
+    expect(encoder).not.toBeVisible();
+    fireEvent.click(screen.getByText('Encoding details', { selector: 'summary' }));
+    expect(encoder).toBeVisible();
+    expect(encoder).toHaveTextContent('libx264');
     expect(screen.getByTestId('build-check-script')).toHaveAttribute('data-status', 'pass');
     expect(screen.getByTestId('build-check-estimate')).toHaveAttribute('data-status', 'pass');
     expect(screen.getByTestId('build-mode-preview')).toHaveAttribute('aria-pressed', 'true');

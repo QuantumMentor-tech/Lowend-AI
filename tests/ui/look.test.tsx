@@ -39,6 +39,9 @@ describe('look tab', () => {
     fireEvent.click(screen.getByTestId('look-preset-retro'));
 
     await waitFor(() => expect(screen.getByTestId('look-preset-retro')).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('look-grain')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Fine-tune colors and effects'));
+    expect(screen.getByTestId('look-grain')).toBeVisible();
     expect(screen.getByTestId('look-grain')).toHaveValue('24');
     expect(screen.getByTestId('look-caption-style')).toHaveValue('bold-pop');
   });
@@ -46,6 +49,7 @@ describe('look tab', () => {
   it('switches the grade mode and video type', async () => {
     await openLookTab();
 
+    fireEvent.click(screen.getByText('Fine-tune colors and effects'));
     fireEvent.change(screen.getByTestId('look-grade-mode'), { target: { value: 'custom' } });
     fireEvent.change(screen.getByTestId('look-video-type'), { target: { value: 'horror' } });
 
@@ -57,6 +61,7 @@ describe('look tab', () => {
   it('turns a manual slider change into a custom grade', async () => {
     await openLookTab();
 
+    fireEvent.click(screen.getByText('Fine-tune colors and effects'));
     fireEvent.change(screen.getByTestId('look-grade-mode'), { target: { value: 'off' } });
     await waitFor(() => expect(screen.getByTestId('look-grade-mode')).toHaveValue('off'));
 
@@ -67,6 +72,7 @@ describe('look tab', () => {
   it('matches the colour of a chosen frame', async () => {
     await openLookTab();
 
+    fireEvent.click(screen.getByText('Fine-tune colors and effects'));
     fireEvent.click(screen.getByTestId('look-match-frame'));
 
     await waitFor(() => expect(backend.api.look.matchFrame).toHaveBeenCalled());
@@ -95,6 +101,7 @@ describe('look tab', () => {
     await openLookTab();
 
     fireEvent.click(screen.getByTestId('look-watermark-enabled'));
+    fireEvent.click(screen.getByText('Watermark settings', { selector: 'summary' }));
     fireEvent.change(screen.getByTestId('look-watermark-kind'), { target: { value: 'logo' } });
     fireEvent.click(screen.getByTestId('look-choose-logo'));
 

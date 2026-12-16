@@ -4,6 +4,7 @@ import { MIGRATIONS } from '../../src/core/db/migrations';
 import { openDatabase } from '../../src/core/db/sqlite';
 import { JobEngine } from '../../src/core/jobs/engine';
 import { JobStore } from '../../src/core/jobs/store';
+import { stepCacheKey } from '../../src/core/jobs/hash';
 import { DEFINITIONS, DEMO_JOB_ID, DEMO_STEP_COUNT } from '../../src/core/jobs/definitions';
 import type { JobDefinition } from '../../src/core/jobs/types';
 import type { JobEvent } from '../../src/shared/types';
@@ -114,6 +115,39 @@ describe('JobEngine', () => {
     expect(job?.status).toBe('done');
     expect(job?.steps[0].attempts).toBe(3);
     expect(calls).toBe(3);
+  });
+
+  it('rebuilds an incomplete scene even if an older app cached its failure', async () => {
+    let runs = 0;
+    const def: JobDefinition = {
+      id: 'picture',
+      title: 'Picture',
+      build: () => [{
+        key: 'fill',
+        title: 'Fill picture',
+        cacheKey: 'scene-0',
+        async run() {
+          runs += 1;
+          return runs === 1 ? { failed: true, error: 'Quota unavailable' } : { path: 'fixed.png' };
+        },
+      }],
+    };
+    const { engine, store } = setup({ picture: def });
+    const key = stepCacheKey('picture', 'fill', 'scene-0');
+    store.putCache(key, {
+      jobKind: 'picture',
+      stepKey: 'fill',
+      contentHash: key,
+      resultJson: '{"failed":true}',
+    }, Date.now());
+
+    for (let i = 0; i < 3; i += 1) {
+      engine.enqueue('picture', {});
+      await engine.runOnce();
+    }
+
+    expect(runs).toBe(2);
+    expect(store.getCache(key)?.resultJson).toBe('{"path":"fixed.png"}');
   });
 
   it('retries a step after its engine dies mid-job', async () => {

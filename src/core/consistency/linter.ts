@@ -67,6 +67,7 @@ export function lintPromptTags(
   prompt: string,
   entities: readonly ConsistencyEntity[],
   projectId?: string | null,
+  declarations: readonly { name: string; type: 'character' | 'place' }[] = [],
 ): TagLintReport {
   const extracted = extractTagsFromPrompt(prompt);
   if (extracted.length === 0) {
@@ -75,12 +76,19 @@ export function lintPromptTags(
 
   // Filter entities visible to this context: global + matching projectId (if given).
   const visible = entities.filter(
-    (e) => e.scope === 'global' || !projectId || e.projectId === projectId,
+    (e) => e.scope === 'global' || (Boolean(projectId) && e.projectId === projectId),
   );
 
   // Prefer project scope over global if a project entity was copied from global.
-  const byTag = new Map<string, { entity: ConsistencyEntity; viaAlias: boolean }[]>();
-  for (const entity of visible) {
+  type TagEntity = Pick<ConsistencyEntity, 'id' | 'tag' | 'name' | 'aliases' | 'scope' | 'type'>;
+  const local: TagEntity[] = declarations
+    .filter((decl) => decl && (decl.type === 'character' || decl.type === 'place') && typeof decl.name === 'string' && decl.name.trim())
+    .filter((decl) => !visible.some((entity) => entity.scope === 'project' && entity.type === decl.type &&
+      entity.tag === normalizeTagHandle(decl.name) && entity.name.toLowerCase() === decl.name.toLowerCase()))
+    .map((decl, index) => ({ id: `declaration-${index}`, tag: normalizeTagHandle(decl.name),
+      name: decl.name, type: decl.type, aliases: [], scope: 'project' }));
+  const byTag = new Map<string, { entity: TagEntity; viaAlias: boolean }[]>();
+  for (const entity of [...visible, ...local]) {
     const canonical = entity.tag.toLowerCase();
     const list = byTag.get(canonical) ?? [];
     list.push({ entity, viaAlias: false });
@@ -118,7 +126,7 @@ export function lintPromptTags(
     const effective = projectCandidates.length > 0 ? projectCandidates : candidates;
 
     // Deduplicate by entity id
-    const uniqueById = new Map<string, { entity: ConsistencyEntity; viaAlias: boolean }>();
+    const uniqueById = new Map<string, { entity: TagEntity; viaAlias: boolean }>();
     for (const c of effective) {
       if (!uniqueById.has(c.entity.id)) uniqueById.set(c.entity.id, c);
     }

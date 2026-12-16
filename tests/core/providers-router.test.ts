@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ProviderRouter, type AttemptRecord } from '../../src/core/providers/router';
-import { ProviderAggregateError, ProviderError } from '../../src/core/providers/errors';
+import { httpError, ProviderAggregateError, ProviderError } from '../../src/core/providers/errors';
 import type { Catalog } from '../../src/shared/providers';
 import type { ProviderAdapter, ProviderCallResult } from '../../src/core/providers/types';
 
@@ -80,6 +80,23 @@ const request = {
 };
 
 describe('ProviderRouter', () => {
+  it('picks the connected cloud model ahead of the local default and honors the saved override', async () => {
+    const catalog: Catalog = {
+      ...CATALOG,
+      providers: { ...CATALOG.providers, first: { ...CATALOG.providers.first, requiresKey: false } },
+      offerings: [...CATALOG.offerings, { ...CATALOG.offerings[1], id: 'second/alternate', model: 'model-c' }],
+    };
+    const routing: { llm?: string } = {};
+    const { router } = makeRouter({
+      'api-first': adapter('api-first', async () => okResult('local')),
+      'api-second': adapter('api-second', async () => okResult('cloud')),
+    }, { catalog, modelRouting: () => routing });
+    expect(router.cloudOfferings('llm').map((offering) => offering.model)).toEqual(['model-b', 'model-c']);
+    expect(router.estimate(request).offering?.model).toBe('model-b');
+    routing.llm = 'second/alternate';
+    expect((await router.run(request)).model).toBe('model-c');
+    expect((await router.run(request, { preferProvider: 'first' })).model).toBe('model-a');
+  });
   it('runs the first enabled provider and records estimate vs actual', async () => {
     const { router, attempts } = makeRouter({ 'api-first': adapter('api-first', async () => okResult('hi')) });
     const result = await router.run(request, { projectId: 'p1', action: 'script-writer' });
@@ -133,6 +150,68 @@ describe('ProviderRouter', () => {
     const result = await router.run(request);
     expect(result.provider).toBe('second');
     expect(attempts.filter((a) => a.provider === 'first')).toHaveLength(1);
+  });
+
+  it('tries the next model immediately when Google reports that a model is at capacity', async () => {
+    const catalog: Catalog = {
+      ...CATALOG,
+      providers: { gemini: CATALOG.providers.first },
+      offerings: CATALOG.offerings.map((offering) => ({ ...offering, provider: 'gemini' })),
+    };
+    const google: ProviderAdapter = {
+      api: 'api-first',
+      kind: 'llm',
+      async run(_request, ctx) {
+        if (ctx.offering.model === 'model-a') {
+          throw httpError('gemini', 503, '{"error":{"message":"This model is currently experiencing high demand."}}');
+        }
+        return okResult('fallback');
+      },
+    };
+    const { router, attempts } = makeRouter({ 'api-first': google }, { catalog });
+
+    expect((await router.run(request)).model).toBe('model-b');
+    expect(attempts.map(({ model, status }) => [model, status])).toEqual([
+      ['model-a', 'failed'],
+      ['model-b', 'ok'],
+    ]);
+  });
+
+  it('falls back when the provider timeout aborts its request', async () => {
+    const catalog: Catalog = {
+      ...CATALOG,
+      providers: { ...CATALOG.providers, first: { ...CATALOG.providers.first, timeoutMs: 5 } },
+    };
+    const stalled: ProviderAdapter = {
+      api: 'api-first',
+      kind: 'llm',
+      run: (_request, ctx) => new Promise((_resolve, reject) => {
+        ctx.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      }),
+    };
+    const { router, attempts } = makeRouter({
+      'api-first': stalled,
+      'api-second': adapter('api-second', async () => okResult('fallback')),
+    }, { catalog, retry: { maxAttempts: 1, baseDelayMs: 1, maxDelayMs: 1 } });
+
+    expect((await router.run(request)).provider).toBe('second');
+    expect(attempts[0]).toMatchObject({ errorCode: 'timeout', status: 'failed' });
+  });
+
+  it('skips fast retries for disabled Google quota and preserves the actionable error', async () => {
+    const { router, attempts } = makeRouter({
+      'api-first': adapter('api-first', async () => {
+        throw httpError('gemini', 429, JSON.stringify({
+          error: { message: 'Quota exceeded for metric: free_tier_requests, limit: 0, model: image' },
+        }));
+      }),
+      'api-second': adapter('api-second', async () => {
+        throw new ProviderError({ code: 'config', provider: 'second', message: 'Local model missing' });
+      }),
+    });
+
+    await expect(router.run(request)).rejects.toThrow('zero quota for the selected model');
+    expect(attempts.map(({ errorCode }) => errorCode)).toEqual(['quota', 'config']);
   });
 
   it('throws one aggregate error with the whole attempt log when everything fails', async () => {

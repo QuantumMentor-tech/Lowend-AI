@@ -26,6 +26,7 @@ export interface ScriptWriterPromptInput {
   minutes: number;
   tone: string;
   facts: 'facts' | 'fiction';
+  storyConstraint?: string;
   presetId?: PresetId;
   mode?: Mode;
 }
@@ -60,6 +61,7 @@ export function buildScriptWriterMessages(input: ScriptWriterPromptInput): LLMMe
     `Topic: ${input.topic.trim() || 'a quiet, calming story'}`,
     `Length: about ${minutes} minute(s), roughly ${words} spoken words (150 words per minute).`,
     `Tone: ${toneLabel(input.tone)}.`,
+    ...(input.storyConstraint?.trim() ? [`Story requirements to preserve: ${input.storyConstraint.trim()}`] : []),
     `Style: ${preset.promptHint}`,
     `Mode: ${mode}`,
     `Fact mode: ${facts}`,

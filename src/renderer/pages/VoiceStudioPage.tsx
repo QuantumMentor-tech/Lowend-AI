@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CatalogView,
   NarrationSettings,
@@ -15,7 +15,7 @@ import { DEFAULT_NARRATION, DEFAULT_WHISPER } from '../../core/settings/schema';
 import { getApi } from '../lib/bridge';
 import { formatDuration, t } from '../i18n';
 import Button from '../components/Button';
-import { Card, CardTitle, PageHeader } from '../components/Page';
+import { Card, CardTitle, DetailsSection, PageHeader } from '../components/Page';
 
 interface VoicePoolEntry {
   provider: string;
@@ -51,6 +51,8 @@ export default function VoiceStudioPage({
   const [catalog, setCatalog] = useState<CatalogView | null>(null);
   const [audio, setAudio] = useState<SceneAudioInfo[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const auditionPlayer = useRef<HTMLAudioElement>(null);
+  const [hasAudition, setHasAudition] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [perUseVoiceConsent, setPerUseVoiceConsent] = useState(false);
   const firstRunConsentAccepted = Boolean(settings?.voiceCloningConsent?.firstRunAccepted);
@@ -122,8 +124,12 @@ export default function VoiceStudioPage({
         text: t('voice.auditionOk', { seconds: result.durationSec.toFixed(1) }),
       });
       try {
-        const AudioCtor = (globalThis as { Audio?: new (src: string) => { play: () => Promise<void> } }).Audio;
-        if (AudioCtor) await new AudioCtor('data:' + result.mime + ';base64,' + result.dataBase64).play();
+        const player = auditionPlayer.current;
+        if (player) {
+          player.src = 'data:' + result.mime + ';base64,' + result.dataBase64;
+          setHasAudition(true);
+          await player.play();
+        }
       } catch {
         /* playback is best effort (jsdom, headless) */
       }
@@ -193,7 +199,7 @@ export default function VoiceStudioPage({
         </p>
       )}
 
-      <div className="grid gap-4">
+      <div className="studio-voice">
         <Card>
           <CardTitle>{t('voice.narrationStyle')}</CardTitle>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -205,7 +211,7 @@ export default function VoiceStudioPage({
                 onClick={() => save({ storyteller: template.voice, templateId: template.id })}
                 className={
                   narration.templateId === template.id
-                    ? 'rounded-full bg-primary/100 px-3 py-1.5 text-xs font-medium text-white'
+                    ? 'rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-contrast'
                     : 'rounded-full border border-border px-3 py-1.5 text-xs text-text-muted hover:bg-surface-raised dark:border-border dark:text-text-muted dark:hover:bg-surface-raised'
                 }
               >
@@ -224,7 +230,7 @@ export default function VoiceStudioPage({
                 onClick={() => save({ mode })}
                 className={
                   narration.mode === mode
-                    ? 'rounded-lg bg-primary/100 px-3 py-1.5 text-xs font-medium text-white'
+                    ? 'rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-contrast'
                     : 'rounded-lg border border-border px-3 py-1.5 text-xs text-text-muted dark:border-border dark:text-text-muted'
                 }
               >
@@ -235,7 +241,7 @@ export default function VoiceStudioPage({
         </Card>
 
         <Card>
-          <CardTitle>{t('voice.storyteller')}</CardTitle>
+          <div className="studio-section-header"><CardTitle>{t('voice.storyteller')}</CardTitle></div>
           <div className="mt-2 grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
             <label className={LABEL}>
               {t('voice.voice')}
@@ -272,6 +278,7 @@ export default function VoiceStudioPage({
 
             <div className="flex gap-2">
               <Button
+                variant="primary"
                 data-testid="audition-storyteller"
                 disabled={busy !== null}
                 onClick={() =>
@@ -285,6 +292,12 @@ export default function VoiceStudioPage({
                 {t('voice.audition')}
               </Button>
             </div>
+          </div>
+
+          <div className="mt-3 rounded-lg border border-border bg-background p-3">
+            <p className="text-caption font-medium">Voice preview</p>
+            {!hasAudition && <p className="mt-1 text-caption text-text-muted">Audition a voice to hear it here.</p>}
+            <audio className="mt-2 w-full" ref={auditionPlayer} hidden={!hasAudition} controls aria-label="Voice preview" />
           </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -316,7 +329,7 @@ export default function VoiceStudioPage({
         </Card>
 
         {narration.mode === 'per-character' && (
-          <Card>
+          <Card className="studio-span">
             <CardTitle>{t('voice.characters')}</CardTitle>
             {cast.length === 0 ? (
               <p className="mt-2 text-xs text-text-muted">{t('voice.noCast')}</p>
@@ -373,7 +386,12 @@ export default function VoiceStudioPage({
                             className={FIELD}
                             value={saved ? voiceValue(saved.provider, saved.voice) : ''}
                             onChange={(e) => {
-                              if (!e.target.value) return;
+                              if (!e.target.value) {
+                                const characters = { ...narration.characters };
+                                delete characters[character.name];
+                                save({ characters });
+                                return;
+                              }
                               const picked = parseVoiceValue(e.target.value);
                               save({
                                 characters: {
@@ -410,7 +428,11 @@ export default function VoiceStudioPage({
         <Card>
           <CardTitle>{t('voice.captions')}</CardTitle>
           <p className="mt-1 text-xs text-text-muted">{t('voice.captionsHint')}</p>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          <p className="mt-1 text-xs text-text-muted">
+            {t(whisper.binPath && whisper.modelPath ? 'voice.captionFilesReady' : 'voice.captionFilesOptional')}
+          </p>
+          <DetailsSection label={t('voice.captionSetup')} className="mt-3" testId="voice-caption-setup">
+            <div className="grid gap-3 sm:grid-cols-2">
             <div className={LABEL}>
               {t('voice.whisperBin')}
               <div className="mt-1 flex gap-2">
@@ -443,10 +465,11 @@ export default function VoiceStudioPage({
                 </Button>
               </div>
             </div>
-          </div>
+            </div>
+          </DetailsSection>
         </Card>
 
-        <Card>
+        <Card className="studio-span">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{t('voice.render')}</CardTitle>
             <div className="flex gap-2">
@@ -498,7 +521,7 @@ export default function VoiceStudioPage({
             </ul>
           )}
         </Card>
-        <Card data-testid="voice-cloning-consent-card">
+        <Card className="studio-span" data-testid="voice-cloning-consent-card">
           <CardTitle>Voice Cloning &amp; Likeness Consent</CardTitle>
           <p className="mt-1 text-xs text-text-muted">
             Before cloning or synthesizing a custom voice, confirm you hold explicit rights and consent from the voice
